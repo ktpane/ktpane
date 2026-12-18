@@ -283,16 +283,8 @@ fn project_files(root: &Path, managed: bool, report: &mut Report) -> Result<()> 
     let module_file = format!("{module}/module.yaml");
     let config: Yaml = serde_yaml_ng::from_str(&file(root, &module_file)?)
         .with_context(|| format!("invalid {module_file}"))?;
-    let modules = project["modules"].as_sequence();
-    let listed = |name: &str| {
-        modules.is_some_and(|list| {
-            list.iter().any(|m| {
-                m.as_str()
-                    .is_some_and(|s| s.trim_start_matches("./") == name)
-            })
-        })
-    };
-    if listed(&module) && config["product"].as_str() == Some("wasm-js/app") {
+    if project::lists_module(&project, &module) && config["product"].as_str() == Some("wasm-js/app")
+    {
         println!("Web module  {module} (wasm-js/app)");
     } else {
         report.issue(
@@ -303,17 +295,11 @@ fn project_files(root: &Path, managed: bool, report: &mut Report) -> Result<()> 
         );
     }
     if managed {
+        project::check_modules(&project, &config, &module)?;
         for package in ["ktpane-ui", "ktpane-sdk"] {
-            let dep = format!("../{package}");
             ensure!(
-                listed(package) && root.join(package).join("module.yaml").is_file(),
-                "missing {package}/module.yaml or {package} in project.yaml"
-            );
-            ensure!(
-                config["dependencies"].as_sequence().is_some_and(|list| list
-                    .iter()
-                    .any(|x| x.as_str() == Some(&dep) || x.get(dep.as_str()).is_some())),
-                "missing {dep} in {module_file} dependencies"
+                root.join(package).join("module.yaml").is_file(),
+                "missing {package}/module.yaml"
             );
         }
         for name in [

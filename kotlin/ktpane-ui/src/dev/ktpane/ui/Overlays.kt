@@ -149,7 +149,17 @@ fun PaneDialog(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Dialog(onDismissRequest = onDismissRequest) {
-        PaneCard(Modifier.widthIn(max = 420.dp).fillMaxWidth()) {
+        // A close request can originate outside the WebView. Give the modal
+        // a neutral focus target so Enter never defaults to a destructive action.
+        val focus = remember { FocusRequester() }
+        PaneCard(Modifier.widthIn(max = 420.dp).fillMaxWidth()
+            .onKeyEvent { event ->
+                if (event.key == Key.Escape && event.type == KeyEventType.KeyDown) {
+                    onDismissRequest()
+                    true
+                } else false
+            }
+            .focusRequester(focus).focusable()) {
             PaneText(title, Modifier.semantics { heading() }, size = 19.sp, weight = FontWeight.Bold)
             Spacer(Modifier.height(12.dp))
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), content = content)
@@ -157,6 +167,7 @@ fun PaneDialog(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                 content = actions)
         }
+        LaunchedEffect(Unit) { focus.requestFocus() }
     }
 }
 

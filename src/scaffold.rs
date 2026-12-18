@@ -56,7 +56,15 @@ impl<'a> App<'a> {
             "reserved project name {name}"
         );
         crate::project::validate_module(module)?;
-        let id = id.unwrap_or_else(|| format!("dev.ktpane.{}", name.replace('-', "")));
+        let id = id.unwrap_or_else(|| {
+            if name.len() <= 63 {
+                format!("dev.ktpane.{name}")
+            } else {
+                // A 64-character name needs more than one DNS label. Keep
+                // both labels valid even when the split falls on a hyphen.
+                format!("dev.ktpane.long.{}x.x{}", &name[..32], &name[32..])
+            }
+        });
         ensure!(
             id.len() <= 253
                 && id.contains('.')
@@ -108,6 +116,13 @@ impl<'a> App<'a> {
                 continue;
             };
             let mut bytes = self.render(data);
+            // A generated project may never go through a Git checkout.
+            if name == "kotlin.bat" {
+                bytes = std::str::from_utf8(&bytes)?
+                    .replace("\r\n", "\n")
+                    .replace('\n', "\r\n")
+                    .into_bytes();
+            }
             if name == CAPABILITIES && matches!(self.template, Template::Editor) {
                 bytes = with_access(&bytes, Capability::Documents)?
                     .context("template unexpectedly has document access")?;

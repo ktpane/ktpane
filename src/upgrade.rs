@@ -35,7 +35,8 @@ fn fingerprint(data: &[u8]) -> String {
 pub fn record(files: &mut BTreeMap<String, Vec<u8>>, name: &str) -> Result<()> {
     let mut tracked = BTreeMap::new();
     for (path, bytes) in files.iter() {
-        if path.starts_with("ktpane-ui/")
+        if path.starts_with("licenses/ktpane/")
+            || path.starts_with("ktpane-ui/")
             || path.starts_with("ktpane-sdk/")
             || path.starts_with("src-tauri/src/")
             || path.starts_with("src-tauri/tests/")

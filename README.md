@@ -4,7 +4,7 @@ English · [简体中文](README.zh-CN.md)
 
 Build desktop apps in Kotlin. [Compose Multiplatform](https://www.jetbrains.com/compose-multiplatform/) renders the UI with Kotlin/Wasm and Skiko inside the system WebView. [Tauri 2](https://v2.tauri.app/) owns the native window and exposes desktop operations through a Kotlin SDK. The Rust CLI runs the Kotlin Toolchain and Cargo builds. Kotlin modules and dependencies live in YAML, with no Gradle setup.
 
-**Prerelease.** The CLI has not been published. The instructions below build it from local source. See [verification results](docs/verification.md) for what has run on each platform.
+**KtPane 1.0.0** is available from this source tree and local CLI archives. The primary development platform is macOS on Apple silicon. Linux ARM64 has CLI and installer coverage. Windows support is experimental. See [compatibility and upgrades](docs/compatibility.md) and [verification results](docs/verification.md).
 
 ![KtPane UI showcase with appearance controls on the left and a live workspace preview on the right](docs/ui-showcase.png)
 
@@ -88,12 +88,12 @@ Run commands in the app directory or select it with `ktpane --project PATH <comm
 
 **Frontend changes trigger a page reload.** Use [rememberDevSnapshot](docs/ui.md) to retain selected fields. Notes restores the draft, selection, theme, font size and pane widths on automatic frontend reloads. Save your work before refreshing manually, rebuilding the host or closing the window. The development log reports asset readiness separately from the app’s first `window.ktpaneReady` signal.
 
-Packaging uses `cargo tauri` by default. Alternatively, set `KTPANE_TAURI_CLI` to the path of a Tauri CLI 2 executable. On macOS the default local bundle is an ad hoc signed `.app`. Distribution signing and notarization are separate steps.
+Packaging uses `cargo tauri` by default. Alternatively, set `KTPANE_TAURI_CLI` to the path of a Tauri CLI 2 executable. The default bundle is an ad hoc signed `.app` on macOS, a `.deb` on Linux and an NSIS installer on Windows. Set `bundle.targets` in `src-tauri/tauri.conf.json` to select other formats. Distribution signing and notarization are separate steps.
 
 ## Verification and limitations
 
 - **macOS on Apple silicon** — Local testing covered generating standalone projects, changing a native window title, refreshing the frontend in the same process and building `hello` and Notes as `.app` bundles. Chinese input was tested manually in the Compose pane of the [IME lab](docs/ui-and-ime.md).
-- **Linux ARM64** — Verified the native GTK file picker in an isolated Debian desktop, including cancellation, opening, saving a copy and reopening it.
+- **Linux ARM64** — Installed Notes from a `.deb` in an isolated Debian desktop. Tested cancelling, opening, saving a copy and reopening it with the GTK file picker while offline, then uninstalled the app.
 - **Still to verify** — Windows desktop execution, macOS native file picker interaction and candidate window placement across displays and scale factors. See the [verification record](docs/verification.md) and [roadmap](docs/roadmap.md).
 - **Fonts** — Templates include a Noto Sans SC subset and its [font license](examples/ime-lab/webApp/composeResources/files/OFL.txt). Check coverage for additional scripts, rare characters and emoji.
 

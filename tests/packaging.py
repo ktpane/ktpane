@@ -196,6 +196,8 @@ def verify_templates(cli, source, included, temp):
                 ):
                     data = data.replace(f"__KTPANE_{key}__".encode(), value.encode())
                 actual = (app / name).read_bytes()
+                if name == "kotlin.bat":
+                    data = b"".join(line + b"\r\n" for line in data.splitlines())
                 if name == "src-tauri/capabilities/main.json" and template == "editor":
                     acl = json.loads(data)
                     acl["permissions"] += ["allow-ktpane-open-text", "allow-ktpane-save-text-as"]

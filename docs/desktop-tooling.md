@@ -1,6 +1,6 @@
-# KtPane 桌面应用框架规划
+# KtPane 桌面应用架构与选型
 
-2026-12-18 · 个人项目 · 暂定名 KtPane · Rust CLI · [使用方式与首版功能](usage.md)
+2026-12-18 · 个人项目 · KtPane · Rust CLI · [使用方式与首版功能](usage.md)
 
 当前实现见[运行说明](../README.zh-CN.md)和[验证记录](verification.md)。下文保留前期调研与目标设计。现有开发模式由 CLI 启动本地预览和源码监听，发布模式用 Cargo 编译嵌入资源的应用，再按配置调用 Tauri CLI 打包。
 
@@ -8,7 +8,7 @@
 
 **体验对标 Tauri + Expo Web + PanelUI。** 在 CMP 层提供 [KtPane UI](ui.md)，优先解决响应式分栏、桌面文本输入和焦点管理。Rust CLI 负责开发时的构建与刷新。建议组件库可单独引入，保留已有 Compose 项目的接入方式。详见 [KtPane UI 目标与中文输入验证](ui-and-ime.md)。
 
-建议用文本编辑器做第一次验收。桌面窗口里能输入中文，调用系统对话框保存文件，取消保存时保留内容，并正确显示权限错误。可在普通浏览器中复用同一份 UI 做对照，浏览器端通过下载导出文本。
+Notes 作为端到端示例，桌面窗口提供文稿编辑、系统文件对话框、未保存确认和错误提示。浏览器预览保留相同的 UI，原生命令返回 DesktopResult.Unavailable。
 
 ## 构建与依赖管理
 
@@ -21,7 +21,7 @@ Kotlin 侧采用 [Kotlin Toolchain（原 Amper）](https://blog.jetbrains.com/am
 | 桌面应用分发 | `src-tauri/tauri.conf.json`、Tauri CLI | 嵌入静态资源的应用和平台安装包 |
 | 开发工作流 | Rust 编写的 KtPane CLI | 生成和接入工程、启用桌面能力、调度构建、校验产物、启动窗口和诊断错误 |
 
-建议先锁定 [Kotlin Toolchain 0.15.0](https://github.com/JetBrains/kotlin-toolchain/releases/tag/v0.15.0)，[默认版本](https://github.com/JetBrains/kotlin-toolchain/blob/v0.15.0/sources/frontend-api/src/org/jetbrains/amper/frontend/schema/DefaultVersions.kt)为 Kotlin 2.5.0 和 Compose 1.13.0。工具链仍处于 [Alpha](https://kotlinlang.org/docs/multiplatform/kotlin-toolchain.html)，升级时用同一个最小工程回归构建和桌面启动。
+模板固定使用 [Kotlin Toolchain 0.15.0](https://github.com/JetBrains/kotlin-toolchain/releases/tag/v0.15.0)，[默认版本](https://github.com/JetBrains/kotlin-toolchain/blob/v0.15.0/sources/frontend-api/src/org/jetbrains/amper/frontend/schema/DefaultVersions.kt)为 Kotlin 2.5.0 和 Compose 1.13.0。工具链仍处于 [Alpha](https://kotlinlang.org/docs/multiplatform/kotlin-toolchain.html)，升级时用同一个最小工程回归构建和桌面启动。
 
 对应的 `webApp/module.yaml` 可按 [JetBrains 的 Compose Wasm 示例](https://github.com/JetBrains/kotlin-toolchain/blob/v0.15.0/sources/test-integration/test-projects/wasm-js-app-with-compose/module.yaml) 声明。
 
@@ -42,7 +42,7 @@ settings:
 
 - `./kotlin build -m webApp --variant release` 构建成功。工程没有 Gradle 文件，构建日志显示工具链调用 pnpm 安装依赖，并用 JDK 25 运行 Kotlin 编译器和链接器，未见 Gradle 调用。
 - 产物在 `build/tasks/_webApp_buildWasmJsAppWasmJsRelease/`，包含 HTML、MJS、Wasm、`composeResources/` 和 `vendors/`。入口脚本均存在，应用及 Skiko 两个 Wasm 文件均通过 Node.js 的 `WebAssembly.validate`。
-- 验证范围到 Web 产物。Tauri 窗口渲染、IPC 和安装包尚未验证。该输出目录是当前版本的观测结果，框架配置应避免直接依赖内部任务名。
+- 此处记录最初的 Web 产物验证。后续桌面 IPC 和安装包结果见[验证记录](verification.md)。该输出目录是当前版本的观测结果，框架配置应避免直接依赖内部任务名。
 
 ### 与 Tauri 的连接
 
@@ -98,17 +98,19 @@ CLI 确定用 Rust 实现，作为独立的 `ktpane` 开发工具分发。运行
           Compose UI → Kotlin SDK → Tauri IPC → Rust 命令 → 系统对话框与文件读写
 ```
 
-建议首版使用 [Tauri CLI 的 Cargo 入口](https://v2.tauri.app/reference/cli/)。前期初始化验证使用了 npm 版 CLI，下面的 Rust 调度方式尚需实测。遇到已有构建钩子先说明冲突，不自动覆盖。
+工程内的 Kotlin Toolchain 包装脚本、Cargo 和 [Tauri CLI](https://v2.tauri.app/reference/cli/) 由 Rust CLI 直接调度。Tauri 的打包工具默认从 `cargo tauri` 调用，也可通过 `KTPANE_TAURI_CLI` 指向独立可执行文件。
 
-| 入口 | KtPane 负责 | 复用的工具 |
+| 入口 | KtPane 负责 | 使用的工具与配置 |
 | --- | --- | --- |
-| `doctor` | 区分环境问题、项目配置问题和未验证的运行能力 | Kotlin 包装脚本版本、Rust 和 Cargo 版本、工程内的 `cargo tauri info` |
-| `new` / `init` | 选择目标模块、预览变更、写入配套 SDK 与宿主适配文件、检查结果 | Kotlin Toolchain 模板和 Tauri 宿主配置 |
-| `add documents` | 只在受管的应用主窗口配置中加入两个受限命令的许可 | Tauri 命令权限与窗口能力配置 |
-| `dev` | 校验调试资源，监听 Kotlin 和资源文件，编译成功后切换页面 | `./kotlin build -m webApp`，再运行 `cargo tauri dev`，由 Tauri 监听宿主改动 |
-| `build` | 校验本轮发布资源和最终产物，报告真实路径与签名状态 | `./kotlin build -m webApp --variant release`，再运行 `cargo tauri build` |
+| `doctor` | 检查工具、项目、模块依赖和可用权限 | 查看包装脚本声明的版本，检测 Rust、Cargo、Tauri CLI 和本机工具 |
+| `new` / `init` | 生成工程或接入已有工程，写入 SDK、UI 与宿主适配文件 | 内嵌源文件、YAML 配置和 `ktpane.lock` |
+| `add` | 在本地主窗口的权限清单中添加指定命令 | Tauri 的命令注册与窗口能力配置 |
+| `dev` / `preview` | 监听源码，独立管理本地服务、重新编译与刷新 | 调用 Kotlin 的 `build`，桌面模式额外用 Cargo 构建并运行宿主 |
+| `build` | 校验本轮发布资源和最终产物 | 调用 Kotlin 的 Release 构建，Cargo 以 custom-protocol 功能嵌入资源，按配置调用 Tauri 的 `bundle` |
 
-建议将调试与发布资源隔离，校验成功后同步到各自的固定目录，避免 Tauri 配置依赖 Kotlin Toolchain 内部输出路径。例如发布目录取项目根的 `build/ktpane/release`，相应 `frontendDist` 为 `../build/ktpane/release`。开发时通过 `--config` 指向调试目录，省略 `devUrl`，使用 [Tauri 内置静态服务器](https://github.com/tauri-apps/tauri/blob/tauri-cli-v2.13.1/crates/tauri-cli/src/dev.rs#L237-L268)。源码监听与重新编译由 KtPane 负责，整页刷新不保留 Compose 状态。
+开发模式在回环地址分配端口，以内存快照提供当前页面。Kotlin 源码更新后整页刷新。运行中的页面可用 `rememberDevSnapshot` 登记少量状态，原生修改会重启宿主。发布时将校验过的产物切换到 `build/ktpane/web`，通过 `frontendDist` 编译进程序。发布版无需运行预览服务。
+
+Kotlin 默认的导入映射改为静态 JSON 供 Tauri 计算脚本哈希。页面样式放在独立 CSS 文件中，避免内联样式的 CSP nonce 阻止 Compose 在 Shadow DOM 中添加样式。自定义 `web-static/index.html` 时，应保留与 [模板](../templates/base/web-static/index.html) 对应的入口和加载器。
 
 ## SDK 和权限的验证重点
 
@@ -118,10 +120,8 @@ CLI 确定用 Rust 实现，作为独立的 `ktpane` 开发工具分发。运行
 
 JetBrains 已有 [Tauri API 绑定源码](https://github.com/JetBrains/kotlin-wrappers/tree/master/kotlin-tauri-apps-api)，但本次核对的 [2026.12.2-2.13.0 发布元数据](https://repo.maven.apache.org/maven2/org/jetbrains/kotlin-wrappers/kotlin-tauri-apps-api/2026.12.2-2.13.0/kotlin-tauri-apps-api-2026.12.2-2.13.0.module)只有 common 和 JS 变体。接入前需用 `wasmJs` 实际编译验证。首版先封装用例所需的少量接口，暂缓全量绑定生成、独立 Gradle 插件和自研窗口框架。
 
-## GitHub 发布草案
+## 仓库组织
 
-- 采用单仓库管理。Rust CLI 放在 `src/`，框架模块位于 `kotlin/` 和 `runtime/`，模板、示例和文档分别位于 `templates/`、`examples/` 和 `docs/`。
-- 简介草案为「A desktop application framework with a TAURI host and a Compose Multiplatform UI running on Kotlin/Wasm.」
-- 首次公开前确认名称、可见性和许可证。README 标出非官方关系、真实可跑命令、录屏、验证过的平台组合和已知限制。打包、签名和发布状态单列。
+Rust CLI 放在 `src/`，框架模块位于 `kotlin/` 和 `runtime/`，模板、示例和文档分别位于 `templates/`、`examples/` 和 `docs/`。选型过程中关于名称与仓库的检索为当时的历史记录。项目自有代码采用 [Apache-2.0](../LICENSE)，本地 CLI 包通过[独立打包脚本](packaging.md)构建。
 
 TAURI is a trademark of [The Tauri Programme within the Commons Conservancy](https://tauri.app/).

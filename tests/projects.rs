@@ -153,6 +153,35 @@ fn new_refuses_collisions_and_invalid_ids_without_writing_files() {
 }
 
 #[test]
+fn default_identifiers_distinguish_hyphens_and_work_at_the_name_limit() {
+    let temp = tempdir().unwrap();
+    let id = |name: &str| {
+        success(cli(temp.path(), &["new", name]));
+        let root = temp.path().join(name);
+        let data = fs::read(root.join("src-tauri/tauri.conf.json")).unwrap();
+        let config: serde_json::Value = serde_json::from_slice(&data).unwrap();
+        success(cli(&root, &["upgrade", "--dry-run"]));
+        config["identifier"].as_str().unwrap().to_owned()
+    };
+    assert_ne!(id("my-app"), id("myapp"));
+    assert!(id(&"a".repeat(64)).split('.').all(|part| part.len() <= 63));
+}
+
+#[test]
+fn repeat_init_reports_missing_dependencies_without_modifying_the_app() {
+    let temp = tempdir().unwrap();
+    success(cli(temp.path(), &["new", "studio"]));
+    let root = temp.path().join("studio");
+    let path = root.join("webApp/module.yaml");
+    let config = "product: wasm-js/app\n";
+    fs::write(&path, config).unwrap();
+    let result = cli(&root, &["init"]);
+    assert!(!result.status.success());
+    assert!(String::from_utf8_lossy(&result.stderr).contains("dependencies"));
+    assert_eq!(fs::read_to_string(path).unwrap(), config);
+}
+
+#[test]
 fn init_preflight_collision_skips_every_other_write() {
     let dir = tempdir().unwrap();
     let root = dir.path();

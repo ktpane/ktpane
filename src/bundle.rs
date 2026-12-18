@@ -7,6 +7,18 @@ use std::{
     process::Command,
 };
 
+fn default_target(config: &serde_json::Value, os: &str) -> Option<&'static str> {
+    if !config["bundle"]["targets"].is_null() {
+        return None;
+    }
+    match os {
+        "macos" => Some("app"),
+        "linux" => Some("deb"),
+        "windows" => Some("nsis"),
+        _ => None,
+    }
+}
+
 pub fn bundle(root: &Path, executable: &Path) -> Result<()> {
     let mut command = match env::var_os("KTPANE_TAURI_CLI") {
         Some(path) => {
@@ -55,14 +67,11 @@ pub fn bundle(root: &Path, executable: &Path) -> Result<()> {
             "--features",
             "custom-protocol",
         ]);
-    // The default local build produces a runnable macOS app.
-    #[cfg(target_os = "macos")]
-    {
-        let cfg: serde_json::Value =
-            serde_json::from_slice(&fs::read(root.join("src-tauri/tauri.conf.json"))?)?;
-        if cfg["bundle"]["targets"].is_null() {
-            command.args(["--bundles", "app"]);
-        }
+    // Avoid downloading additional installer toolchains for unused formats.
+    let cfg: serde_json::Value =
+        serde_json::from_slice(&fs::read(root.join("src-tauri/tauri.conf.json"))?)?;
+    if let Some(target) = default_target(&cfg, env::consts::OS) {
+        command.args(["--bundles", target]);
     }
     println!("Packaging desktop app with Tauri CLI…");
     let result = command.output().context(
@@ -223,6 +232,18 @@ fn publish(from: &Path, to: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn platform_defaults_defer_to_the_app_bundle_targets() {
+        use serde_json::json;
+        for (os, target) in [("macos", "app"), ("linux", "deb"), ("windows", "nsis")] {
+            assert_eq!(default_target(&json!({}), os), Some(target));
+            for targets in [json!("all"), json!(["rpm"]), json!("msi")] {
+                let config = json!({"bundle":{"targets":targets}});
+                assert_eq!(default_target(&config, os), None);
+            }
+        }
+    }
 
     #[test]
     fn only_new_nonempty_installers_count() {

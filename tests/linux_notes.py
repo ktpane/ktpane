@@ -26,7 +26,7 @@ def wait_for(label, match, seconds=20):
         except subprocess.CalledProcessError:
             pass  # focus is briefly undefined during a window switch
         time.sleep(0.15)
-    raise RuntimeError(f"Timed out waiting for {label}")
+    raise RuntimeError(f"Timed out waiting for {label}, active window {title()!r}")
 
 
 def title():
@@ -46,10 +46,16 @@ def exercise(app):
     sample.write_bytes(original)
     wait_for("initial Compose title", lambda: title() == "未命名", 65)
     main = xdo("getactivewindow")
+    # The title is sent before the first interactive canvas frame.
+    time.sleep(1)
+    xdo("mousemove", "--window", main, "500", "210", "click", "1")
+    time.sleep(0.4)
 
     def picker(shortcut):
+        print("Testing", shortcut, "in", title(), flush=True)
         key(shortcut)
-        wait_for("native file picker", lambda: xdo("getactivewindow") != main and title())
+        # A portal picker may have an empty title even when focused.
+        wait_for("native file picker", lambda: xdo("getactivewindow") != main)
 
     def choose(path, opening):
         picker("ctrl+o" if opening else "ctrl+s")

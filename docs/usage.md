@@ -1,16 +1,16 @@
 # KtPane 使用方式与首版功能
 
-2026-12-18 · 产品设计与验收场景
+2026-12-18 · 开发指南与验收场景
 
-本文保留产品目标和早期接口草案，示例输出可能与当前实现不同。当前命令和限制见[运行说明](../README.zh-CN.md)，实际接口见 [SDK 文档](sdk.md)与 [UI 文档](ui.md)。独立工程创建、已有工程接入、权限预览、开发态刷新和本地打包已接入 CLI。各平台的实测结果见[验证记录](verification.md)。
+命令速查见[运行说明](../README.zh-CN.md)。完整接口见 [SDK 文档](sdk.md)与 [UI 文档](ui.md)。升级前阅读[兼容说明](compatibility.md)。平台验证见[测试记录](verification.md)。
 
 **KtPane 让 Kotlin 开发者用 Compose 写桌面界面，在协程里调用本机能力，最后构建出可以离线运行的应用。** 普通应用开发者主要编辑 Kotlin 文件。需要定制原生行为时，可以直接打开生成的 Tauri 工程。
 
-已确定采用 Rust 编写 CLI，以 Tauri 2 为宿主，Compose Multiplatform Web/Wasm 绘制 UI，Kotlin Toolchain 管理 Kotlin 工程，不依赖 Gradle。下文是建议的首版使用设计。技术选型、构建证据和验证范围见[架构规划](desktop-tooling.md)。
+已确定采用 Rust 编写 CLI，以 Tauri 2 为宿主，Compose Multiplatform Web/Wasm 绘制 UI，Kotlin Toolchain 管理 Kotlin 工程，不依赖 Gradle。技术选型、构建证据和验证范围见[架构规划](desktop-tooling.md)。
 
 ## 1. 第一次使用
 
-首版先提供 macOS ARM64 的独立 `ktpane` 可执行文件。把它放进 PATH 后，可在任意目录运行 `ktpane doctor`。开发机需要 Rust、Cargo、Tauri 2 CLI 和平台构建工具。项目自带 Kotlin Toolchain 包装脚本。首次构建需要联网获取工具和依赖，CLI 提前显示下载阶段，不自动修改全局工具版本。
+可在 macOS ARM64 和 Linux ARM64 上构建独立 `ktpane` 可执行文件。把它放进 PATH 后，可在任意目录运行 `ktpane doctor`。开发机需要 Rust、Cargo 和平台构建工具。构建安装包另需 Tauri CLI 2。项目自带 Kotlin Toolchain 包装脚本。首次构建需要联网获取工具和依赖，CLI 提前显示下载阶段，不自动修改全局工具版本。
 
 ### 我想先看到一个完整应用
 
@@ -37,18 +37,18 @@ cd timer
 ktpane dev
 ```
 
-默认的 `minimal` 模板只有一个窗口、一个 Compose 按钮和一段更新窗口标题的 Kotlin 示例，不启用文件读写。把 `App()` 替换成自己的界面即可。想从编辑器示例开始时指定 `--template editor`，它预先开启下文的 `documents` 能力。
+默认的 `minimal` 模板提供一个输入框和修改窗口标题的按钮，默认关闭文件读写。把 `App()` 替换成自己的界面即可。想从编辑器示例开始时指定 `--template editor`，它预先开启下文的 `documents` 能力。
 
-开发者第一次验证桌面能力，只要改这段 Kotlin。点击按钮，变化应当出现在系统窗口标题栏里。初始窗口的标题、尺寸和图标由宿主配置决定，Compose 负责窗口内容，应用无需再声明一个窗口。
+保留 `minimal` 模板 `webApp/src/App.kt` 顶部的包名和导入，用下面的函数替换原来的 `App()`。点击按钮，系统窗口标题应变为「专注中」。初始窗口的标题、尺寸和图标由宿主配置决定。
 
 ```kotlin
 @Composable
 fun App() {
     val scope = rememberCoroutineScope()
-    Button(onClick = {
-        scope.launch { KtPane.window.setTitle("专注中") }
-    }) {
-        Text("开始专注")
+    PaneTheme {
+        PaneButton("开始专注") {
+            scope.launch { KtPane.window.setTitle("专注中") }
+        }
     }
 }
 ```
@@ -63,25 +63,14 @@ ktpane init --module webApp
 ktpane dev
 ```
 
-预览应列出具体文件。以已有 `project.yaml` 和 `webApp/module.yaml` 的项目为例，预期输出如下。
-
-```text
-选中 webApp（wasm-js/app）
-+ ktpane.toml                 记录宿主使用的 UI 模块
-+ ktpane-sdk/                 Kotlin 桌面 API
-+ src-tauri/                  Rust 宿主、应用配置及窗口权限
-~ project.yaml                加入本地 SDK 模块
-~ webApp/module.yaml          引用本地 SDK
-= webApp/src/                 保留 main() 和 App()
-预览结束，未写入文件
-```
+预览列出拟写入的文件。已有 `project.yaml` 和 `webApp/module.yaml` 会加入本地模块和依赖，`webApp/src/` 保持不变。生成的 `ktpane.toml` 指定 Web 模块，`ktpane.lock` 供后续升级使用。
 
 接入后，`ktpane dev` 应直接显示原有界面。`./kotlin run -m webApp` 仍能在浏览器运行。原项目无需改写 Compose 入口。只有想使用桌面能力时，才需在业务代码里调用 SDK。
 
 - 只有一个 `wasm-js/app` 时可以省略 `--module`。有多个候选时列出名称和路径，提示明确选择，不能悄悄选第一个。
 - 预览不执行项目构建脚本，不下载依赖，不写项目文件。正式接入前检查全部冲突，能保留用户注释和结构才自动修改 YAML。无法安全修改时给出具体差异。
 - 同一工程、同一模块重复执行得到「无需修改」。遇到来源不明的 `src-tauri/`、同名 SDK 或指向另一模块的配置时，列出冲突并停止，保留原有文件。
-- 首版接入范围是已有 Kotlin Toolchain 的可执行 Web 模块。只有 Android、JVM、Gradle 或共享库的工程，给出缺少的条件，不改写工程。缺少项目包装脚本时，预览列出拟添加的脚本和版本。
+- 首版接入范围是已有 Kotlin Toolchain 的顶层可执行 Web 模块。只有 Android、JVM、Gradle 或共享库的工程，给出缺少的条件，不改写工程。缺少项目包装脚本时，预览列出拟添加的脚本，接入后可用 `ktpane doctor` 查看版本。
 
 ## 2. 日常主要编辑哪些文件
 
@@ -90,12 +79,15 @@ notes/
 ├── project.yaml                 Kotlin 模块清单
 ├── kotlin / kotlin.bat          固定 Kotlin Toolchain 版本
 ├── ktpane.toml                  选择 UI 模块
+├── ktpane.lock                  升级所需的版本与文件摘要
+├── web-static/                  加载器、输入适配和页面资源
 ├── webApp/
 │   ├── module.yaml              Compose 与业务依赖
-│   ├── src/main.kt              ComposeViewport 入口
+│   ├── src/Main.kt              ComposeViewport 入口
 │   ├── src/App.kt               界面和交互，主要编辑这里
 │   └── composeResources/        图片、文字、字体
-├── ktpane-sdk/                  首版随模板提供的 Kotlin 库
+├── ktpane-sdk/                  Kotlin 桌面 API
+├── ktpane-ui/                   Compose 组件和响应式布局
 └── src-tauri/
     ├── tauri.conf.json          应用标识、名称、初始窗口和打包配置
     ├── capabilities/            哪个窗口可调用哪些能力
@@ -113,9 +105,9 @@ web_module = "webApp"
 
 ## 3. 从 Kotlin 调用桌面功能
 
-首版围绕三个问题设计 SDK。当前是否在桌面窗口里？如何操作当前窗口？如何让用户选择一个文件并完成读写？
+可从三个问题了解 SDK。当前是否在桌面窗口里？如何操作当前窗口？如何让用户选择一个文件并完成读写？
 
-| Kotlin API 草案 | 调用方得到什么 |
+| Kotlin API | 调用方得到什么 |
 | --- | --- |
 | `KtPane.isDesktop` | 标识当前是否运行在 KtPane 宿主中。不能用它推断文件权限 |
 | `KtPane.window.setTitle(title)` | 更新当前原生窗口标题，无需知道窗口标签或 IPC 命令名 |
@@ -158,14 +150,14 @@ fun saveAs() = scope.launch {
 
 ### 内置能力不够时
 
-开发者可以在 `src-tauri/src/` 添加自己的 Rust 命令，例如对一段文本计算摘要，声明窗口权限，再在 Kotlin 侧写一个小的适配函数。首版交付一份可运行的扩展示例，验证自定义命令与内置命令共存、成功返回和错误传递。首版不承诺根据任意 Rust 类型自动生成 Kotlin 接口。
+开发者可以在 `src-tauri/src/` 添加自己的 Rust 命令，例如对一段文本计算摘要，声明窗口权限，再在 Kotlin 侧写一个小的适配函数。仓库提供一份[可运行的扩展示例](../examples/custom-command/README.md)，验证自定义命令与内置命令共存、成功返回和错误传递。首版不承诺根据任意 Rust 类型自动生成 Kotlin 接口。
 
 ## 4. CLI 命令与失败行为
 
 | 命令 | 成功时 | 失败或边界情况 |
 | --- | --- | --- |
 | `ktpane doctor` | 在工程外检查 Rust、Cargo、Tauri CLI 和平台依赖，在工程内追加 Kotlin 包装脚本、模块、SDK、权限和产物路径检查 | 分开报告缺失、版本冲突、尚未验证。列出修复步骤，不静默安装软件 |
-| `ktpane new <name>` | 创建独立工程，打印目录和下一条命令。`--template` 可选 `minimal` 或 `editor`，`--id` 指定应用标识 | 非空目录不覆盖。省略标识时派生本地开发值，构建时提醒核对正式标识 |
+| `ktpane new <name>` | 创建独立工程，打印目录和下一条命令。`--template` 可选 `minimal`、`desktop`、`editor` 或 `showcase`，`--id` 指定应用标识 | 非空目录不覆盖。省略标识时派生本地开发值，正式分发前请核对标识 |
 | `ktpane init` | 将指定或唯一的 `wasm-js/app` 接入桌面宿主。支持 `--module`、`--dry-run` | 冲突时报告涉及的文件和原因，预检失败不留下半套宿主 |
 | `ktpane add documents` | 给本地主窗口启用文件对话框及受限读写。支持 `--dry-run` | 只支持列明的内置能力。已有权限冲突时展示差异，不扩大授权 |
 | `ktpane dev` | 在一个桌面窗口中运行，按变更类型重新编译或重启。支持 `--no-watch` | 第一次构建失败不打开空白窗口。运行中 Kotlin 编译失败保留上次成功的页面 |
@@ -178,7 +170,7 @@ fun saveAs() = scope.launch {
 | 开发者操作 | 预期行为 |
 | --- | --- |
 | 首次运行 `dev` | 依次显示选中模块、编译、同步资源和启动进度。只打开桌面窗口 |
-| 修改 Kotlin、Compose 资源或引用的本地库 | 合并短时间内的连续保存，成功后整页刷新。首版不保留内存状态，启动时明确提示 |
+| 修改 Kotlin、Compose 资源或引用的本地库 | 合并短时间内的连续保存，成功后整页刷新。应用可通过 [rememberDevSnapshot](ui.md) 保留显式登记的数据 |
 | 改错一行 Kotlin，再改回来 | 终端指出错误位置，旧页面继续可用。修复后自动重新编译并刷新 |
 | 修改 Rust、Cargo 依赖、权限或窗口配置 | 终端说明重启原因，自动重启一次宿主并加载最新配置。进程重启会重置内存状态 |
 | 用 `dev --no-watch` 调试未保存文稿 | 禁用源码变化触发的自动刷新与重启。手动退出并重启才加载改动 |
@@ -186,7 +178,7 @@ fun saveAs() = scope.launch {
 
 ### 构建后交付什么
 
-`ktpane build` 单独编译 Release 并校验入口脚本、Wasm、Skiko 和资源。调试输出不能用于发布。最终结果报告平台、架构、版本、实际路径、是否签名，以及 macOS 公证是否已验证。未能确认的状态显示「未知」。`--no-bundle` 的结果明确标注为「未生成安装包」。
+`ktpane build` 单独编译 Release 并校验入口脚本、Wasm、Skiko 和资源。调试输出不能用于发布。终端列出实际路径和本地签名状态。`--no-bundle` 的结果明确标注为「未生成安装包」。
 
 首个验收平台建议用 macOS ARM64。关闭开发服务、断网，启动本轮生成的 `.app`，打开并另存包含中文、换行和 emoji 的文本，用系统编辑器核对。能打包、能运行、已签名、已公证分别记录。
 
@@ -199,7 +191,7 @@ fun saveAs() = scope.launch {
 | C · 现有工程 | 对独立工程执行预览、接入、再次接入。预览前后文件一致，原有界面和浏览器入口可用，第二次接入无差异 |
 | D · 交付 | 干净检出后完成诊断与构建，离线运行应用并读回文件。再故意破坏一次构建，确认 CLI 不会误报旧包成功 |
 
-**建议 A 到 D 都通过后发布第一个开发者预览版。** 之后先补 Windows 和 Linux 的真实运行验证，再按下列应用场景扩展。
+各平台实测结果见[验证记录](verification.md)。后续可按以下场景评估扩展。
 
 | 后续场景 | 开发者需要的功能 |
 | --- | --- |

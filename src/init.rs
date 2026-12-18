@@ -167,6 +167,11 @@ pub fn attach(
             previous == module,
             "already configured for {previous}, refusing to switch to {module}"
         );
+        project::check_modules(
+            &serde_yaml_ng::from_slice(&project)?,
+            &serde_yaml_ng::from_slice(&config)?,
+            &module,
+        )?;
         for path in [
             "src-tauri/src/main.rs",
             "src-tauri/Cargo.toml",

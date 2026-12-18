@@ -72,7 +72,11 @@ async page => {
         window: {
           getCurrentWindow: () => ({
             onCloseRequested: async handler => {
-              mock.requestClose = () => handler({ preventDefault() {} });
+              mock.requestClose = () => {
+                const event = new Event("tauri://close-requested", { cancelable: true });
+                handler(event);
+                if (!event.defaultPrevented) mock.closed = true;
+              };
               return () => {};
             }
           })
@@ -124,12 +128,22 @@ async page => {
     await has("只读样例.txt");
     check(await draft() === "第一段\n第二段", "The opened document changed");
     await type("更新");
+    const saveCount = await app.evaluate(() => window.notesHost.saves.length);
     await app.evaluate(() => window.notesHost.requestClose());
-    await cancel();
-    check(await app.evaluate(() => !window.notesHost.closed), "Closed a dirty document without consent");
+    await has("放弃更改");
+    // No click or explicit focus call. Escape must reach the modal after a host close request.
+    await press("Escape");
+    await has("放弃更改", false);
+    await has("只读样例.txt *");
+    check(await app.evaluate(count => !window.notesHost.closed && window.notesHost.saves.length === count,
+      saveCount), "Escape closed or saved a dirty document");
     check(await draft() === "更新第一段\n第二段", "Close cancelled but the draft was lost");
+    await press("x");
+    check(await draft() === "更新x第一段\n第二段", "Escape did not restore editor focus and caret");
     await press("Control+s");
     await has("已保存");
+    check(await app.evaluate(() => window.notesHost.saves.at(-1) === "更新x第一段\n第二段"),
+      "Keyboard save after Escape did not send the edited draft");
     await press("Control+n");
     await has("新文稿");
     await type("abc");

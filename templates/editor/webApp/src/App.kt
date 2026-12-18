@@ -17,7 +17,6 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
-import androidx.compose.ui.window.Dialog
 import dev.ktpane.sdk.DesktopResult
 import dev.ktpane.sdk.KtPane
 import dev.ktpane.ui.*
@@ -377,17 +376,11 @@ private fun Status(note: Notebook, compact: Boolean) {
 
 @Composable
 private fun UnsavedDialog(note: Notebook) {
-    Dialog(onDismissRequest = note::cancel) {
-        PaneCard(Modifier.widthIn(max = 400.dp).fillMaxWidth()) {
-            PaneText("保存对文稿的更改？", size = 18.sp, weight = FontWeight.Bold)
-            Spacer(Modifier.height(8.dp))
-            PaneText("放弃后将无法恢复未保存的内容。", color = LocalPaneColors.current.muted)
-            Spacer(Modifier.height(22.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                PaneButton("放弃更改", style = PaneButtonStyle.Danger) { note.confirm(false) }
-                PaneButton("取消", style = PaneButtonStyle.Quiet, onClick = note::cancel)
-                PaneButton("另存为") { note.confirm(true) }
-            }
-        }
+    PaneDialog("保存对文稿的更改？", onDismissRequest = note::cancel, actions = {
+        PaneButton("放弃更改", style = PaneButtonStyle.Danger) { note.confirm(false) }
+        PaneButton("取消", style = PaneButtonStyle.Quiet, onClick = note::cancel)
+        PaneButton("另存为") { note.confirm(true) }
+    }) {
+        PaneText("放弃后将无法恢复未保存的内容。", color = LocalPaneColors.current.muted)
     }
 }

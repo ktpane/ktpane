@@ -4,7 +4,7 @@
 
 KtPane 让你用 Kotlin 开发桌面应用。[Tauri 2](https://v2.tauri.app/) 管理原生窗口和系统 WebView，[Compose Multiplatform](https://www.jetbrains.com/compose-multiplatform/) 通过 Kotlin/Wasm 和 Skiko 绘制界面。应用从 Kotlin SDK 调用桌面功能。Rust CLI 负责调度 Kotlin Toolchain 和 Cargo，Kotlin 模块和依赖用 YAML 声明，无需配置 Gradle。
 
-**当前处于预发布阶段。** CLI 尚未公开发布。下文从源码构建，已验证的平台和功能见[验证记录](docs/verification.md)。
+**KtPane 1.0.0** 面向从源码或本地 CLI 包开发应用的用户。主要开发平台为 Apple 芯片的 macOS。Linux ARM64 已完成 CLI 和应用安装测试，Windows 仍处于实验阶段。详见[兼容范围与升级说明](docs/compatibility.md)和[验证记录](docs/verification.md)。
 
 ![KtPane UI 示例，左侧调整工作区设置，右侧实时预览效果](docs/ui-showcase.png)
 
@@ -88,12 +88,12 @@ ktpane add documents
 
 **开发模式会整页刷新。** 在应用中通过 [rememberDevSnapshot](docs/ui.md) 登记需要恢复的内容。Notes 在自动刷新时保留文稿、选区、主题、字号和分栏宽度。手动刷新、宿主重启和关闭窗口前仍需保存草稿。终端会分别记录前端资源准备完成的时间，以及应用首次发出 `window.ktpaneReady` 信号的时间。
 
-打包默认调用 `cargo tauri`，也可以将 `KTPANE_TAURI_CLI` 设为 Tauri CLI 2 可执行文件的路径。macOS 默认生成带本机临时签名的 `.app`，正式分发所需的签名和公证需另行处理。
+打包默认调用 `cargo tauri`，也可以将 `KTPANE_TAURI_CLI` 设为 Tauri CLI 2 可执行文件的路径。默认在 macOS 生成带临时签名的 `.app`，Linux 生成 `.deb`，Windows 选用 NSIS。可以在 `src-tauri/tauri.conf.json` 里通过 `bundle.targets` 覆盖这些默认值。正式分发所需的签名和公证需另行处理。
 
 ## 已验证范围
 
 - **macOS Apple 芯片**已实测创建独立项目、修改原生窗口标题、在同一桌面进程里刷新前端，以及为 `hello` 和 Notes 生成 `.app`。在[输入法对照台](docs/ui-and-ime.md)里，左侧 Compose 文本框也已通过真实中文输入测试。
-- **Linux ARM64** 在隔离的 Debian 桌面中验证了真实 GTK 文件对话框的取消、打开、另存为以及再次读取。
+- **Linux ARM64** 在隔离的 Debian 桌面中安装了 Notes 的 `.deb`。断网后通过真实 GTK 文件对话框验证了取消、打开、另存为、再次读取与退出，并验证了卸载。
 - **仍待验证**的部分包括 Windows 桌面运行、macOS 系统文件选择器、跨屏和不同缩放比例下的候选窗定位。进度见[验证记录](docs/verification.md)和[路线图](docs/roadmap.md)。
 - **字体覆盖**有限。模板内置 Noto Sans SC 字体子集并保留了[字体许可](examples/ime-lab/webApp/composeResources/files/OFL.txt)。使用其他文字、罕见汉字和 emoji 时，请单独检查字形覆盖。
 

@@ -28,6 +28,7 @@
   },
   "bundle": {
     "active": true,
+    "shortDescription": "__KTPANE_TITLE__ desktop application",
     "icon": [
       "icons/icon.png",
       "icons/icon.ico"
