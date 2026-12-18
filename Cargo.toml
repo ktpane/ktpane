@@ -1,0 +1,101 @@
+[package]
+name = "ktpane"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+publish = false
+license = "Apache-2.0"
+repository = "https://github.com/ic-timon/ktpane"
+description = "Build a Compose Multiplatform Wasm frontend and its Tauri desktop host"
+# This is also the list of assets embedded by build.rs. Use literal paths only.
+include = [
+    "/Cargo.toml",
+    "/Cargo.lock",
+    "/LICENSE",
+    "/NOTICE",
+    "/README.md",
+    "/README.zh-CN.md",
+    "/build.rs",
+    "/src/assets.rs",
+    "/src/bundle.rs",
+    "/src/changes.rs",
+    "/src/doctor.rs",
+    "/src/init.rs",
+    "/src/main.rs",
+    "/src/project.rs",
+    "/src/scaffold.rs",
+    "/src/upgrade.rs",
+    "/src/watch.rs",
+    "/examples/ime-lab/kotlin",
+    "/examples/ime-lab/kotlin.bat",
+    "/examples/ime-lab/webApp/composeResources/files/OFL.txt",
+    "/examples/ime-lab/webApp/composeResources/files/noto-sc.woff2",
+    "/kotlin/ktpane-sdk/module.yaml",
+    "/kotlin/ktpane-sdk/src/dev/ktpane/sdk/Interactions.kt",
+    "/kotlin/ktpane-sdk/src/dev/ktpane/sdk/KtPane.kt",
+    "/kotlin/ktpane-sdk/tests/Bridge.kt",
+    "/kotlin/ktpane-sdk/tests/bridge.mjs",
+    "/kotlin/ktpane-ui/module.yaml",
+    "/kotlin/ktpane-ui/src/dev/ktpane/ui/AdaptivePane.kt",
+    "/kotlin/ktpane-ui/src/dev/ktpane/ui/Collections.kt",
+    "/kotlin/ktpane-ui/src/dev/ktpane/ui/Controls.kt",
+    "/kotlin/ktpane-ui/src/dev/ktpane/ui/DevSnapshot.kt",
+    "/kotlin/ktpane-ui/src/dev/ktpane/ui/Overlays.kt",
+    "/kotlin/ktpane-ui/src/dev/ktpane/ui/PaneTextArea.kt",
+    "/kotlin/ktpane-ui/src/dev/ktpane/ui/Selection.kt",
+    "/kotlin/ktpane-ui/src/dev/ktpane/ui/SplitPane.kt",
+    "/kotlin/ktpane-ui/src/dev/ktpane/ui/Theme.kt",
+    "/runtime/web/compose-ime.mjs",
+    "/runtime/web/ktpane.mjs",
+    "/templates/base/gitattributes",
+    "/templates/base/gitignore",
+    "/templates/base/project.yaml",
+    "/templates/base/src-tauri/Cargo.lock",
+    "/templates/base/src-tauri/Cargo.toml.in",
+    "/templates/base/src-tauri/build.rs",
+    "/templates/base/src-tauri/capabilities/main.json",
+    "/templates/base/src-tauri/icons/icon.ico",
+    "/templates/base/src-tauri/icons/icon.png",
+    "/templates/base/src-tauri/src/clipboard.rs",
+    "/templates/base/src-tauri/src/desktop.rs",
+    "/templates/base/src-tauri/src/dialog.rs",
+    "/templates/base/src-tauri/src/documents.rs",
+    "/templates/base/src-tauri/src/main.rs",
+    "/templates/base/src-tauri/tauri.conf.json",
+    "/templates/base/src-tauri/tests/acl.rs",
+    "/templates/base/web-static/boot.mjs",
+    "/templates/base/web-static/index.html",
+    "/templates/base/web-static/ktpane.css",
+    "/templates/base/webApp/module.yaml",
+    "/templates/base/webApp/src/Main.kt",
+    "/templates/desktop/webApp/src/App.kt",
+    "/templates/editor/webApp/src/App.kt",
+    "/templates/minimal/webApp/src/App.kt",
+    "/templates/showcase/webApp/src/App.kt",
+]
+
+[build-dependencies]
+toml = "1"
+
+[dependencies]
+anyhow = "1"
+base64 = "0.22"
+sha2 = "0.10"
+clap = { version = "4", features = ["derive"] }
+ctrlc = { version = "3", features = ["termination"] }
+mime_guess = "2"
+percent-encoding = "2"
+semver = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_yaml_ng = "0.10"
+tempfile = "3"
+tiny_http = "0.12"
+toml = "1"
+
+[workspace]
+resolver = "3"
+exclude = ["examples", "templates", "target"]
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"

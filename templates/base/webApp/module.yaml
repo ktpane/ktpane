@@ -1,0 +1,10 @@
+product: wasm-js/app
+
+dependencies:
+  - ../ktpane-sdk
+  - ../ktpane-ui
+  - $compose.foundation
+  - $compose.material3
+
+settings:
+  compose: enabled

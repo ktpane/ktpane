@@ -1,0 +1,6 @@
+product:
+  type: kmp/lib
+  platforms: [wasmJs]
+
+dependencies:
+  - org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0: exported

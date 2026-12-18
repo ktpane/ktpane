@@ -1,0 +1,16 @@
+KtPane
+Copyright 2026 KtPane contributors
+
+KtPane source and templates are distributed under the Apache License, Version 2.0.
+This notice concerns KtPane components. It does not choose a license for code
+that application authors add to a generated project.
+
+The Kotlin Toolchain wrapper scripts (kotlin and kotlin.bat) are copyright
+2000-2026 JetBrains s.r.o. and contributors, under the Apache License, Version 2.0.
+https://github.com/JetBrains/kotlin-toolchain
+
+The bundled Noto Sans SC font is distributed under the SIL Open Font License
+1.1. Copyright 2014-2021 Adobe, with Reserved Font Name 'Source'. See OFL.txt
+next to noto-sc.woff2 in webApp/composeResources/files.
+
+Dependencies fetched when building a project retain their respective licenses.

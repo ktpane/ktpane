@@ -1,0 +1,17 @@
+**/target/
+**/build/
+**/.kotlin/
+**/.amper/
+**/node_modules/
+**/__pycache__/
+*.py[cod]
+.env
+.env.*
+!.env.example
+*.key
+*.p12
+*.pfx
+.idea/
+.DS_Store
+*.log
+examples/ime-lab/src-tauri/gen/schemas/

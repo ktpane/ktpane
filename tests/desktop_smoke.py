@@ -1,0 +1,110 @@
+"""End-to-end test: compile an independent project, run real Tauri IPC and reload.
+
+Build the Rust CLI first. Run on a desktop, or under xvfb-run on Linux.
+Only the disposable app is instrumented. No desktop input is synthesized.
+"""
+
+import argparse
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+
+# A test observer on the native side. A second title in the same process is
+# required so that restarting the app cannot masquerade as a frontend reload.
+OBSERVER = '''
+        .setup(|app| {
+            use tauri::Manager;
+            let handle = app.handle().clone();
+            let window = app.get_webview_window("main").unwrap();
+            std::thread::spawn(move || {
+                let mut first = false;
+                for _ in 0..1800 {
+                    let title = window.title().unwrap_or_default();
+                    if title == "Missing Compose stylesheet" {
+                        eprintln!("Compose Shadow DOM style was blocked. Check the packaged CSP.");
+                        handle.exit(1);
+                        return;
+                    }
+                    if title == "KtPane stage 1" && !first {
+                        first = true;
+                        println!("NATIVE:1");
+                        if !__WATCH__ { handle.exit(0); return; }
+                    }
+                    if title == "KtPane stage 2" && first {
+                        println!("NATIVE:2");
+                        handle.exit(0);
+                        return;
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(100));
+                }
+                eprintln!("Missing title change through Kotlin/Wasm → Tauri IPC");
+                handle.exit(1);
+            });
+            Ok(())
+        })
+'''
+
+PROBE = '''
+    LaunchedEffect(Unit) {
+        withFrameNanos { }
+        check(KtPane.isDesktop)
+        if (!hasComposeStyle()) {
+            KtPane.window.setTitle("Missing Compose stylesheet")
+            return@LaunchedEffect
+        }
+        check(KtPane.window.isMaximized() is DesktopResult.Ok)
+        check(KtPane.window.setTitle("KtPane stage 1") is DesktopResult.Ok)
+    }
+'''
+
+STYLE_CHECK = '''
+@OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
+private fun hasComposeStyle(): Boolean =
+    js("Boolean(document.querySelector('compose-component')?.firstElementChild?.shadowRoot?.querySelector('style')?.sheet)")
+'''
+
+
+def run(cli, folder, watch):
+    subprocess.run([cli, "new", "desktop-check"], cwd=folder, check=True)
+    app = folder / "desktop-check"
+    host = app / "src-tauri/src/main.rs"
+    kotlin = app / "webApp/src/App.kt"
+    marker = ".invoke_handler("
+    source = host.read_text(encoding="utf-8")
+    assert source.count(marker) == 1
+    host.write_text(source.replace(marker, OBSERVER.replace("__WATCH__", str(watch).lower()) + marker), encoding="utf-8")
+    source = kotlin.read_text(encoding="utf-8")
+    assert source.count("fun App() {") == 1
+    initial = source.replace("fun App() {", "fun App() {" + PROBE) + STYLE_CHECK
+    kotlin.write_text(initial, encoding="utf-8")
+    if watch:
+        command = [cli, "dev"]
+    else:
+        subprocess.run([cli, "build", "--no-bundle"], cwd=app, check=True)
+        target = Path(os.environ.get("CARGO_TARGET_DIR", "src-tauri/target"))
+        command = [app / target / "release" / ("desktop-check.exe" if os.name == "nt" else "desktop-check")]
+
+    observed = []
+    with subprocess.Popen(command, cwd=app, text=True, encoding="utf-8", errors="replace",
+                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as child:
+        for line in child.stdout:
+            print(line, end="", flush=True)
+            if line.strip() == "NATIVE:1":
+                observed.append(1)
+                if watch:
+                    kotlin.write_text(initial.replace("KtPane stage 1", "KtPane stage 2"), encoding="utf-8")
+            elif line.strip() == "NATIVE:2":
+                observed.append(2)
+        if child.wait() != 0 or observed != ([1, 2] if watch else [1]):
+            raise SystemExit(f"Desktop smoke failed. Observed native titles {observed}")
+    print("Desktop smoke passed", flush=True)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("cli", type=Path)
+    parser.add_argument("--release", action="store_true")
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory(prefix="ktpane-e2e-") as temp:
+        run(args.cli.resolve(), Path(temp), not args.release)

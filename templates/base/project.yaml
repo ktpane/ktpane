@@ -1,0 +1,4 @@
+modules:
+  - ktpane-sdk
+  - ktpane-ui
+  - webApp

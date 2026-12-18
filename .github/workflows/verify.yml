@@ -1,0 +1,66 @@
+name: Verify KtPane
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    name: Desktop / ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-24.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 65
+    env:
+      CARGO_BUILD_JOBS: "3"
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      RUST_BACKTRACE: "1"
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Install Linux WebKit and Xvfb
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev xauth xvfb libgl1-mesa-dri dbus-x11
+      - name: Check CLI and runtime
+        run: |
+          rustup update stable --no-self-update
+          cargo +stable fmt --all -- --check
+          cargo +stable clippy --locked --all-targets -- -D warnings
+          cargo +stable test --locked
+          node --test tests/compose-ime.test.mjs
+          cargo +stable build --locked
+      - name: Generate the editor and compile Compose/Wasm
+        shell: bash
+        run: |
+          target/debug/ktpane new target/notes --template editor --id dev.ktpane.notes
+          target/debug/ktpane --project target/notes doctor
+          target/debug/ktpane --project target/notes web
+          cargo +stable test --locked --manifest-path target/notes/src-tauri/Cargo.toml --features custom-protocol
+      - name: Verify the SDK and document commands
+        run: |
+          node kotlin/ktpane-sdk/tests/bridge.mjs
+          node tests/native_documents/run.mjs
+      - name: Check native IPC and frontend refresh
+        if: runner.os != 'Linux'
+        shell: bash
+        run: python -u tests/desktop_smoke.py "target/debug/ktpane${{ runner.os == 'Windows' && '.exe' || '' }}"
+      - name: Check native IPC and frontend refresh under Xvfb
+        if: runner.os == 'Linux'
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+          WEBKIT_DISABLE_DMABUF_RENDERER: "1"
+        run: xvfb-run -a dbus-run-session -- python3 -u tests/desktop_smoke.py target/debug/ktpane
+      - name: Build release editor and bundle it locally
+        shell: bash
+        run: |
+          npm install --prefix "$RUNNER_TEMP/tools" --no-audit --no-fund @tauri-apps/cli@2.13.1
+          export KTPANE_TAURI_CLI="$RUNNER_TEMP/tools/node_modules/.bin/tauri"
+          if [[ "$RUNNER_OS" == Windows ]]; then KTPANE_TAURI_CLI="$(cygpath -w "$KTPANE_TAURI_CLI.cmd")"; fi
+          target/debug/ktpane --project target/notes build
