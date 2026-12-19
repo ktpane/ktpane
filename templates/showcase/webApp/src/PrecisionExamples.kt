@@ -96,10 +96,14 @@ fun PaneEmojiPickerExample(english: Boolean) {
     fun t(zh: String, en: String) = if (english) en else zh
     val mood = t("心情", "Mood")
     val sky = t("天气", "Sky")
+    val daily = t("日常", "Daily")
     val choices = listOf(
         PaneEmoji("😊", t("微笑", "Smile"), mood), PaneEmoji("❤️", t("爱心", "Love"), mood),
         PaneEmoji("👍", t("赞", "Like"), mood), PaneEmoji("☀️", t("晴天", "Sun"), sky),
-        PaneEmoji("☁️", t("多云", "Cloud"), sky), PaneEmoji("☔", t("下雨", "Rain"), sky)
+        PaneEmoji("☁️", t("多云", "Cloud"), sky), PaneEmoji("☔", t("下雨", "Rain"), sky),
+        PaneEmoji("✨", t("闪亮", "Sparkles"), mood), PaneEmoji("👋🏽", t("挥手", "Wave"), mood),
+        PaneEmoji("🌈", t("彩虹", "Rainbow"), sky), PaneEmoji("☕", t("咖啡", "Coffee"), daily),
+        PaneEmoji("👩‍💻", t("编程", "Coding"), daily), PaneEmoji("🚀", t("出发", "Launch"), daily)
     )
     var selected by remember { mutableStateOf("☀️") }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

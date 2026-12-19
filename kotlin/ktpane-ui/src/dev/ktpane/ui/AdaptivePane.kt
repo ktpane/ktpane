@@ -2,6 +2,7 @@ package dev.ktpane.ui
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.*
+import androidx.compose.foundation.interaction.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -103,7 +104,12 @@ private fun ResizeHandle(
         dragWidth = (dragWidth + with(density) { dx.toDp() } * direction).coerceIn(minWidth, maxWidth)
         change(dragWidth)
     }
-    Box(Modifier.width(handle).fillMaxHeight()
+    val source = remember { MutableInteractionSource() }
+    val dragging by source.collectIsDraggedAsState()
+    val focused by source.collectIsFocusedAsState()
+    val hovered by source.collectIsHoveredAsState()
+    val active = selectionProgress(dragging || focused || hovered)
+    Box(Modifier.width(handle).fillMaxHeight().focusDividerOnTap().hoverable(source)
         .semantics {
             contentDescription = label
             progressBarRangeInfo = ProgressBarRangeInfo(width.value, minWidth.value..maxWidth.value)
@@ -119,13 +125,13 @@ private fun ResizeHandle(
             change((width + (step * direction).dp).coerceIn(minWidth, maxWidth))
             true
         }
-        .focusable()
+        .focusable(interactionSource = source)
         .pointerHoverIcon(PointerIcon.Hand)
-        .draggable(drag, Orientation.Horizontal,
+        .draggable(drag, Orientation.Horizontal, interactionSource = source,
             onDragStarted = { dragWidth = width },
             onDragStopped = { onResizeFinished() }),
         contentAlignment = Alignment.Center
     ) {
-        Box(Modifier.width(2.dp).height(28.dp).background(tint.copy(alpha = .45f)))
+        Box(Modifier.width(2.dp).height(28.dp + 10.dp * active).background(tint.copy(alpha = .45f + .55f * active)))
     }
 }

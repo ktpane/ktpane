@@ -242,7 +242,7 @@
   "PaneCommandDock": {
     "title": "常驻命令栏",
     "summary": "从页面中展开搜索框，就地筛选命令并执行选择回调。",
-    "advice": "由外部计算匹配结果。需要全局快捷键和键盘上下选择时使用 PaneCommand。",
+    "advice": "由外部计算匹配结果。展开后自动聚焦，方向键上下选择，回车执行，Esc 收起。需要全局快捷键和模态搜索时使用 PaneCommand。",
     "usage": "val query = remember { TextFieldState(\"\") }\nval hits = listOf(\"打开\", \"保存\").filter { it.contains(query.text, true) }\nvar last by remember { mutableStateOf(\"搜索\") }\nPaneCommandDock(last, query, hits) { last = hits[it] }",
     "examples": [
       {
@@ -261,6 +261,7 @@
       "query": "搜索输入状态。",
       "results": "已经筛选的结果。",
       "modifier": "控制容器的尺寸和外边距。",
+      "emptyText": "没有可选结果时的提示。",
       "onSelect": "回传当前结果列表中的位置。"
     },
     "related": [
@@ -270,19 +271,24 @@
   },
   "PaneCanvas": {
     "title": "画布底纹",
-    "summary": "提供可叠放内容的点阵或网格底纹，指针移动时显示高亮。",
-    "advice": "用作编辑器背景，前景内容仍可操作。为组件指定有限尺寸以确定绘制区域。",
+    "summary": "在点阵或网格上移动指针，光斑随指针移动，移出后在最后位置渐隐。",
+    "advice": "为画布指定有限尺寸。底纹仅响应指针位置，不会抢占前景操作。可在渐隐中重新移入，观察光斑从当前亮度恢复。减少动效时光斑直接跟随指针。",
     "usage": "PaneCanvas(Modifier.fillMaxWidth().height(212.dp)) { PaneText(\"草稿\", Modifier.align(Alignment.Center)) }",
     "examples": [
       {
         "title": "密集网格",
-        "note": "缩小间距，用线条标记格点。",
+        "note": "指针经过时，附近网格逐渐着色。快速移出再移入，检查光斑如何恢复。",
         "code": "PaneCanvas(Modifier.fillMaxWidth().height(212.dp), spacing = 12.dp, grid = true) {}"
       },
       {
         "title": "固定背景",
         "note": "关闭指针反馈，中央放置标题。",
         "code": "PaneCanvas(Modifier.fillMaxWidth().height(212.dp), spacing = 26.dp, glow = false) {\n    PaneText(\"标题\", Modifier.align(Alignment.Center))\n}"
+      },
+      {
+        "title": "调整点阵间距",
+        "note": "在画布里移动指针，再用滑块改变间距。底纹重新排列时，前景按钮仍然可以切换高亮。",
+        "code": "var gap by remember { mutableFloatStateOf(18f) }\nvar glow by remember { mutableStateOf(true) }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneCanvas(Modifier.fillMaxWidth().height(200.dp), spacing = gap.dp, glow = glow) {\n        PaneButton(if (glow) \"关闭高亮\" else \"开启高亮\", Modifier.align(Alignment.Center)) { glow = !glow }\n    }\n    PaneSlider(gap, range = 8f..32f, label = \"点阵间距\") { gap = it }\n}"
       }
     ],
     "params": {
@@ -299,27 +305,27 @@
   },
   "PaneWorkbench": {
     "title": "编辑工作台",
-    "summary": "组合工具栏、主编辑区、属性栏和状态信息，窄窗口用抽屉承载属性。",
-    "advice": "工具栏保持单行并允许横向滚动。给工作台指定高度，让内容区占用剩余空间。",
+    "summary": "在工具栏、可缩放画布、属性面板和状态栏之间共享编辑状态。",
+    "advice": "把编辑状态保存在工作台外层。给主区域留足高度，工具栏超宽时横向滚动，属性区过长时独立纵向滚动。窄屏下从属性按钮打开抽屉，按 Esc 返回。",
     "usage": "PaneWorkbench(\"属性\", Modifier.fillMaxWidth().height(250.dp),\n    toolbar = { PaneText(\"编辑\") },\n    inspector = { PaneText(\"A4\") }\n) {\n    PaneText(\"新文件\")\n}",
     "examples": [
       {
-        "title": "显示状态栏",
-        "note": "为画布补充尺寸信息。",
-        "code": "PaneWorkbench(\"属性\", Modifier.fillMaxWidth().height(290.dp),\n    toolbar = { PaneText(\"预览\") },\n    inspector = { PaneText(\"横向\") },\n    footer = { PaneText(\"1200 × 800\") }\n) {\n    PaneCanvas(Modifier.fillMaxSize()) {}\n}"
+        "title": "联动画布和状态栏",
+        "note": "调整预览比例后，画布中的对象宽度与底部百分比一起变化。窄面板可从属性按钮打开滑块。",
+        "code": "var zoom by remember { mutableFloatStateOf(.75f) }\nPaneWorkbench(\"属性\", Modifier.fillMaxWidth().height(298.dp),\n    toolbar = { PaneButton(\"实际大小\") { zoom = 1f } },\n    inspector = { PaneSlider(zoom, range = .5f..1f, label = \"预览比例\") { zoom = it } },\n    footer = { PaneText(\"预览 \" + (zoom * 100).toInt() + \"%\", Modifier.padding(vertical = 6.dp)) }\n) {\n    PaneCanvas(Modifier.fillMaxSize(), glow = false) {\n        PaneCard(Modifier.align(Alignment.Center).width(220.dp * zoom)) { PaneText(\"周报封面\") }\n    }\n}"
       },
       {
         "title": "工具栏与属性联动",
-        "note": "在主工具栏重置属性里的勾选。",
-        "code": "var visible by remember { mutableStateOf(true) }\nPaneWorkbench(\"属性\", Modifier.fillMaxWidth().height(256.dp),\n    toolbar = { PaneButton(\"重置\") { visible = true } },\n    inspector = { PaneCheckbox(visible, \"显示标题\") { visible = it } }\n) {\n    if (visible) PaneText(\"标题\")\n}"
+        "note": "在属性面板中隐藏标题，再用顶部按钮恢复。调整容器宽度后，宽屏和抽屉继续读取同一份状态。",
+        "code": "var visible by remember { mutableStateOf(true) }\nPaneWorkbench(\"属性\", Modifier.fillMaxWidth().height(256.dp),\n    toolbar = { PaneButton(\"重置\") { visible = true } },\n    inspector = { PaneCheckbox(visible, \"显示标题\") { visible = it } }\n) {\n    if (visible) PaneText(\"六月摘要\", Modifier.align(Alignment.Center))\n}"
       }
     ],
     "params": {
       "inspectorTitle": "属性栏和触发按钮标题。",
-      "modifier": "控制容器的尺寸和外边距。",
+      "modifier": "工作台外框。默认高 372 dp，主编辑区域占用工具栏和页脚以外的剩余空间。",
       "toolbar": "顶部工具。",
-      "inspector": "宽屏与窄屏共用的属性内容。",
-      "footer": "工作台底部信息。",
+      "inspector": "和宽屏共用的属性内容。可用宽度小于 620 dp 时显示为右侧抽屉。",
+      "footer": "底部状态内容，建议使用简短文字和有限高度，给画布留出空间。",
       "content": "中央编辑区域。"
     },
     "related": [
@@ -330,27 +336,27 @@
   },
   "PaneFlow": {
     "title": "节点流程图",
-    "summary": "用逻辑坐标绘制节点连线，支持平移、缩放和拖动节点。",
-    "advice": "节点 id 必须唯一，边以起点和终点的 id 配对。应用负责保存坐标，重置按钮仅重置视口平移。",
-    "usage": "var nodes by remember { mutableStateOf(listOf(\n    PaneNode(\"a\", \"开始\", 65f, 50f),\n    PaneNode(\"b\", \"归档\", 200f, 100f)\n)) }\nPaneFlow(nodes, listOf(\"a\" to \"b\"), { changed ->\n    nodes = nodes.map { if (it.id == changed.id) changed else it }\n}, Modifier.fillMaxWidth().height(212.dp), zoom = 1f)",
+    "summary": "连接可拖动节点，平移或缩放视口，使用键盘微调位置。",
+    "advice": "以唯一 ID 标识节点，保存回调返回的逻辑坐标。点击节点可将它移至视口中央。方向键每次移动 6 个单位，按住 Shift 可加速。Fit 尽量显示全部节点，复位只恢复视口。",
+    "usage": "var nodes by remember { mutableStateOf(listOf(\n    PaneNode(\"a\", \"开始\", 65f, 50f),\n    PaneNode(\"b\", \"归档\", 200f, 100f)\n)) }\nPaneFlow(nodes, listOf(\"a\" to \"b\"), { changed ->\n    nodes = nodes.map { if (it.id == changed.id) changed else it }\n}, Modifier.fillMaxWidth().height(248.dp), zoom = 1f)",
     "examples": [
       {
         "title": "分支流程",
-        "note": "同一个起点可以连接两个目标。",
-        "code": "var nodes by remember { mutableStateOf(listOf(\n    PaneNode(\"a\", \"开始\", 65f, 50f),\n    PaneNode(\"b\", \"审核\", 200f, 100f),\n    PaneNode(\"c\", \"导出\", 170f, 175f)\n)) }\nPaneFlow(nodes, listOf(\"a\" to \"b\", \"a\" to \"c\"), { changed ->\n    nodes = nodes.map { if (it.id == changed.id) changed else it }\n}, Modifier.fillMaxWidth().height(212.dp), zoom = 1f)"
+        "note": "起点连接两个目标。拖动任一节点查看连线，单击节点后按方向键微调。拖动画布空白处可平移视口。",
+        "code": "var nodes by remember { mutableStateOf(listOf(\n    PaneNode(\"a\", \"开始\", 65f, 50f),\n    PaneNode(\"b\", \"审核\", 200f, 100f),\n    PaneNode(\"c\", \"导出\", 170f, 168f)\n)) }\nPaneFlow(nodes, listOf(\"a\" to \"b\", \"a\" to \"c\"), { changed ->\n    nodes = nodes.map { if (it.id == changed.id) changed else it }\n}, Modifier.fillMaxWidth().height(260.dp), zoom = 1f)"
       },
       {
         "title": "独立节点",
-        "note": "没有连线时也可以拖动节点排版。",
-        "code": "var nodes by remember { mutableStateOf(listOf(\n    PaneNode(\"a\", \"开始\", 65f, 50f),\n    PaneNode(\"b\", \"草稿\", 200f, 100f)\n)) }\nPaneFlow(nodes, emptyList(), { changed ->\n    nodes = nodes.map { if (it.id == changed.id) changed else it }\n}, Modifier.fillMaxWidth().height(212.dp), zoom = .85f)"
+        "note": "独立节点也支持定位，拖动后使用 Fit 比较整体布局。更改缩放只影响显示位置，原有坐标保存在列表内。",
+        "code": "var zoom by remember { mutableFloatStateOf(1f) }\nvar nodes by remember { mutableStateOf(listOf(\n    PaneNode(\"a\", \"草稿\", 65f, 58f), PaneNode(\"b\", \"发布\", 210f, 130f)\n)) }\nColumn {\n    PaneSlider(zoom, range = .75f..1.5f, label = \"缩放\") { zoom = it }\n    PaneFlow(nodes, emptyList(), { node ->\n        nodes = nodes.map { if (it.id == node.id) node else it }\n    }, Modifier.fillMaxWidth().height(224.dp), zoom = zoom)\n}"
       }
     ],
     "params": {
       "nodes": "包含标识、标签和中心坐标的节点。",
       "edges": "以 id 表示的连线列表。",
       "onMove": "传回位置更新后的节点。",
-      "modifier": "控制容器的尺寸和外边距。",
-      "zoom": "坐标比例，范围为 0.25 至 4。"
+      "modifier": "限定流程图外框的宽度和高度。默认高 270 dp，底部工具条占 40 dp。",
+      "zoom": "初始与外部控制的坐标比例，范围 0.25 至 4。使用 Fit 后修改该值即可切回手动缩放。"
     },
     "related": [
       "PaneCanvas",
@@ -360,31 +366,31 @@
   },
   "PaneLaneBoard": {
     "title": "泳道看板",
-    "summary": "用多列管理卡片，通过拖动、点击或方向键在列间移动并调整顺序。",
-    "advice": "每张卡片须有全局唯一的 id。回调行号是移除原卡后在目标列的插入位置。",
+    "summary": "让任务按泳道排列，拖动卡片或用方向键换列和排序。",
+    "advice": "为卡片分配稳定的唯一 ID。拖动时查看目标泳道与插入线，按 Esc 可取消。回调给出移除原卡后的插入位置，先移除再插入，避免重复。",
     "usage": "val lanes = listOf(\"待办\", \"完成\")\nvar cards by remember { mutableStateOf(listOf(\n    listOf(PaneLaneCard(\"1\", \"设计\"), PaneLaneCard(\"2\", \"测试\")), emptyList()\n)) }\nPaneLaneBoard(lanes, cards) { id, col, row ->\n    val task = cards.flatten().first { it.id == id }\n    val updated = cards.map { list -> list.filterNot { it.id == id }.toMutableList() }\n    updated[col].add(row, task)\n    cards = updated\n}",
     "examples": [
       {
         "title": "单列排序",
-        "note": "在同一列内拖动或使用方向键排序。",
-        "code": "val lanes = listOf(\"优先级\")\nvar cards by remember { mutableStateOf(listOf(\n    listOf(PaneLaneCard(\"1\", \"设计\"), PaneLaneCard(\"2\", \"测试\"))\n)) }\nPaneLaneBoard(lanes, cards) { id, col, row ->\n    val task = cards.flatten().first { it.id == id }\n    val updated = cards.map { list -> list.filterNot { it.id == id }.toMutableList() }\n    updated[col].add(row, task)\n    cards = updated\n}"
+        "note": "拖动核对插入线，或在聚焦后用上下键调整顺序。Home 和 End 可以将卡片移到首行和末行。",
+        "code": "val lanes = listOf(\"优先级\")\nvar cards by remember { mutableStateOf(listOf(\n    listOf(PaneLaneCard(\"1\", \"核对设计稿\", \"UI-18 · 首页\"),\n        PaneLaneCard(\"2\", \"编写回归用例\", \"QA-07 · 桌面端\"))\n)) }\nPaneLaneBoard(lanes, cards) { id, col, row ->\n    val task = cards.flatten().first { it.id == id }\n    val updated = cards.map { list -> list.filterNot { it.id == id }.toMutableList() }\n    updated[col].add(row, task)\n    cards = updated\n}"
       },
       {
         "title": "跨列归档",
-        "note": "将卡片移动到空列，确认每列计数更新。",
-        "code": "val lanes = listOf(\"收件箱\", \"稍后\", \"归档\")\nvar cards by remember { mutableStateOf(listOf(\n    listOf(PaneLaneCard(\"a\", \"回复邮件\")), emptyList(), emptyList()\n)) }\nPaneLaneBoard(lanes, cards) { id, col, row ->\n    val task = cards.flatten().first { it.id == id }\n    val updated = cards.map { list -> list.filterNot { it.id == id }.toMutableList() }\n    updated[col].add(row, task)\n    cards = updated\n}"
+        "note": "点击卡片进入下一列，聚焦后用左右键跨列。将卡片拖到窄面板边缘时看板会跟随滚动。",
+        "code": "val lanes = listOf(\"收件箱\", \"稍后\", \"归档\")\nvar cards by remember { mutableStateOf(listOf(\n    listOf(PaneLaneCard(\"a\", \"回复邮件\")), emptyList(), emptyList()\n)) }\nPaneLaneBoard(lanes, cards, Modifier.widthIn(max = 390.dp)) { id, col, row ->\n    val task = cards.flatten().first { it.id == id }\n    val updated = cards.map { list -> list.filterNot { it.id == id }.toMutableList() }\n    updated[col].add(row, task)\n    cards = updated\n}"
       },
       {
         "title": "多列看板与外部滚动条",
-        "note": "父级已提供横向滚动时，使用最小列宽，并把滚动交给父级。",
+        "note": "页面已有横向滚动容器时由父级控制滚动，泳道仍然按统一高度排列。",
         "code": "Row(Modifier.horizontalScroll(rememberScrollState())) {\n    val lanes = listOf(\"收件箱\", \"稍后\", \"归档\")\n    var cards by remember { mutableStateOf(listOf(\n        listOf(PaneLaneCard(\"a\", \"回复邮件\")), emptyList(), emptyList()\n    )) }\n    PaneLaneBoard(lanes, cards) { id, col, row ->\n        val task = cards.flatten().first { it.id == id }\n        val updated = cards.map { list -> list.filterNot { it.id == id }.toMutableList() }\n        updated[col].add(row, task)\n        cards = updated\n    }\n}"
       }
     ],
     "params": {
       "lanes": "非空的泳道标题。",
-      "cards": "与泳道一一对应的卡片列表。",
-      "modifier": "控制容器的尺寸和外边距。",
-      "onMove": "移动的卡片 id、目标列和行。"
+      "cards": "与泳道一一对应的卡片列表。PaneLaneCard(id, label, detail) 的第三项可省略，适合放任务编号或摘要。",
+      "modifier": "默认以最高泳道对齐各列。指定固定高度后超出的卡片可以纵向滚动，窄屏可水平滚动。",
+      "onMove": "返回卡片 ID、目标列和移除原卡后的插入行号。下标均从 0 开始。"
     },
     "related": [
       "PaneFlow",

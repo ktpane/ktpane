@@ -28,6 +28,8 @@ python3 -m http.server 8098 --bind 127.0.0.1 --directory target/website-wasm/sho
 - `padding` 只用于嵌入模式，默认 18 dp，范围为 0 到 64 dp。布局、图表、工具和独立区块可用到 2560 dp，普通控件最多使用 560 dp。
 - `sample` 的数字对应 各个 `website/data/*.json` 中的 `examples` 下标，从 0 开始。每段用法和示例都编译为独立的 `@Composable` 函数。修改 JSON 代码后请重新构建。仅使用可信的仓库源文件作为编译输入。
 - `recipe` 选择单独的工作区或区块，例如 `/showcase/?embed=1&recipe=EditorPreview`。源码位于 `website/recipes/`，文件名与入口函数同名。
-- 网站内嵌实例通过 `ktpanePreviewWidth` 报告实际 Compose 宽度。页面可以通过 `ktpanePreviewTheme` 切换模式、强调色、完整色板和度量，保留当前实例的状态。此桥接仅用于官网构建。
+- 网站内嵌实例通过 `ktpanePreviewWidth` 报告实际 Compose 宽度，通过 `ktpanePreviewHeight` 和 `ktpane-content-resize` 事件报告含内边距的内容高度。测量对象为可滚动区域内的内容，避免把外框高度重复计入。布局实验室按缩放比例换算，弹层另留显示空间。
+- 官网专用的 `boot.mjs` 在嵌入模式下合并占满视口的根元素与窗口的重复尺寸通知，保留 Compose 的窗口尺寸监听。切到代码时暂时忽略零尺寸，切回预览时转发第一次有效尺寸，即使视口宽高与切换前相同也能恢复。升级 CMP 时用 `tests/website-resize.mjs` 和 `tests/website-journeys.mjs` 复查 Wasm 导入名称、自动高度、空白帧和隐藏后恢复。桌面模板保持自己的启动入口。
+- 页面可以通过 `ktpanePreviewTheme` 切换模式、强调色、完整色板和度量，保留当前实例的状态。此桥接仅用于官网构建。
 
 静态包包含供工作台展示的全部 Kotlin 示例源码。发布时仅拷贝 `showcase/`，请勿将临时 Kotlin 工程、原始编译目录或构建日志一起复制到网站。

@@ -117,12 +117,13 @@ fun PaneFunnelChartExample(english: Boolean = false) {
 }
 
 @Composable
-fun PaneLiveLineChartExample(english: Boolean = false) {
+fun PaneLiveLineChartExample(english: Boolean = false, simulate: Boolean = true) {
     fun t(zh: String, en: String) = if (english) en else zh
     var paused by remember { mutableStateOf(false) }
     var period by remember { mutableIntStateOf(0) }
     var tick by remember { mutableIntStateOf(16) }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(simulate) {
+        if (!simulate) return@LaunchedEffect
         while (true) {
             kotlinx.coroutines.delay(1200)
             tick++

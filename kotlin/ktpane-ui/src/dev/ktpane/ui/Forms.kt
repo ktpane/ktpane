@@ -1,5 +1,7 @@
 package dev.ktpane.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.BasicTextField
@@ -7,11 +9,13 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.*
 import kotlinx.coroutines.CancellationException
@@ -39,7 +43,7 @@ fun PaneAutoTextArea(
         cursorBrush = SolidColor(colors.accent),
         lineLimits = TextFieldLineLimits.MultiLine(minLines, maxLines),
         textStyle = LocalTextStyle.current.copy(color = colors.ink),
-        decorator = { input -> FieldContents(state.text.isEmpty(), placeholder, input) }
+        decorator = { input -> FieldContents(state.text.isEmpty(), placeholder, input, Alignment.TopStart) }
     )
 }
 
@@ -163,6 +167,7 @@ class PaneNoticeQueue {
     internal data class Entry(val message: String, val kind: PaneNoticeKind, val label: String?,
         val action: (() -> Unit)?, val repeats: Int)
     internal val entries = mutableStateListOf<Entry>()
+    val hasPending: Boolean get() = entries.isNotEmpty()
 
     fun show(message: String, kind: PaneNoticeKind = PaneNoticeKind.Info,
              actionLabel: String? = null, onAction: (() -> Unit)? = null) {
@@ -188,7 +193,15 @@ fun PaneNotification(
         PaneNoticeKind.Error -> "!"
         PaneNoticeKind.Success -> "✓"
     }
-    PaneCard(modifier) {
+    val reduced = paneReduceMotion()
+    val progress = remember(item.message, item.kind, item.label) { Animatable(if (reduced) 1f else 0f) }
+    LaunchedEffect(progress, reduced) {
+        if (reduced) progress.snapTo(1f) else progress.animateTo(1f, tween(150))
+    }
+    PaneCard(modifier.graphicsLayer {
+        alpha = progress.value
+        translationY = (1f - progress.value) * 6.dp.toPx()
+    }, padding = 14.dp) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             PaneBadge(prefix)
             val times = if (item.repeats > 1) " × ${item.repeats}" else ""
@@ -198,6 +211,7 @@ fun PaneNotification(
             }, color = if (danger) colors.danger else colors.ink)
             if (queue.entries.size > 1) PaneText("+${queue.entries.size - 1}", color = colors.muted)
         }
+        Spacer(Modifier.height(8.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             if (item.label != null) PaneButton(item.label) { queue.dismiss(); item.action?.invoke() }
             PaneButton(dismissLabel, style = PaneButtonStyle.Quiet) { queue.dismiss() }

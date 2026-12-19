@@ -31,7 +31,7 @@
   "PaneMenu": {
     "title": "操作菜单",
     "summary": "把一组操作收进菜单，支持分组、禁用和危险操作标记。",
-    "advice": "把常用操作放在前面，破坏性操作单独分组。被禁用的选项会保留位置，键盘导航会跳过它们。快捷键文字只做提示，组合键由应用另行注册。",
+    "advice": "用组标题分隔常用操作和危险操作。上下键跳过禁用项，Home 和 End 直达首尾，Esc 可关闭并回到触发按钮。快捷键文字只作提示，组合键由应用注册。",
     "usage": "var action by remember { mutableStateOf(\"未选择\") }\nval choices = listOf(\"复制\", \"移动\", \"归档\")\nColumn {\n    PaneMenu(\"选择操作\", choices) { action = choices[it] }\n    PaneText(action)\n}",
     "examples": [
       {
@@ -64,7 +64,7 @@
   "PaneCommand": {
     "title": "命令面板",
     "summary": "输入关键词筛选命令，用方向键定位并按回车执行。",
-    "advice": "命令名应包含动作和对象，方便按多个关键词查找。把全局快捷键注册在应用中，并在离开工作区时注销。中文组词期间方向键和回车留给输入法。",
+    "advice": "输入多个关键词筛选，用上下键或 Page Up、Page Down 移动，回车执行。中文组词时按键留给输入法。全局快捷键由应用注册，离开页面时注销。",
     "usage": "val commands = listOf(\"新建笔记\", \"打开最近文件\", \"导出笔记\")\nvar last by remember { mutableStateOf(\"尚未选择\") }\nColumn {\n    PaneCommand(\"查找命令\", commands) { last = commands[it] }\n    PaneText(last)\n}",
     "examples": [
       {
@@ -128,7 +128,7 @@
   "PaneDataTable": {
     "title": "数据表格",
     "summary": "筛选本地记录、点击列标题排序，按稳定的键选中行。",
-    "advice": "用唯一标识保存选择。数值列传入原始数值的比较器，避免按文字排列。列表和列定义应在数据变化时整体替换，避免每次重组都重新排序。",
+    "advice": "用唯一标识保存选择。为数值列传入按原始数值排列的比较器，组件会抽样判断数字右对齐。保留列定义并按需替换数据列表，避免每次选中都重新排序。",
     "usage": "val rows = listOf(\"草稿\", \"评审\", \"发布\")\nval cols = remember { listOf(PaneColumn<String>(\"阶段\") { it }) }\nvar stage by remember { mutableStateOf(rows.first()) }\nPaneDataTable(rows, cols, key = { it }, selectedKey = stage) {\n    stage = it\n}",
     "examples": [
       {
@@ -138,18 +138,18 @@
       },
       {
         "title": "查找团队联系人",
-        "note": "姓名与团队都能参与搜索。聚焦表体后用上下键移动，按回车或空格确认，清空搜索词可回到完整列表。",
+        "note": "输入关键词后按向下键进入表体。用上下键、Page Up 或 Page Down 移动，回车或空格确认。按 Esc 返回筛选框，再按一次清空。",
         "code": "val rows = listOf(\"林雨\" to \"设计组\", \"李明\" to \"研发组\", \"周晨\" to \"设计组\")\nval cols = remember {\n    listOf(PaneColumn<Pair<String, String>>(\"姓名\") { it.first },\n        PaneColumn<Pair<String, String>>(\"团队\") { it.second })\n}\nvar selected by remember { mutableStateOf(rows.first()) }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneText(\"收件人 · ${selected.first}\")\n    PaneDataTable(rows, cols, key = { it }, selectedKey = selected,\n        searchPlaceholder = \"输入姓名或团队\", emptyText = \"没有匹配的联系人\") { selected = it }\n}"
       }
     ],
     "params": {
       "rows": "当前数据快照。组件在本地完成过滤与排序，按需绘制可见行。",
-      "columns": "至少一列。用 PaneColumn 指定标题、可选的比较器和单元格文字。",
+      "columns": "至少一列。PaneColumn 接收标题、可选比较器和单元格文字。前 16 行均可解析为有限数字时该列右对齐。",
       "key": "每条记录唯一且稳定的键，避免使用排序后的下标。",
-      "modifier": "控制整个表格的尺寸。每列至少保留 124 dp，宽度不足时横向滚动。",
+      "modifier": "控制表格尺寸。最多三列时窄屏可收至每列 78 dp，更多列保留 124 dp 最小列宽，超宽时横向滚动。给定有限高度时表体按剩余空间滚动，无界高度下默认最多约六行。",
       "selectedKey": "已选中记录的键。为 null 时不突出任何行。",
       "searchPlaceholder": "筛选输入框的占位文字。默认对所有列的显示文字执行不区分大小写的包含匹配。",
-      "emptyText": "数据为空或筛选无匹配记录时显示的文字。",
+      "emptyText": "数据为空或无匹配记录时显示在当前可见区域的文字。点击筛选框旁的 × 可清空搜索。",
       "onSelect": "点击或按回车、空格选中时传入原始记录，由调用方更新选中键。"
     },
     "related": [

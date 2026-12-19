@@ -178,6 +178,7 @@ SOURCES = {
 
 # Describe where the application or host must take over, in the same row as the demo.
 NOTES = {
+    "PaneMarker": "同名但用途不同。shadcn/ui Marker 标注对话中的系统状态，PaneMarker 高亮文本匹配项。",
     "PaneShare": "本地成员与角色。实际邀请、鉴权和持久化由应用完成。",
     "PaneExchange": "按给定整数比例换算，不请求实时汇率。",
     "PaneFeedback": "提供草稿、长度检查和回调，提交目标由应用指定。",
@@ -185,7 +186,7 @@ NOTES = {
     "PaneLaneBoard": "应用内移动卡片，使用受控列表，不写入数据库。",
     "PaneModelPicker": "本地选项、筛选与收藏。未接入模型服务。",
     "PaneSoundwave": "根据输入电平绘制，示例不访问麦克风。",
-    "PanePlanet": "球面经纬网和坐标点，不含地图数据。",
+    "PanePlanet": "球面经纬网、坐标点和示意陆块，适合展示相对位置。",
     "PaneLiveLineChart": "示例用定时器追加本地读数，应用可提供实时数据。",
     "PanePlot": "支持共享坐标域中的线、点、区间带和参考线。",
     "PanePrompt": "演示本地输入和回调，模型调用由应用处理。",
@@ -196,7 +197,7 @@ NOTES = {
     "PaneLineChart": "作为图表入口，其他图形可在图表目录中选择。",
     "PaneToastHost": "适合短提示。队列、重试、撤销另见 PaneNotification。",
     "PaneFormField": "单个输入的标签、提示及错误。多字段校验见 PaneForm。",
-    "PaneCommandDock": "内联筛选和点击执行。全局快捷键与方向键选择见 PaneCommand。",
+    "PaneCommandDock": "内联筛选、方向键选择、回车执行或 Esc 收起。需要模态搜索和全局快捷键时使用 PaneCommand。",
     "PaneText": "排版、密度及颜色可在主题编辑器中统一配置。",
 }
 

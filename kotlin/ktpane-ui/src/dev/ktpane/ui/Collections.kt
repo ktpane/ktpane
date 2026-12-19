@@ -1,5 +1,7 @@
 package dev.ktpane.ui
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -73,11 +75,12 @@ fun PaneListItem(
 @Composable
 fun PaneProgress(value: Float, modifier: Modifier = Modifier) {
     val colors = LocalPaneColors.current
-    val progress = value.coerceIn(0f, 1f)
+    val progress = if (value.isFinite()) value.coerceIn(0f, 1f) else 0f
+    val displayed = if (paneReduceMotion()) progress else animateFloatAsState(progress, tween(140)).value
     Box(modifier.fillMaxWidth().height(7.dp)
         .semantics { progressBarRangeInfo = ProgressBarRangeInfo(progress, 0f..1f) }
         .background(colors.tint, CircleShape)) {
-        Box(Modifier.fillMaxWidth(progress).fillMaxHeight().background(colors.accent, CircleShape))
+        Box(Modifier.fillMaxWidth(displayed).fillMaxHeight().background(colors.accent, CircleShape))
     }
 }
 

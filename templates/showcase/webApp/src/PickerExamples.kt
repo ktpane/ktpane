@@ -14,13 +14,22 @@ fun PaneCalendarExample(english: Boolean) {
     val days = if (english) listOf("Mo", "Tu", "We", "Th", "Fr", "Sa", "Su")
         else listOf("一", "二", "三", "四", "五", "六", "日")
     val leapDay = PaneDate(2028, 2, 29)
+    val labels = if (english) PaneCalendarLabels("Previous month", "Next month") else PaneCalendarLabels()
     var selected by remember { mutableStateOf(leapDay) }
+    var reset by remember { mutableIntStateOf(0) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        PaneCalendar(selected, minDate = PaneDate(2028, 1, 20),
-            maxDate = PaneDate(2028, 3, 15), weekdays = days) { selected = it }
+        key(reset) {
+            CompositionLocalProvider(LocalPaneCalendarLabels provides labels) {
+                PaneCalendar(selected, minDate = PaneDate(2028, 1, 20),
+                    maxDate = PaneDate(2028, 3, 15), weekdays = days) { selected = it }
+            }
+        }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             PaneBadge("$selected · " + days[selected.dayOfWeek - 1])
-            PaneButton(t("回到闰日", "Leap day"), style = PaneButtonStyle.Quiet) { selected = leapDay }
+            PaneButton(t("回到闰日", "Leap day"), style = PaneButtonStyle.Quiet) {
+                selected = leapDay
+                reset++
+            }
         }
     }
 }
@@ -31,11 +40,14 @@ fun PaneDatePickerExample(english: Boolean) {
     val days = if (english) listOf("Mo", "Tu", "We", "Th", "Fr", "Sa", "Su")
         else listOf("一", "二", "三", "四", "五", "六", "日")
     var selected by remember { mutableStateOf(PaneDate(2027, 6, 16)) }
+    val labels = if (english) PaneCalendarLabels("Previous month", "Next month") else PaneCalendarLabels()
     var editing by remember { mutableStateOf(true) }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         PaneText(t("预约到店", "In-store appointment"))
-        PaneDatePicker(selected, minDate = PaneDate(2027, 6, 10),
-            maxDate = PaneDate(2027, 7, 8), enabled = editing, weekdays = days) { selected = it }
+        CompositionLocalProvider(LocalPaneCalendarLabels provides labels) {
+            PaneDatePicker(selected, minDate = PaneDate(2027, 6, 10),
+                maxDate = PaneDate(2027, 7, 8), enabled = editing, weekdays = days) { selected = it }
+        }
         PaneSwitch(editing, t("允许改期", "Allow changes")) { editing = it }
         PaneText(t("到店日期 · ", "Visit date · ") + selected)
     }
@@ -48,10 +60,13 @@ fun PaneDateRangePickerExample(english: Boolean) {
         else listOf("一", "二", "三", "四", "五", "六", "日")
     var start by remember { mutableStateOf(PaneDate(2027, 12, 29)) }
     var end by remember { mutableStateOf<PaneDate?>(PaneDate(2028, 1, 4)) }
+    val labels = if (english) PaneCalendarLabels("Previous month", "Next month") else PaneCalendarLabels()
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        PaneDateRangePicker(start, end, weekdays = days) { first, last ->
-            start = first
-            end = last
+        CompositionLocalProvider(LocalPaneCalendarLabels provides labels) {
+            PaneDateRangePicker(start, end, weekdays = days) { first, last ->
+                start = first
+                end = last
+            }
         }
         PaneText(end?.let { t("行程天数 · ", "Travel days · ") + (start.daysUntil(it) + 1) }
             ?: t("选择行程的另一个端点", "Select the other endpoint"))

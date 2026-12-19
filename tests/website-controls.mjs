@@ -70,13 +70,18 @@ async page => {
     });
     await test("Drawer",async () => {
       await button("目录"); await expect("关闭"); await key("Escape");
-      await key("Enter"); await expect("关闭");
+      await tick();
+      if ((await tree()).includes("关闭")) throw Error("Drawer did not close");
+      await key("Enter"); await expect("关闭"); await tick();
+      await button("收藏"); await tick(); await expect("灯塔旁的民宿");
+      if ((await tree()).includes("周末的徒步路线")) throw Error("Wrong mailbox");
     });
     await test("MasterDetail",async () => {
       await button(/笔记 2 /); await expect("返回列表"); await button("返回列表"); await expect("今天的笔记 2");
     });
     await test("MultiSplit",async () => {
-      await touch("switch","上下"); await touch("switch","折叠末栏");
+      await touch("switch","上下"); await expect('switch "上下" [checked]');
+      await touch("switch","折叠末栏"); await expect('switch "折叠末栏" [checked]');
       if ((await tree()).includes("调整末栏")) throw Error("Panel not folded");
       await button("恢复"); await expect("调整末栏");
     });
@@ -118,10 +123,13 @@ async page => {
     await test("ShareSheet",async () => { await button("分享"); await button("复制链接"); await expect('button "复制链接"'); });
     await test("Workbench",async () => { await button("添加"); await expect("对象数 · 2"); await button("属性"); await expect("网格"); await key("Escape"); });
     await test("ColorPicker",async () => { await touch("radio","#D03666"); await expect('text: "#D03666"'); await button("还原颜色"); await expect('text: "#335CE3"'); });
-    await test("Calendar",async () => { await button(">"); await expect("2028 · 03"); await button("<"); await expect("2028-02-29"); });
+    await test("Calendar",async () => {
+      await button("下个月"); await expect("2028 · 03"); await expect('button "下个月" [disabled]');
+      await button("上个月"); await expect("2028 · 02"); await expect("2028-02-29");
+    });
     await test("Sidebar",async () => { await touch("tab","草稿"); await expect('tab "草稿" [selected]'); });
     await test("DocumentTabs",async () => { await button("修改文稿"); await expect("• 周报"); });
-    await test("Carousel",async () => { await button("下一页"); await expect("2 / 3"); });
+    await test("Carousel",async () => { await button("下一页"); await expect("山崖上的灯塔"); });
     await test("MessageScroller",async () => { await button("添加一条"); await expect("旅行备忘 15"); });
     await test("Questionnaire",async () => {
       await touch("checkbox","美术馆"); await touch("checkbox","旧书店");
@@ -154,7 +162,8 @@ async page => {
       await button(/保存/); await expect("已保存 · admin2");
     });
     await test("Notification",async () => {
-      await button("归档"); await button("归档"); await expect("已归档 × 2");
+      await button("归档"); await expect("撤销");
+      await button("归档"); await expect("已归档 × 2");
       await button("报告错误"); await button("撤销"); await expect("已恢复"); await expect("空间不足");
       await button("关闭");
     });

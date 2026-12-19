@@ -13,4 +13,12 @@ The bundled Noto Sans SC font is distributed under the SIL Open Font License
 1.1. Copyright 2014-2021 Adobe, with Reserved Font Name 'Source'. See OFL.txt
 next to noto-sc.woff2 in webApp/composeResources/files.
 
+Noto Color Emoji, Copyright 2022 Google Inc., is bundled as a COLRv1
+WOFF2 font without the duplicate SVG table. Noto Sans Symbols 2, Copyright
+2022 The Noto Project Authors, is bundled as a subset of keyboard, math
+and UI symbols. Both are distributed under the SIL Open Font License 1.1.
+See OFL-emoji.txt and OFL-symbols.txt next to the fonts.
+https://github.com/google/fonts/tree/main/ofl/notocoloremoji
+https://github.com/google/fonts/tree/main/ofl/notosanssymbols2
+
 Dependencies fetched when building a project retain their respective licenses.

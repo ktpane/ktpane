@@ -1,4 +1,23 @@
 /* The catalog, documentation and live Kotlin frames. */
+/* Let the rail span the entire document. Only its link list sticks and scrolls. */
+@media (min-width: 851px) {
+  body:has(#main > .docs-layout) {
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+  }
+  #main:has(> .docs-layout) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    flex: 1;
+  }
+  #main:has(> .docs-layout) + footer {
+    margin-top: 0;
+  }
+  .docs-layout > .body-copy {
+    padding-bottom: 76px;
+  }
+}
 .docs-layout {
   display: grid;
   grid-template-columns: 207px minmax(0, 1fr);
@@ -9,7 +28,7 @@
   grid-template-columns: 207px minmax(0, 840px) 178px;
   justify-content: space-between;
 }
-.side,
+.side-scroll,
 .toc {
   position: sticky;
   top: 65px;
@@ -20,6 +39,8 @@
   padding: 34px 18px 35px 0;
 }
 .side {
+  align-self: stretch;
+  min-width: 0;
   border-right: 1px solid var(--line);
 }
 .side-heading,
@@ -373,7 +394,7 @@ details[open] summary {
   color: var(--ink);
 }
 .stage {
-  height: var(--vh);
+  height: var(--content-height, var(--vh));
   background-color: var(--soft);
   background-image: radial-gradient(var(--line) 1px, transparent 1px);
   background-size: 10px 10px;
@@ -419,6 +440,7 @@ details[open] summary {
 .viewer.zoom .stage {
   flex: 1;
   min-height: 0;
+  height: auto;
 }
 .viewer.zoom .source {
   overflow: auto;
@@ -574,9 +596,6 @@ pre {
   .card-grid {
     grid-template-columns: minmax(0, 1fr);
   }
-  .mini {
-    height: 154px;
-  }
   .title-line h1 span {
     display: block;
     font-size: 14px;
@@ -668,7 +687,7 @@ td:last-child code {
   width: min(1070px, 93vw);
 }
 #quick-demo .viewport {
-  height: clamp(220px, 52vh, 480px);
+  height: clamp(180px, var(--content-height, 52dvh), max(180px, 90dvh - 134px));
   border-block: 1px solid var(--line);
 }
 #quick-demo .row {
@@ -686,17 +705,25 @@ td:last-child code {
   touch-action: none;
   user-select: none;
 }
+@media (prefers-reduced-motion: no-preference) {
+  .viewport iframe, .viewer .source:not([hidden]) {
+    animation: preview-in 160ms ease-out;
+  }
+  .chapter-grid a, .catalog-card { transition: border-color 150ms, background 150ms, box-shadow 150ms }
+  .chapter-grid a:is(:hover, :focus-visible), .catalog-card:focus-within { box-shadow: 0 3px 12px #00000009 }
+  @keyframes preview-in { from { opacity: 0 } }
+}
 .resize-edge:before {
   content: "";
-  height: 32px;
-  width: 4px;
-  background: color-mix(in srgb, var(--line) 80%, var(--muted));
-  border-radius: 2px;
+  height: 21px;
+  width: 8px;
+  color: color-mix(in srgb, var(--line) 35%, var(--muted));
+  background: radial-gradient(circle, currentColor 1px, transparent 1.25px) center / 4px 5px;
 }
 .resize-edge:hover:before,
 .resize-edge:focus:before,
 .resize-edge:active:before {
-  background: var(--accent-fg);
+  color: var(--accent-fg);
 }
 @media (max-width: 620px) {
   td,

@@ -1,16 +1,26 @@
 package dev.ktpane.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.*
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
@@ -40,7 +50,18 @@ fun <T> PaneDataTable(
 ) {
     require(columns.isNotEmpty()) { "PaneDataTable needs at least one column" }
     val colors = LocalPaneColors.current
+    val metrics = LocalPaneMetrics.current
+    val reduce = paneReduceMotion()
     val query = remember { TextFieldState() }
+    val search = remember { FocusRequester() }
+    val horizontal = rememberScrollState()
+    // Bounded samples keep the alignment stable while filtering and sorting.
+    val numeric = remember(rows, columns) {
+        val sample = rows.take(16)
+        columns.map { column ->
+            sample.isNotEmpty() && sample.all { column.text(it).trim().toDoubleOrNull()?.isFinite() == true }
+        }
+    }
     var sortedBy by remember(columns.size) { mutableIntStateOf(-1) }
     var descending by remember(columns.size) { mutableStateOf(false) }
     // Sorting is independent of both search input and row selection. Cache default sort keys
@@ -81,35 +102,71 @@ fun <T> PaneDataTable(
         }
     }
 
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(LocalPaneMetrics.current.gap)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(LocalPaneMetrics.current.gap)) {
-            PaneTextField(query, Modifier.weight(1f), placeholder = searchPlaceholder)
-            PaneBadge("${visible.size} / ${rows.size}")
-        }
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            // One horizontal scroller keeps column headings aligned with virtualized rows.
-            val minimum = 124.dp * columns.size
-            val width = if (constraints.hasBoundedWidth) maxOf(minimum, maxWidth) else minimum
-            Column(Modifier.horizontalScroll(rememberScrollState()).width(width)) {
+    fun clear() {
+        if (query.composition != null) return
+        query.edit { replace(0, length, "") }
+        search.requestFocus()
+    }
+    val shape = RoundedCornerShape(metrics.radius + 4.dp)
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val preferred = 124.dp * columns.size
+        val viewport = if (constraints.hasBoundedWidth) maxWidth else preferred
+        val compact = viewport < preferred
+        val cellMin = if (compact && columns.size <= 3) 78.dp else 124.dp
+        val minimum = cellMin * columns.size
+        val width = maxOf(minimum, viewport)
+        val extra = (width - minimum) / (columns.size + if (numeric.first()) 0 else 1)
+        fun cellWidth(i: Int) = cellMin + extra * (if (i == 0 && !numeric[i]) 2 else 1)
+        val maxBody = if (constraints.hasBoundedHeight) maxHeight else metrics.controlHeight * 7
+        val gap = if (compact) 6.dp else metrics.gap + 4.dp
+        Column(Modifier.width(viewport).clip(shape).background(colors.surface).border(1.dp, colors.line, shape)) {
+            Row(Modifier.fillMaxWidth().padding(gap), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(metrics.gap)) {
+                PaneTextField(query, Modifier.weight(1f).focusRequester(search).onPreviewKeyEvent { event ->
+                    if (query.composition != null || event.type != KeyEventType.KeyDown) {
+                        return@onPreviewKeyEvent false
+                    }
+                    when {
+                        event.key == Key.Escape && query.text.isNotEmpty() -> clear()
+                        event.key == Key.DirectionDown && visible.isNotEmpty() -> body.requestFocus()
+                        else -> return@onPreviewKeyEvent false
+                    }
+                    true
+                }, placeholder = searchPlaceholder)
+                if (query.text.isNotEmpty()) {
+                    PaneIconButton(PaneIcons.Close, "$searchPlaceholder · Esc",
+                        enabled = query.composition == null) { clear() }
+                }
+                PaneBadge(visible.size.toString() + " / " + rows.size,
+                    Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            }
+            // A single horizontal scroller aligns headings and cells. Avoid nesting unbounded scrolls.
+            val scroller = if (width > viewport) Modifier.horizontalScroll(horizontal) else Modifier
+            Column(scroller.width(width)) {
                 Row(Modifier.fillMaxWidth().background(colors.canvas)) {
                     columns.forEachIndexed { index, column ->
-                        val arrow = when {
-                            index != sortedBy -> " ↕"
-                            descending -> " ↓"
-                            else -> " ↑"
-                        }
-                        PaneButton(column.title + arrow, Modifier.weight(1f), style = PaneButtonStyle.Quiet) {
-                            descending = index == sortedBy && !descending
-                            sortedBy = index
+                        val sorted = sortedBy == index
+                        val arrow = if (!sorted) " ↕" else if (descending) " ↓" else " ↑"
+                        val source = remember { MutableInteractionSource() }
+                        val hovered by source.collectIsHoveredAsState()
+                        val keyboard by source.collectIsFocusedAsState()
+                        Box(Modifier.width(cellWidth(index)).heightIn(min = metrics.controlHeight)
+                            .background(if (sorted || hovered) colors.tint else colors.canvas)
+                            .then(if (keyboard) Modifier.border(2.dp, colors.accent) else Modifier)
+                            .pointerHoverIcon(PointerIcon.Hand)
+                            .clickable(source, null, role = Role.Button) {
+                                descending = sorted && !descending
+                                sortedBy = index
+                            }.padding(horizontal = gap, vertical = metrics.gap),
+                            contentAlignment = if (numeric[index]) Alignment.CenterEnd else Alignment.CenterStart) {
+                            PaneText(column.title + arrow, color = if (sorted) colors.accent else colors.muted,
+                                weight = FontWeight.SemiBold, size = metrics.caption, maxLines = 1)
                         }
                     }
                 }
-                if (visible.isEmpty()) {
-                    PaneText(emptyText, Modifier.padding(12.dp), color = colors.muted)
-                } else {
-                    // Keep one Tab stop for the whole list, even as rows scroll out of composition.
-                    val table = Modifier.fillMaxWidth().heightIn(max = 232.dp)
+                Spacer(Modifier.fillMaxWidth().height(1.dp).background(colors.line))
+                if (visible.isNotEmpty()) {
+                    val table = Modifier.fillMaxWidth().heightIn(max = maxBody)
                         .focusRequester(body).onFocusChanged { state ->
                             if (state.isFocused && !focused) {
                                 cursor = visible.indexOfFirst { key(it) == selectedKey }.coerceAtLeast(0)
@@ -117,11 +174,15 @@ fun <T> PaneDataTable(
                             focused = state.isFocused
                         }.onPreviewKeyEvent { event ->
                             if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                            val page = (scroll.layoutInfo.visibleItemsInfo.size - 1).coerceAtLeast(1)
                             when (event.key) {
                                 Key.DirectionDown -> cursor = (cursor + 1).coerceAtMost(visible.lastIndex)
                                 Key.DirectionUp -> cursor = (cursor - 1).coerceAtLeast(0)
+                                Key.PageDown -> cursor = (cursor + page).coerceAtMost(visible.lastIndex)
+                                Key.PageUp -> cursor = (cursor - page).coerceAtLeast(0)
                                 Key.MoveHome -> cursor = 0
                                 Key.MoveEnd -> cursor = visible.lastIndex
+                                Key.Escape -> search.requestFocus()
                                 Key.Enter, Key.NumPadEnter, Key.Spacebar -> onSelect(visible[cursor])
                                 else -> return@onPreviewKeyEvent false
                             }
@@ -131,24 +192,71 @@ fun <T> PaneDataTable(
                         items(visible.size, key = { key(visible[it]) }) { index ->
                             val row = visible[index]
                             val chosen = key(row) == selectedKey
+                            val active = focused && cursor == index
                             val source = remember { MutableInteractionSource() }
-                            val outline = if (focused && cursor == index) Modifier.border(2.dp, colors.accent)
-                                else Modifier
-                            Row(Modifier.fillMaxWidth().controlFrame(source, selected = chosen).then(outline)
+                            val hovered by source.collectIsHoveredAsState()
+                            val pressed by source.collectIsPressedAsState()
+                            val target = when {
+                                pressed -> colors.accent.copy(alpha = .18f)
+                                chosen && hovered -> colors.accent.copy(alpha = .15f)
+                                chosen -> colors.tint
+                                hovered || active -> colors.accent.copy(alpha = .07f)
+                                else -> colors.surface
+                            }
+                            val fill = if (reduce) null else animateColorAsState(target, tween(100))
+                            val motion = if (reduce) Modifier else Modifier.animateItem(
+                                fadeInSpec = null, fadeOutSpec = null, placementSpec = tween(PaneMotion.Selection))
+                            Row(motion.fillMaxWidth().heightIn(min = metrics.controlHeight + 6.dp)
+                                .drawBehind {
+                                    drawRect(fill?.value ?: target)
+                                    if (index != visible.lastIndex) drawLine(colors.line, Offset(0f, size.height),
+                                        Offset(size.width, size.height), 1.dp.toPx())
+                                    if (chosen) {
+                                        val x = if (layoutDirection == LayoutDirection.Ltr) 1.5.dp.toPx()
+                                            else size.width - 1.5.dp.toPx()
+                                        drawLine(colors.accent, Offset(x, 0f), Offset(x, size.height), 3.dp.toPx())
+                                    }
+                                }
+                                .then(if (active) Modifier.border(2.dp, colors.accent) else Modifier)
+                                .pointerHoverIcon(PointerIcon.Hand)
                                 .focusProperties { canFocus = false }
                                 .selectable(chosen, source, null, role = Role.Button) {
                                     body.requestFocus()
                                     cursor = index
                                     onSelect(row)
-                                }.padding(vertical = LocalPaneMetrics.current.gap + 2.dp)) {
-                                columns.forEach { column ->
-                                    PaneText(column.text(row), Modifier.weight(1f).padding(horizontal = 10.dp),
-                                        color = if (chosen) colors.accent else colors.ink,
-                                        weight = if (chosen) FontWeight.Medium else FontWeight.Normal, maxLines = 1)
+                                }.padding(vertical = metrics.gap + 1.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                columns.forEachIndexed { i, column ->
+                                    Box(Modifier.width(cellWidth(i)).padding(horizontal = gap),
+                                        contentAlignment = if (numeric[i]) Alignment.CenterEnd else Alignment.CenterStart) {
+                                        PaneText(column.text(row),
+                                            color = if (chosen) colors.accent else if (i == 0) colors.ink else colors.muted,
+                                            weight = if (i == 0 || chosen) FontWeight.Medium else FontWeight.Normal,
+                                            maxLines = 1)
+                                    }
                                 }
                             }
                         }
                     }
+                }
+            }
+            if (width > viewport) {
+                Canvas(Modifier.fillMaxWidth().height(4.dp).background(colors.canvas)) {
+                    val length = size.width * (viewport / width)
+                    val x = (size.width - length) * horizontal.value / horizontal.maxValue.coerceAtLeast(1)
+                    drawLine(colors.muted.copy(alpha = .5f), Offset(x, center.y), Offset(x + length, center.y), size.height)
+                }
+            }
+            if (visible.isEmpty()) {
+                // Center the empty state in the visible viewport, not the entire horizontal track.
+                Column(Modifier.fillMaxWidth().padding(metrics.inset),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(metrics.gap)) {
+                    Canvas(Modifier.size(28.dp)) {
+                        drawCircle(colors.muted, size.width * .32f, center * .84f, style = Stroke(2.dp.toPx()))
+                        drawLine(colors.muted, center * 1.3f, center * 1.8f, 2.dp.toPx(), StrokeCap.Round)
+                    }
+                    PaneText(emptyText, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = colors.muted)
                 }
             }
         }

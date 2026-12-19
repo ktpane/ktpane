@@ -1,5 +1,7 @@
 package dev.ktpane.app
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -126,7 +128,8 @@ fun PaneCardExample(english: Boolean = false) {
     var index by remember { mutableIntStateOf(1) }
     var expanded by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        PaneCard(Modifier.fillMaxWidth(), padding = padding[index].dp) {
+        val transition = if (paneReduceMotion()) Modifier else Modifier.animateContentSize(tween(160))
+        PaneCard(Modifier.fillMaxWidth().then(transition), padding = padding[index].dp) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 PaneText(t("周末徒步", "Weekend hike"), Modifier.weight(1f),
                     size = 18.sp, weight = FontWeight.SemiBold)

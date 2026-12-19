@@ -2,6 +2,7 @@ package dev.ktpane.ui
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -14,6 +15,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.key.*
+import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
@@ -93,6 +95,12 @@ data class PaneTime(val hour: Int, val minute: Int) {
 
 private val week = listOf("一", "二", "三", "四", "五", "六", "日")
 
+/** Accessible names and tooltips shared by inline calendars and date popups. */
+@Immutable
+data class PaneCalendarLabels(val previousMonth: String = "上个月", val nextMonth: String = "下个月")
+
+val LocalPaneCalendarLabels = staticCompositionLocalOf { PaneCalendarLabels() }
+
 @Composable
 fun PaneCalendar(
     value: PaneDate,
@@ -159,6 +167,7 @@ private fun CalendarGrid(
     require(start in min..max && weekdays.size == 7)
     val colors = LocalPaneColors.current
     val metrics = LocalPaneMetrics.current
+    val labels = LocalPaneCalendarLabels.current
     val shape = RoundedCornerShape(metrics.radius)
     var cursor by remember(start, end, min, max) { mutableStateOf(end ?: start) }
     val focus = remember { FocusRequester() }
@@ -171,13 +180,13 @@ private fun CalendarGrid(
     }
     Column(modifier.widthIn(max = 328.dp).fillMaxWidth().alpha(if (enabled) 1f else .55f)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            PaneButton("<", enabled = enabled && first > min, style = PaneButtonStyle.Quiet) {
+            PaneIconButton(PaneIcons.Back, labels.previousMonth, enabled = enabled && first > min) {
                 move(cursor.shiftMonth(-1))
             }
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                 PaneText("${cursor.year.padded(4)} · ${cursor.month.padded()}", weight = FontWeight.Bold)
             }
-            PaneButton(">", enabled = enabled && last < max, style = PaneButtonStyle.Quiet) {
+            PaneIconButton(PaneIcons.Forward, labels.nextMonth, enabled = enabled && last < max) {
                 move(cursor.shiftMonth(1))
             }
         }
@@ -188,12 +197,13 @@ private fun CalendarGrid(
                 }
             }
         }
-        // One tab stop for the entire grid. Arrow navigation never commits the cursor.
+        // One keyboard stop, but each day remains a separate accessibility action.
+        // An onClick on this parent would merge all 31 buttons into a single name.
         Column(Modifier.fillMaxWidth().focusRequester(focus)
             .onFocusChanged { focused = it.isFocused }
             .semantics {
                 stateDescription = cursor.toString()
-                if (enabled) onClick { select(cursor); true } else disabled()
+                if (!enabled) disabled()
             }
             .onPreviewKeyEvent { event ->
                 if (!enabled || event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
@@ -211,35 +221,58 @@ private fun CalendarGrid(
                 }
                 true
             }.focusable(enabled)) {
-            repeat((offset + cursor.daysInMonth + 6) / 7) { row ->
+            // Keep the navigation bar fixed when crossing a five/six-week boundary.
+            repeat(6) { row ->
                 Row(Modifier.fillMaxWidth()) {
                     repeat(7) { col ->
                         val day = row * 7 + col - offset + 1
                         val cell = Modifier.weight(1f).height(metrics.controlHeight.coerceIn(30.dp, 36.dp))
-                        if (day !in 1..cursor.daysInMonth) {
-                            Spacer(cell)
-                        } else {
-                            val date = cursor.copy(day = day)
-                            val available = enabled && date in min..max
-                            val edge = date == start || date == end
+                        // Keep adjacent days read-only, but include them in the same
+                        // visible selection strip as days of the displayed month.
+                        val current = day in 1..cursor.daysInMonth
+                        val date = if (current) cursor.copy(day = day) else {
+                            val adjacent = if (day < 1) first.shiftMonth(-1) else first.shiftMonth(1)
+                            if (adjacent.month == cursor.month) null else adjacent.copy(
+                                day = if (day < 1) adjacent.daysInMonth + day else day - cursor.daysInMonth)
+                        }
+                        if (date == null) Spacer(cell) else key(date) {
                             val inside = end != null && date in start..end
-                            val source = remember { MutableInteractionSource() }
+                            val edge = (current || inside) && (date == start || date == end)
+                            val strip = if (inside && start != end) {
+                                val left = if (date == start || col == 0) metrics.radius else 0.dp
+                                val right = if (date == end || col == 6) metrics.radius else 0.dp
+                                val ends = RoundedCornerShape(topStart = left, bottomStart = left,
+                                    topEnd = right, bottomEnd = right)
+                                Modifier.background(colors.tint, ends)
+                            } else Modifier
+                            val action = if (!current) Modifier.clearAndSetSemantics {} else {
+                                val available = enabled && date in min..max
+                                val source = remember { MutableInteractionSource() }
+                                Modifier.controlFrame(source, available)
+                                    .semantics {
+                                        contentDescription = date.toString()
+                                        this.selected = edge || inside
+                                    }.focusProperties { canFocus = false }
+                                    .clickable(source, indication = null, enabled = available, role = Role.Button) {
+                                        move(date)
+                                        focus.requestFocus()
+                                        select(date)
+                                    }
+                            }
                             val frame = if (focused && cursor == date) {
                                 Modifier.border(2.dp, if (edge) colors.ink else colors.accent, shape)
                             } else Modifier
-                            Box(cell.padding(1.dp).controlFrame(source, available, inside)
-                                .then(if (edge) Modifier.background(colors.accent, shape) else Modifier)
-                                .then(frame).semantics {
-                                    contentDescription = date.toString()
-                                    selected = edge || inside
-                                }.focusProperties { canFocus = false }
-                                .clickable(source, indication = null, enabled = available, role = Role.Button) {
-                                    move(date)
-                                    focus.requestFocus()
-                                    select(date)
-                                }, contentAlignment = Alignment.Center) {
-                                PaneText(day.toString(), color = if (edge) colors.onAccent else colors.ink,
-                                    size = metrics.body, maxLines = 1)
+                            val selected = selectionProgress(edge)
+                            val textColor = when {
+                                edge -> colors.onAccent
+                                current -> colors.ink
+                                inside -> colors.muted
+                                else -> colors.muted.copy(alpha = .42f)
+                            }
+                            Box(cell.padding(vertical = 1.dp).then(strip).padding(horizontal = 1.dp)
+                                .then(action).background(colors.accent.copy(alpha = selected), shape)
+                                .then(frame), contentAlignment = Alignment.Center) {
+                                PaneText(date.day.toString(), color = textColor, size = metrics.body, maxLines = 1)
                             }
                         }
                     }
@@ -272,6 +305,8 @@ private fun TimeField(value: Int, max: Int, step: Int, enabled: Boolean, label: 
     val source = remember { MutableInteractionSource() }
     val colors = LocalPaneColors.current
     val shape = RoundedCornerShape(LocalPaneMetrics.current.radius)
+    val focus = remember { FocusRequester() }
+    val focused by source.collectIsFocusedAsState()
     fun move(delta: Int) {
         val next = (value + delta).coerceIn(0, max)
         if (next != value) change(next)
@@ -288,7 +323,13 @@ private fun TimeField(value: Int, max: Int, step: Int, enabled: Boolean, label: 
         true
     }, horizontalAlignment = Alignment.CenterHorizontally) {
         PaneButton("+", enabled = enabled && value < max, style = PaneButtonStyle.Quiet) { move(step) }
-        Box(Modifier.size(62.dp, 44.dp).border(1.dp, colors.line, shape)
+        Box(Modifier.size(62.dp, 44.dp).border(1.dp, if (focused) colors.accent else colors.line, shape)
+            .focusRequester(focus)
+            .pointerInput(enabled) {
+                if (enabled) awaitPointerEventScope {
+                    while (true) if (awaitPointerEvent().type == PointerEventType.Press) focus.requestFocus()
+                }
+            }
             .controlFrame(source, enabled).semantics {
                 contentDescription = label
                 stateDescription = value.padded()
@@ -341,9 +382,10 @@ fun PaneColorPicker(
                         .selectable(current, source, indication = null, enabled = enabled, role = Role.RadioButton) {
                             onChange(swatch)
                         }, contentAlignment = Alignment.Center) {
-                        if (current) {
+                        val progress = selectionProgress(current)
+                        if (progress > 0f) {
                             val mark = if (swatch.luminance() > .179f) Color.Black else Color.White
-                            Box(Modifier.size(9.dp).background(mark, RoundedCornerShape(50)))
+                            Box(Modifier.size(9.dp * progress).background(mark, RoundedCornerShape(50)))
                         }
                     }
                 }

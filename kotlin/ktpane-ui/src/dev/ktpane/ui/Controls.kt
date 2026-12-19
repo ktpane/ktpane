@@ -1,5 +1,7 @@
 package dev.ktpane.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.*
 import androidx.compose.foundation.layout.*
@@ -15,6 +17,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.semantics.*
@@ -72,12 +75,16 @@ fun PaneButton(
         PaneButtonStyle.Danger -> colors.danger
         else -> colors.ink
     }
-    val fill = when {
+    val target = when {
         filled -> colors.accent
         enabled && (hovered || pressed) -> colors.tint
         style == PaneButtonStyle.Secondary -> colors.surface
-        else -> Color.Transparent
+        else -> colors.tint.copy(alpha = 0f)
     }
+    val fill = if (paneReduceMotion()) target else animateColorAsState(target, tween(PaneMotion.Hover)).value
+    val press = selectionProgress(enabled && pressed, PaneMotion.Press)
+    val hover = selectionProgress(enabled && hovered && filled, PaneMotion.Hover)
+    val compression = if (paneReduceMotion()) 0f else press
     val shape = RoundedCornerShape(LocalPaneMetrics.current.radius)
     val outline = when {
         focused && enabled -> Modifier.border(2.dp, if (filled) colors.ink else colors.accent, shape)
@@ -86,12 +93,11 @@ fun PaneButton(
     }
     Box(
         modifier.defaultMinSize(minWidth = 36.dp, minHeight = LocalPaneMetrics.current.controlHeight)
-            .alpha(when {
-                !enabled -> .45f
-                pressed -> .74f
-                hovered && filled -> .88f
-                else -> 1f
-            })
+            .graphicsLayer {
+                alpha = if (!enabled) .45f else 1f - .12f * hover - .14f * press
+                scaleX = 1f - .018f * compression
+                scaleY = 1f - .032f * compression
+            }
             .clip(shape).background(fill).then(outline)
             .pointerHoverIcon(if (enabled) PointerIcon.Hand else PointerIcon.Default)
             .clickable(source, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
@@ -161,8 +167,11 @@ internal fun Modifier.fieldStyle(source: InteractionSource, enabled: Boolean, la
 }
 
 @Composable
-internal fun FieldContents(empty: Boolean, placeholder: String, input: @Composable () -> Unit) {
-    Box(contentAlignment = Alignment.CenterStart) {
+internal fun FieldContents(
+    empty: Boolean, placeholder: String, input: @Composable () -> Unit,
+    alignment: Alignment = Alignment.CenterStart,
+) {
+    Box(contentAlignment = alignment) {
         if (empty) PaneText(placeholder, color = LocalPaneColors.current.muted, maxLines = 1)
         input()
     }

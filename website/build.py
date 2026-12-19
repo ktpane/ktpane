@@ -94,6 +94,9 @@ def read_catalog():
         code = (SRC / f"{group}Examples.kt").read_text()
         imports = "\n".join(line for line in code.splitlines() if line.startswith("import "))
         body = re.search("@Composable\nfun " + n + r"Example\(.*?\n}", code, re.S).group()
+        if "CoastalCover(" in body:
+            cover = re.search(r"@Composable\nprivate fun CoastalCover\(.*?\n}", code, re.S).group()
+            body += "\n\n" + cover
         slug = re.sub("([a-z])([A-Z])", r"\1-\2", n.removeprefix("Pane")).lower()
         slug = {"PaneXYPad": "xy-pad"}.get(n, slug)
         cat = next(g for g, (_, members) in GROUPS.items() if n in members.split())
@@ -230,13 +233,14 @@ def directory():
         for x in ["全部", *GROUPS]
     )
     groups = []
+    indices = {name: i for i, name in enumerate(ORDER)}
     for group, (desc, names) in GROUPS.items():
         cards = []
         for n in names.split():
             c = CAT[n]
             cards.append(f'''<article class="catalog-card" data-search="{esc(searchtext(n))}" data-component="{n}">
             <button class="run-card" aria-label="运行 {n} 示例" title="运行 Compose / Wasm 示例">{i("play")} 试用</button>
-            <div class="mini">{sample(n)}</div>
+            <div class="mini">{sample(n, indices[n])}</div>
             <a href="{url(n)}"><strong>{n}</strong> <span>{c["title"]}</span>{i("out")}<p>{esc(c["summary"])}</p></a></article>''')
         groups.append(f'''<section class="family" data-group="{group}"><h2>{group}<span>{len(cards)}</span></h2>
           <p>{desc}</p><div class="card-grid">{"".join(cards)}</div></section>''')

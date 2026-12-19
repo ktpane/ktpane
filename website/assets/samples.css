@@ -1,4 +1,4 @@
-/* Interactive product scenes and small, native HTML catalog controls. */
+/* Interactive scenes on the home page and shared card styles. */
 .wall-head {
   padding: 4px 2px 14px;
   font-size: 13px;
@@ -105,9 +105,7 @@
   font-size: 12px;
   gap: 4px;
 }
-.tile label,
-.mini label,
-.mini-stack button {
+.tile label {
   display: inline-flex;
   align-items: center;
   gap: 9px;
@@ -190,19 +188,16 @@ textarea.field {
   padding: 8px 0;
   text-align: left;
 }
-.fileitem small,
-.mini-item small {
+.fileitem small {
   display: block;
   font-size: 12px;
 }
-.fileitem > .ico,
-.mini-item > .ico:last-child {
+.fileitem > .ico {
   margin-left: auto;
   width: 15px;
   color: var(--muted);
 }
-.fileitem:hover,
-.mini-stack button:hover {
+.fileitem:hover {
   color: var(--accent-fg);
 }
 .file-icon {
@@ -389,8 +384,7 @@ input[type="range"] {
 #dates button:hover {
   background: var(--soft);
 }
-#dates button[aria-pressed="true"],
-.mini-grid button[aria-pressed="true"] {
+#dates button[aria-pressed="true"] {
   background: var(--accent-fg);
   color: var(--on);
 }
@@ -478,152 +472,6 @@ input[type="range"] {
 .featured p {
   color: var(--muted);
   margin: 8px 0 0;
-}
-.mini {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 20px;
-  height: 181px;
-  font-size: 13px;
-  background: linear-gradient(160deg, var(--bg) 40%, color-mix(in srgb, var(--soft) 60%, var(--bg)));
-}
-.mini .btn {
-  padding: 0 12px;
-}
-.mini .row {
-  gap: 6px;
-  flex-wrap: wrap;
-  justify-content: center;
-}
-.mini .field,
-.mini-adapt,
-.mini-stack,
-.mini .drag-pair,
-.mini-scaffold {
-  width: min(100%, 230px);
-}
-.mini-stack,
-.type-demo {
-  display: grid;
-  gap: 10px;
-}
-.mini-stack {
-  max-width: 179px;
-}
-.mini-stack label:has(output) {
-  justify-content: space-between;
-}
-.type-demo {
-  gap: 3px;
-}
-.type-demo b {
-  font-size: 23px;
-}
-.mini-panel,
-.mini-item {
-  padding: 15px 19px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  box-shadow: var(--shadow);
-  background: var(--bg);
-  text-align: left;
-}
-.mini-panel .tag {
-  margin-left: 10px;
-}
-.mini-panel p {
-  margin-top: 12px;
-  color: var(--muted);
-}
-.mini-item {
-  display: flex;
-  gap: 14px;
-  align-items: center;
-}
-.tabs {
-  display: flex;
-  gap: 3px;
-  padding: 4px;
-  border-radius: 9px;
-  background: var(--soft);
-}
-.tabs button {
-  flex: 1;
-  color: var(--muted);
-  padding: 4px 12px;
-  font-size: 13px;
-}
-.tabs [aria-pressed="true"] {
-  background: var(--bg);
-  color: var(--ink);
-  border-radius: 6px;
-  box-shadow: 0 1px 4px #0001;
-}
-.mini-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 6px;
-}
-.mini-grid button {
-  padding: 7px 14px;
-  border: 1px solid var(--line);
-  border-radius: 7px;
-}
-.mini-columns,
-.mini-scaffold > div {
-  display: flex;
-  gap: 6px;
-  margin-top: 8px;
-}
-.mini-columns span,
-.mini-scaffold span {
-  flex: 1;
-  border-radius: 7px;
-  height: 52px;
-  background: var(--tint);
-}
-.mini-columns span:not(:first-child) {
-  display: none;
-}
-.mini-adapt:has(button:nth-child(2)[aria-pressed="true"]) span:nth-child(2),
-.mini-adapt:has(button:nth-child(3)[aria-pressed="true"]) span {
-  display: block;
-}
-.mini-scaffold {
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 8px;
-}
-.mini-scaffold span {
-  height: 72px;
-}
-.mini-scaffold span:nth-child(2) {
-  flex: 2;
-  background: var(--soft);
-}
-.mini-scaffold:has([aria-expanded="false"]) span:first-child {
-  display: none;
-}
-.mini-scaffold button {
-  display: flex;
-  gap: 7px;
-  align-items: center;
-  font-size: 12px;
-}
-.tip {
-  position: relative;
-}
-.tip:hover:before,
-.tip:focus:before {
-  content: attr(data-tip);
-  position: absolute;
-  bottom: calc(100% + 7px);
-  border-radius: 6px;
-  background: var(--ink);
-  color: var(--bg);
-  font-size: 12px;
-  padding: 4px 9px;
 }
 @media (max-width: 1200px) {
   .wall {

@@ -2,12 +2,12 @@
 
 package dev.ktpane.ui
 
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -17,8 +17,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.*
-import androidx.compose.ui.input.key.*
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
@@ -27,8 +26,8 @@ import kotlinx.coroutines.delay
 private fun initials(name: String): String {
     val words = name.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
     if (words.isEmpty()) return "?"
-    // Do not cut a supplementary code point in half.
-    fun first(word: String) = word.take(if (word.first().isHighSurrogate()) 2 else 1)
+    // Preserve joined emoji, skin tones and combining marks in an initial.
+    fun first(word: String) = splitGlyphs(word).substringBefore('\u0000')
     return (first(words.first()) + if (words.size > 1) first(words.last()) else "").uppercase()
 }
 
@@ -54,32 +53,6 @@ fun PaneAvatar(
 }
 
 @Composable
-fun PaneAvatarGroup(
-    names: List<String>,
-    modifier: Modifier = Modifier,
-    maxVisible: Int = 4,
-    size: Dp = 36.dp,
-    collapseLabel: String = "收起",
-    expandLabel: String = "展开成员",
-) {
-    require(maxVisible > 0 && size > 0.dp)
-    var expanded by remember(names.size, maxVisible) { mutableStateOf(false) }
-    val gap = LocalPaneMetrics.current.gap
-    FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(gap),
-        verticalArrangement = Arrangement.spacedBy(gap)) {
-        val shown = if (expanded) names else names.take(maxVisible)
-        shown.forEach { name ->
-            PaneTooltip(name) { PaneAvatar(name, size = size) }
-        }
-        if (names.size > maxVisible) {
-            PaneButton(if (expanded) collapseLabel else "+${names.size - maxVisible}",
-                Modifier.semantics { contentDescription = if (expanded) collapseLabel else expandLabel },
-                style = PaneButtonStyle.Secondary) { expanded = !expanded }
-        }
-    }
-}
-
-@Composable
 fun PaneAspectRatio(
     ratio: Float,
     modifier: Modifier = Modifier,
@@ -89,56 +62,6 @@ fun PaneAspectRatio(
     val shape = RoundedCornerShape(LocalPaneMetrics.current.radius)
     Box(modifier.aspectRatio(ratio).clip(shape).background(LocalPaneColors.current.canvas),
         contentAlignment = Alignment.Center, content = content)
-}
-
-/** A controlled pager. Movement is explicit, with no autoplay or focus changes inside the slide. */
-@Composable
-fun PaneCarousel(
-    count: Int,
-    current: Int,
-    onSelect: (Int) -> Unit,
-    modifier: Modifier = Modifier,
-    loop: Boolean = false,
-    previousLabel: String = "上一页",
-    nextLabel: String = "下一页",
-    content: @Composable BoxScope.(Int) -> Unit,
-) {
-    require(count > 0 && current in 0 until count)
-    val colors = LocalPaneColors.current
-    val gap = LocalPaneMetrics.current.gap
-    fun select(index: Int) {
-        val next = when {
-            index < 0 && loop -> count - 1
-            index >= count && loop -> 0
-            else -> index.coerceIn(0, count - 1)
-        }
-        if (next != current) onSelect(next)
-    }
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(gap)) {
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            key(current) { content(current) }
-        }
-        val source = remember { MutableInteractionSource() }
-        Row(Modifier.fillMaxWidth().onPreviewKeyEvent { event ->
-            if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-            when (event.key) {
-                Key.DirectionLeft -> select(current - 1)
-                Key.DirectionRight -> select(current + 1)
-                Key.MoveHome -> select(0)
-                Key.MoveEnd -> select(count - 1)
-                else -> return@onPreviewKeyEvent false
-            }
-            true
-        }, horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            PaneButton(previousLabel, enabled = count > 1 && (loop || current > 0),
-                style = PaneButtonStyle.Secondary) { select(current - 1) }
-            PaneText("${current + 1} / $count", Modifier.controlFrame(source)
-                .semantics { liveRegion = LiveRegionMode.Polite }
-                .focusable(interactionSource = source).padding(gap), color = colors.accent, maxLines = 1)
-            PaneButton(nextLabel, enabled = count > 1 && (loop || current < count - 1),
-                style = PaneButtonStyle.Secondary) { select(current + 1) }
-        }
-    }
 }
 
 /** Keep manual text selection available even in a WebView that denies clipboard writes. */
@@ -208,7 +131,7 @@ fun PaneKbd(
     val colors = LocalPaneColors.current
     val metrics = LocalPaneMetrics.current
     val shape = RoundedCornerShape(metrics.radius * .75f)
-    FlowRow(modifier.clearAndSetSemantics { contentDescription = label },
+    FlowRow(modifier.clearAndSetSemantics { contentDescription = label; role = Role.Image },
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)) {
         keys.forEach { name ->
@@ -220,26 +143,7 @@ fun PaneKbd(
     }
 }
 
-@Composable
-fun PaneChip(
-    label: String,
-    selected: Boolean,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    onSelectedChange: (Boolean) -> Unit,
-) {
-    val colors = LocalPaneColors.current
-    val source = remember { MutableInteractionSource() }
-    val gap = LocalPaneMetrics.current.gap
-    Row(modifier.clip(CircleShape).border(1.dp, if (selected) colors.accent else colors.line, CircleShape)
-        .controlFrame(source, enabled, selected)
-        .toggleable(selected, source, null, enabled, Role.Checkbox, onSelectedChange)
-        .padding(horizontal = gap + 5.dp, vertical = (gap - 2.dp).coerceAtLeast(2.dp))) {
-        PaneText(label, color = if (selected) colors.accent else colors.ink,
-            weight = if (selected) FontWeight.Bold else FontWeight.Normal, maxLines = 1)
-    }
-}
-
+/** A value and its comparison. Direction and business significance are independent. */
 @Composable
 fun PaneStat(
     label: String,
@@ -248,19 +152,78 @@ fun PaneStat(
     change: String? = null,
     favorable: Boolean? = null,
     detail: String? = null,
+    unit: String? = null,
+    icon: (@Composable () -> Unit)? = null,
+    badge: (@Composable () -> Unit)? = null,
 ) {
-    val colors = LocalPaneColors.current
     val metrics = LocalPaneMetrics.current
-    PaneCard(modifier.semantics(mergeDescendants = true) {}) {
-        PaneText(label, color = colors.muted)
-        PaneText(value, Modifier.padding(vertical = metrics.gap), size = metrics.title, weight = FontWeight.Bold)
-        if (!change.isNullOrBlank()) PaneText(change, color = when (favorable) {
-            true -> colors.accent
-            false -> colors.danger
-            null -> colors.muted
-        }, weight = FontWeight.Medium)
-        if (!detail.isNullOrBlank()) PaneText(detail, Modifier.padding(top = metrics.gap),
-            color = colors.muted, size = metrics.caption)
+    val colors = LocalPaneColors.current
+    val reduced = paneReduceMotion()
+    PaneStat(label, modifier, detail, icon, badge = badge ?: change?.takeIf { it.isNotBlank() }?.let {
+        @Composable { StatChange(it, favorable) }
+    }) {
+        Box(Modifier.weight(1f, fill = false)) {
+            if (reduced) {
+                PaneText(value, size = metrics.title * 1.4f, weight = FontWeight.Bold)
+            } else {
+                AnimatedContent(value, Modifier.clipToBounds(), transitionSpec = {
+                    (slideInVertically(tween(200)) { it / 2 } + fadeIn(tween(160))) togetherWith
+                        (slideOutVertically(tween(160)) { -it / 2 } + fadeOut(tween(120)))
+                }) { text -> PaneText(text, size = metrics.title * 1.4f, weight = FontWeight.Bold) }
+            }
+        }
+        if (!unit.isNullOrBlank()) PaneText(unit, color = colors.muted, weight = FontWeight.Medium)
+    }
+}
+
+/** Custom readings (e.g. PaneRollingNumber) use the same label, unit spacing and badge layout. */
+@Composable
+fun PaneStat(
+    label: String,
+    modifier: Modifier = Modifier,
+    detail: String? = null,
+    icon: (@Composable () -> Unit)? = null,
+    badge: (@Composable () -> Unit)? = null,
+    value: @Composable RowScope.() -> Unit,
+) {
+    val metrics = LocalPaneMetrics.current
+    val colors = LocalPaneColors.current
+    Column(modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+        verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            icon?.invoke()
+            PaneText(label, color = colors.muted, weight = FontWeight.Medium)
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(metrics.gap + 2.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(Modifier.align(Alignment.CenterVertically), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp), content = value)
+            if (badge != null) Box(Modifier.align(Alignment.CenterVertically)) { badge() }
+        }
+        if (!detail.isNullOrBlank()) PaneText(detail, color = colors.muted, size = metrics.caption)
+    }
+}
+
+@Composable
+private fun StatChange(change: String, favorable: Boolean?) {
+    val colors = LocalPaneColors.current
+    val ink = when (favorable) {
+        true -> colors.accent
+        false -> colors.danger
+        null -> colors.muted
+    }
+    val duration = if (paneReduceMotion()) 0 else 160
+    val tint by animateColorAsState(ink, tween(duration))
+    val symbol = when (change.trimStart().firstOrNull()) {
+        '+' -> PaneIcons.ArrowUpRight
+        '-', '−' -> PaneIcons.ArrowDownRight
+        else -> null
+    }
+    Row(Modifier.background(tint.copy(alpha = .11f), RoundedCornerShape(7.dp))
+        .padding(horizontal = 7.dp, vertical = 3.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (symbol != null) PaneIcon(symbol, size = 14.dp, tint = tint)
+        PaneText(change, color = tint, size = LocalPaneMetrics.current.caption, weight = FontWeight.SemiBold)
     }
 }
 
@@ -282,68 +245,24 @@ fun PaneTimeline(
             val source = remember { MutableInteractionSource() }
             val action = if (entry.detail == null) Modifier else Modifier.controlFrame(source, selected = open)
                 .selectable(open, source, null, role = Role.Button) { onExpand(if (open) null else index) }
-            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-                horizontalArrangement = Arrangement.spacedBy(gap)) {
-                Column(Modifier.fillMaxHeight().width(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            // Size the connector from the animated content. An intrinsic-height row would
+            // measure the final text height and jump at the end of a collapse.
+            Box(Modifier.fillMaxWidth()) {
+                Column(Modifier.matchParentSize().wrapContentWidth(Alignment.Start).width(12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally) {
                     Spacer(Modifier.height(gap + 6.dp).width(1.dp)
                         .background(if (index == 0) androidx.compose.ui.graphics.Color.Transparent else colors.line))
                     Spacer(Modifier.size(10.dp).background(if (open) colors.accent else colors.muted, CircleShape))
                     if (index < entries.lastIndex) Spacer(Modifier.width(1.dp).weight(1f).background(colors.line))
                 }
-                Column(Modifier.weight(1f).then(action).padding(gap),
-                    verticalArrangement = Arrangement.spacedBy(gap / 2)) {
+                Column(Modifier.fillMaxWidth().padding(start = 12.dp + gap).then(action).padding(gap)) {
                     PaneText(entry.time, color = colors.muted, size = LocalPaneMetrics.current.caption)
+                    Spacer(Modifier.height(gap / 2))
                     PaneText(entry.title, weight = FontWeight.Medium)
-                    if (open && entry.detail != null) PaneText(entry.detail, color = colors.muted)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun PaneSteps(
-    labels: List<String>,
-    current: Int,
-    modifier: Modifier = Modifier,
-    onSelect: (Int) -> Unit,
-) {
-    require(current in labels.indices)
-    val colors = LocalPaneColors.current
-    val metrics = LocalPaneMetrics.current
-    val focus = remember(labels.size) { List(labels.size) { FocusRequester() } }
-    FlowRow(modifier.selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(metrics.gap),
-        verticalArrangement = Arrangement.spacedBy(metrics.gap)) {
-        labels.forEachIndexed { index, label ->
-            val active = index == current
-            val source = remember { MutableInteractionSource() }
-            Row(Modifier.controlFrame(source, selected = active).focusRequester(focus[index])
-                .onPreviewKeyEvent { event ->
-                    if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                    val next = when (event.key) {
-                        Key.DirectionLeft -> (index - 1).coerceAtLeast(0)
-                        Key.DirectionRight -> (index + 1).coerceAtMost(labels.lastIndex)
-                        Key.MoveHome -> 0
-                        Key.MoveEnd -> labels.lastIndex
-                        else -> return@onPreviewKeyEvent false
+                    DisclosureBody(open && entry.detail != null) {
+                        entry.detail?.let { PaneText(it, Modifier.padding(top = gap / 2), color = colors.muted) }
                     }
-                    focus[next].requestFocus()
-                    onSelect(next)
-                    true
                 }
-                .selectable(active, source, null, role = Role.Tab) { onSelect(index) }
-                .padding(metrics.gap), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                val before = index < current
-                Box(Modifier.size(24.dp).background(if (before) colors.accent else colors.surface, CircleShape)
-                    .border(1.dp, if (active || before) colors.accent else colors.line, CircleShape),
-                    contentAlignment = Alignment.Center) {
-                    PaneText((index + 1).toString(), color = if (before) colors.onAccent else colors.ink,
-                        size = metrics.caption, maxLines = 1)
-                }
-                PaneText(label, color = if (active) colors.accent else colors.ink,
-                    weight = if (active) FontWeight.Bold else FontWeight.Normal)
             }
         }
     }

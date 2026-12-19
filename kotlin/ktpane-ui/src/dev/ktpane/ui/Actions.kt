@@ -2,8 +2,10 @@ package dev.ktpane.ui
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -44,12 +46,8 @@ internal fun ActionPopup(
     var open by remember(enabled) { mutableStateOf(false) }
     var fromEnd by remember { mutableStateOf(false) }
     val trigger = remember { FocusRequester() }
-    fun close() {
-        if (open) {
-            open = false
-            trigger.requestFocus()
-        }
-    }
+    fun close() { open = false }
+    val progress = overlayProgress(open, trigger.takeIf { enabled }, PaneMotion.Selection)
     Box {
         PaneButton(label, modifier.focusRequester(trigger).onPreviewKeyEvent { event ->
             if (enabled && event.type == KeyEventType.KeyDown &&
@@ -62,9 +60,9 @@ internal fun ActionPopup(
             fromEnd = false
             open = true
         }
-        if (open) {
+        if (enabled && progress != null) {
             Popup(nextToAnchor(), onDismissRequest = ::close, properties = PopupProperties(focusable = true)) {
-                PaneCard(Modifier.width(width).heightIn(max = 320.dp).onKeyEvent { event ->
+                PaneCard(Modifier.width(width).heightIn(max = 320.dp).popupMotion(open, progress).onKeyEvent { event ->
                     if (event.type == KeyEventType.KeyDown && event.key == Key.Escape) {
                         close()
                         true
@@ -93,21 +91,24 @@ fun PaneMenu(
     onSelect: (Int) -> Unit,
 ) {
     val active = options.indices.filterNot { it in disabled }
-    ActionPopup(label, modifier, enabled && active.isNotEmpty(), 252.dp, LocalPaneMetrics.current.gap) { fromEnd, close ->
+    ActionPopup(label, modifier, enabled && active.isNotEmpty(), 264.dp, LocalPaneMetrics.current.gap) { fromEnd, close ->
         val colors = LocalPaneColors.current
+        val metrics = LocalPaneMetrics.current
         val focus = remember(options.size) { List(options.size) { FocusRequester() } }
         LaunchedEffect(active) {
             focus[if (fromEnd) active.last() else active.first()].requestFocus()
         }
         options.forEachIndexed { index, text ->
             groups[index]?.let { title ->
-                if (index > 0) Spacer(Modifier.fillMaxWidth().height(1.dp).background(colors.line))
-                PaneText(title, Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                    color = colors.muted, size = LocalPaneMetrics.current.caption, weight = FontWeight.Medium)
+                if (index > 0) Spacer(Modifier.padding(vertical = 4.dp).fillMaxWidth().height(1.dp).background(colors.line))
+                PaneText(title, Modifier.semantics { heading() }.padding(horizontal = 10.dp, vertical = 6.dp),
+                    color = colors.muted, size = metrics.caption, weight = FontWeight.SemiBold)
             }
             val source = remember { MutableInteractionSource() }
+            val focused by source.collectIsFocusedAsState()
             val available = index !in disabled
-            Row(Modifier.fillMaxWidth().controlFrame(source, enabled = available)
+            Row(Modifier.fillMaxWidth().heightIn(min = metrics.controlHeight)
+                .controlFrame(source, enabled = available, selected = focused)
                 .focusRequester(focus[index])
                 .onPreviewKeyEvent { event ->
                     if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
@@ -129,13 +130,16 @@ fun PaneMenu(
                 .clickable(source, indication = null, enabled = available, role = Role.Button) {
                     close()
                     onSelect(index)
-                }.padding(horizontal = 10.dp, vertical = LocalPaneMetrics.current.gap),
+                }.padding(horizontal = 10.dp, vertical = metrics.gap),
                 verticalAlignment = Alignment.CenterVertically) {
                 PaneText(text, Modifier.weight(1f),
                     color = if (index in danger) colors.danger else colors.ink, maxLines = 1)
                 shortcuts[index]?.let {
-                    PaneText(it, Modifier.widthIn(max = 96.dp).padding(start = 8.dp),
-                        color = colors.muted, size = LocalPaneMetrics.current.caption, maxLines = 1)
+                    val shape = RoundedCornerShape(metrics.radius * .65f)
+                    PaneText(it, Modifier.widthIn(max = 104.dp).padding(start = 8.dp)
+                        .background(colors.canvas, shape).border(1.dp, colors.line, shape)
+                        .padding(horizontal = 6.dp, vertical = 2.dp), color = colors.muted,
+                        size = metrics.caption, weight = FontWeight.Medium, maxLines = 1)
                 }
             }
         }
@@ -168,7 +172,7 @@ fun PaneCommand(
     val input = remember { FocusRequester() }
     val search = query.text.toString().trim()
     val matches = remember(commands, search) {
-        val words = search.split(' ').filter { it.isNotEmpty() }
+        val words = search.split(Regex("\\s+")).filter { it.isNotEmpty() }
         commands.indices.filter { index -> words.all { commands[index].contains(it, ignoreCase = true) } }
     }
     var current by remember(matches) { mutableIntStateOf(0) }
@@ -183,14 +187,18 @@ fun PaneCommand(
         onDismissRequest = { if (query.composition == null) change(false) },
         properties = DialogProperties(dismissOnBackPress = false, usePlatformDefaultWidth = false)
     ) {
-        PaneCard(Modifier.padding(10.dp).widthIn(max = 480.dp).fillMaxWidth().heightIn(max = 344.dp)
+        val colors = LocalPaneColors.current
+        val metrics = LocalPaneMetrics.current
+        val inset = metrics.gap + 4.dp
+        PaneCard(Modifier.padding(10.dp).widthIn(max = 480.dp).fillMaxWidth().heightIn(max = 392.dp)
+            .overlayEntrance(12.dp).semantics { paneTitle = label }
             .onKeyEvent { event ->
                 if (event.type == KeyEventType.KeyDown && event.key == Key.Escape && query.composition == null) {
                     change(false)
                     true
                 } else false
-            }, padding = 12.dp) {
-            PaneTextField(query, Modifier.fillMaxWidth().focusRequester(input).onPreviewKeyEvent { event ->
+            }, padding = 0.dp) {
+            PaneTextField(query, Modifier.fillMaxWidth().padding(inset).focusRequester(input).onPreviewKeyEvent { event ->
                 // Arrow and Enter belong to the platform candidate window during composition.
                 if (event.type != KeyEventType.KeyDown || query.composition != null || matches.isEmpty()) {
                     return@onPreviewKeyEvent false
@@ -198,19 +206,49 @@ fun PaneCommand(
                 when (event.key) {
                     Key.DirectionUp -> current = (current + matches.size - 1) % matches.size
                     Key.DirectionDown -> current = (current + 1) % matches.size
+                    Key.PageDown -> current = (current + scroll.layoutInfo.visibleItemsInfo.size.coerceAtLeast(1))
+                        .coerceAtMost(matches.lastIndex)
+                    Key.PageUp -> current = (current - scroll.layoutInfo.visibleItemsInfo.size.coerceAtLeast(1))
+                        .coerceAtLeast(0)
                     Key.Enter, Key.NumPadEnter -> run(matches[current])
                     else -> return@onPreviewKeyEvent false
                 }
                 true
             }, placeholder = placeholder)
-            Spacer(Modifier.height(LocalPaneMetrics.current.gap))
+            Spacer(Modifier.fillMaxWidth().height(1.dp).background(colors.line))
             if (matches.isEmpty()) {
-                PaneText(emptyText, Modifier.padding(8.dp), color = LocalPaneColors.current.muted)
-            } else {
-                PaneList(matches, key = { it }, state = scroll,
-                    modifier = Modifier.fillMaxWidth().weight(1f, fill = false)) { index ->
-                    PaneListItem(commands[index], matches[current] == index) { run(index) }
+                Box(Modifier.fillMaxWidth().padding(metrics.inset), contentAlignment = Alignment.Center) {
+                    PaneText(emptyText, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = colors.muted)
                 }
+            } else {
+                PaneList(matches, key = { it }, state = scroll, spacing = 2.dp,
+                    modifier = Modifier.fillMaxWidth().weight(1f, fill = false).padding(metrics.gap)) { index ->
+                    val selected = matches[current] == index
+                    val source = remember { MutableInteractionSource() }
+                    Row(Modifier.fillMaxWidth().controlFrame(source, selected = selected)
+                        .focusProperties { canFocus = false }
+                        .semantics { this.selected = selected }
+                        .clickable(source, null, role = Role.Button) { run(index) }
+                        .heightIn(min = metrics.controlHeight).padding(horizontal = inset, vertical = metrics.gap),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        PaneText(commands[index], Modifier.weight(1f),
+                            color = if (selected) colors.accent else colors.ink,
+                            weight = if (selected) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)
+                        if (selected) PaneText("↵", Modifier.clearAndSetSemantics {},
+                            color = colors.accent, weight = FontWeight.Bold)
+                    }
+                }
+            }
+            Spacer(Modifier.fillMaxWidth().height(1.dp).background(colors.line))
+            Row(Modifier.fillMaxWidth().background(colors.canvas)
+                .padding(horizontal = inset, vertical = metrics.gap),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                val position = if (matches.isEmpty()) 0 else current + 1
+                PaneText(position.toString() + " / " + matches.size,
+                    Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
+                    size = metrics.caption, color = colors.muted, maxLines = 1)
+                PaneKbd(listOf("↑", "↓", "Enter"))
+                PaneButton("Esc", style = PaneButtonStyle.Quiet, enabled = query.composition == null) { change(false) }
             }
             LaunchedEffect(Unit) { input.requestFocus() }
             LaunchedEffect(matches, current) {

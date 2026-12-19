@@ -49,7 +49,7 @@ SECTIONS = {
 
 def sidebar(links):
     html = "".join(links)
-    return f'<aside class="side">{html}</aside><details class="page-menu"><summary>浏览本栏目录 {icon("down")}</summary><div>{html}</div></details>'
+    return f'<aside class="side"><div class="side-scroll">{html}</div></aside><details class="page-menu"><summary>浏览本栏目录 {icon("down")}</summary><div>{html}</div></details>'
 
 
 def nav_page(path, pages):

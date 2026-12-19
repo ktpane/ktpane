@@ -220,7 +220,7 @@ def package(dest):
     )
     html = html.replace("Loading __KTPANE_TITLE__…", "正在加载 KtPane UI…")
     write(dest / "index.html", html.replace("__KTPANE_TITLE__", "KtPane UI · Showcase"))
-    write(dest / "boot.mjs", (static / "boot.mjs").read_text().replace("__KTPANE_MODULE__", "webApp"))
+    write(dest / "boot.mjs", (HERE / "boot.mjs").read_bytes())
     write(dest / "ktpane.css", (static / "ktpane.css").read_bytes())
     for name in ("ktpane.mjs", "compose-ime.mjs"):
         write(dest / name, (ROOT / "runtime/web" / name).read_bytes())
@@ -236,7 +236,11 @@ def package(dest):
     ):
         write(dest / name, (RELEASE / name).read_bytes())
     resources = Path("composeResources/webapp.generated.resources/files")
-    for name in ("noto-sc.woff2", "OFL.txt", *[f.name for f in SRC.glob("*Examples.kt")]):
+    for name in (
+        "noto-sc.woff2", "noto-emoji.woff2", "noto-symbols.woff2",
+        "OFL.txt", "OFL-emoji.txt", "OFL-symbols.txt",
+        *[f.name for f in SRC.glob("*Examples.kt")],
+    ):
         if name.endswith(".kt"):
             name += ".txt"
         content = (RELEASE / resources / name).read_bytes()

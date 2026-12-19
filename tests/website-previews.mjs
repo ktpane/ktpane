@@ -39,6 +39,9 @@ async page => {
             }
             await tab.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>done(true))))));
             const tree = await tab.locator("body").ariaSnapshot();
+            if (!await tab.evaluate(() => Number.isFinite(window.ktpanePreviewHeight) && window.ktpanePreviewHeight > 0)) {
+              throw Error("Missing intrinsic content height at " + width + "px");
+            }
             if (!tree || tree.includes("点击组件，体验交互") || !await tab.locator("canvas").first().isVisible()) {
               throw Error("Missing standalone example at " + width + "px");
             }

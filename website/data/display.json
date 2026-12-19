@@ -29,19 +29,19 @@
   },
   "PaneAvatarGroup": {
     "title": "头像组",
-    "summary": "展示一组成员头像，成员较多时可展开和收起。",
-    "advice": "在共享文档标题旁优先展示最近活跃的成员。控制初始显示数量以预留操作区，展开后允许换行。人数较多时可另外提供可搜索的成员列表。",
+    "summary": "悬停展开层叠头像，点人数查看其余成员。",
+    "advice": "使用 maxVisible 限制首屏人数，用 overlap 调整叠放距离。头像组会将放不下的成员自动移入名单。",
     "usage": "PaneAvatarGroup(listOf(\"林雨\", \"周明\", \"孙晨\", \"陈欣\"), maxVisible = 2)",
     "examples": [
       {
         "title": "小组审阅人",
-        "note": "默认显示前三人，点击剩余人数可查看完整名单，悬停到单个头像上可读取姓名。",
-        "code": "val reviewers = listOf(\"许文\", \"苏阳\", \"叶安\", \"杜宇\", \"徐川\")\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneText(\"待审阅 · \" + reviewers.size + \" 人\")\n    PaneAvatarGroup(reviewers, maxVisible = 3, size = 32.dp)\n}"
+        "note": "将鼠标移入头像组，点击 +2 打开剩余名单。选择任意头像或名单中的成员，查看当前审阅人。",
+        "code": "val names = listOf(\"许文\", \"苏阳\", \"叶安\", \"杜宇\", \"徐川\")\nvar reviewer by remember { mutableIntStateOf(0) }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneAvatarGroup(names, maxVisible = 3, size = 38.dp,\n        onMemberClick = { reviewer = it })\n    PaneText(\"当前审阅人 · \" + names[reviewer])\n}"
       },
       {
         "title": "切换在线成员",
-        "note": "切换筛选后重新传入可见成员。人数发生变化时，展开状态会恢复为折叠。",
-        "code": "var online by remember { mutableStateOf(false) }\nval people = listOf(\"Lin Yu\", \"Ali M\", \"Rose Chen\", \"Jo Xu\")\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneSwitch(online, \"仅显示在线成员\") { online = it }\n    PaneAvatarGroup(if (online) people.take(2) else people,\n        maxVisible = 2, collapseLabel = \"显示更少\",\n        expandLabel = \"显示全部项目成员\")\n}"
+        "note": "打开筛选后只留下两位在线成员。试着将指针移到自定义的图标头像上。",
+        "code": "var online by remember { mutableStateOf(false) }\nval people = listOf(\"Lin Yu\", \"Ali M\", \"Rose Chen\", \"Jo Xu\")\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneSwitch(online, \"仅显示在线成员\") { online = it }\n    PaneAvatarGroup(if (online) people.take(2) else people,\n        maxVisible = 2, overlap = 9.dp,\n        expandLabel = \"其余项目成员\") { index ->\n        PaneIcon(if (index == 0) PaneIcons.Edit else PaneIcons.Document, size = 16.dp)\n    }\n}"
       }
     ],
     "params": {
@@ -49,8 +49,11 @@
       "modifier": "设置头像组的可用宽度和外边距。",
       "maxVisible": "折叠时展示的最大人数，默认 4，必须为正整数。",
       "size": "单个头像直径，默认 36.dp，必须大于零。",
-      "collapseLabel": "展开后的收起按钮文字，默认为“收起”。",
-      "expandLabel": "剩余人数按钮的辅助功能说明，默认为“展开成员”。"
+      "collapseLabel": "关闭名单的图标按钮的辅助名称。",
+      "expandLabel": "剩余人数按钮的辅助名称。",
+      "overlap": "头像叠放距离，默认直径的四分之一，范围从零到小于直径。",
+      "onMemberClick": "可选的成员操作，接收成员在完整列表中的索引。",
+      "avatar": "自定义圆形头像内的内容，按原始成员索引绘制。"
     },
     "related": [
       "PaneAvatar",
@@ -86,19 +89,29 @@
   },
   "PaneCarousel": {
     "title": "轮播",
-    "summary": "用翻页按钮或键盘手动浏览一组卡片和预览内容。",
-    "advice": "只在有内容时显示轮播，并在数量减少时同步修正索引。焦点位于翻页栏时可用左右键、Home 和 End 导航。切页后仍需保留的数据应放在内容插槽外。",
+    "summary": "拖动或使用箭头和页点浏览内容。",
+    "advice": "页码由调用方持有。用 PaneCarouselOptions 配置间距、邻页露出宽度、图标、页点或自动播放间隔。悬停、聚焦和减少动效模式下暂停自动播放。",
     "usage": "val pages = listOf(\"封面\", \"目录\", \"正文\")\nvar page by remember { mutableIntStateOf(0) }\nPaneCarousel(pages.size, page, { page = it }) { index ->\n    PaneText(pages[index])\n}",
     "examples": [
       {
-        "title": "循环浏览推荐专题",
-        "note": "启用循环后，第一页可回到末页，末页可前往第一页。组件始终由用户主动翻页。",
-        "code": "val topics = listOf(\"山中徒步\", \"湖畔营地\", \"沿海公路\")\nvar index by remember { mutableIntStateOf(0) }\nPaneCarousel(topics.size, index, { index = it }, loop = true) { i ->\n    PaneAspectRatio(3f, Modifier.width(280.dp)) {\n        PaneText(topics[i], size = LocalPaneMetrics.current.title)\n    }\n}"
+        "title": "邻页预览与循环翻页",
+        "note": "试着慢慢拖动，也可以快速甩动。切换循环后观察首尾的相邻页。",
+        "code": "val topics = listOf(\"山中徒步\", \"湖畔营地\", \"沿海公路\")\nvar index by remember { mutableIntStateOf(0) }\nvar loop by remember { mutableStateOf(true) }\nColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {\n    PaneCarousel(topics.size, index, { index = it },\n        options = PaneCarouselOptions(pagePeek = 30.dp), loop = loop) { i ->\n        PaneAspectRatio(2.2f, Modifier.fillMaxWidth()) {\n            PaneText(topics[i], weight = FontWeight.SemiBold)\n        }\n    }\n    PaneSwitch(loop, \"循环翻页\") { loop = it }\n}"
       },
       {
         "title": "对照修订版本",
-        "note": "使用与任务一致的按钮文字。当前版本和上一版按时间排列，边界按钮自动禁用。",
+        "note": "箭头有独立的辅助名称。首尾的不可用方向会禁用，使用 Home 和 End 直达首尾。",
         "code": "val versions = listOf(\"初稿 · 820 字\", \"审阅稿 · 760 字\", \"终稿 · 795 字\")\nvar page by remember { mutableIntStateOf(2) }\nPaneCarousel(versions.size, page, { page = it },\n    previousLabel = \"较早版本\", nextLabel = \"较新版本\") { i ->\n    PaneBadge(versions[i])\n}"
+      },
+      {
+        "title": "纵向浏览与自动播放",
+        "note": "上下拖动或使用上下键浏览。打开自动播放后把指针和焦点移出轮播区域，悬停或聚焦可暂停。开启系统减少动效时只接受手动翻页。",
+        "code": "val titles = listOf(\"清晨的海湾\", \"午后的灯塔\", \"傍晚的帆船\")\nvar page by remember { mutableIntStateOf(0) }\nvar auto by remember { mutableStateOf(false) }\nColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {\n    PaneCarousel(titles.size, page, { page = it }, loop = true,\n        options = PaneCarouselOptions(vertical = true, viewportHeight = 164.dp,\n            pagePeek = 22.dp, autoPlayMillis = if (auto) 3000L else 0L)) { i ->\n        val colors = LocalPaneColors.current\n        Box(Modifier.fillMaxSize().background(colors.tint, RoundedCornerShape(10.dp)),\n            contentAlignment = Alignment.Center) {\n            PaneText(titles[i], color = colors.accent, weight = FontWeight.SemiBold)\n        }\n    }\n    PaneSwitch(auto, \"自动播放\") { auto = it }\n}"
+      },
+      {
+        "title": "每页两张与阅读方向",
+        "note": "将两张卡片组成一页。切换阅读方向后，先后顺序、翻页箭头和拖动方向会一起变化。",
+        "code": "val topics = listOf(\"海岸\", \"沙滩\", \"山谷\", \"树林\", \"湖泊\", \"草原\").chunked(2)\nvar page by remember { mutableIntStateOf(0) }\nvar rtl by remember { mutableStateOf(false) }\nColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {\n    PaneDirection(rtl) {\n        PaneCarousel(topics.size, page, { page = it }) { i ->\n            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {\n                topics[i].forEach { title ->\n                    PaneAspectRatio(1.2f, Modifier.weight(1f)) { PaneText(title) }\n                }\n            }\n        }\n    }\n    PaneSwitch(rtl, \"从右向左阅读\") { rtl = it }\n}"
       }
     ],
     "params": {
@@ -107,9 +120,9 @@
       "onSelect": "请求切换到有效索引，由调用方更新 current。",
       "modifier": "设置轮播整体的布局约束和外边距。",
       "loop": "是否允许首尾循环，默认关闭。只有一页时两个按钮都禁用。",
-      "previousLabel": "上一页按钮文字，默认为“上一页”。",
-      "nextLabel": "下一页按钮文字，默认为“下一页”。",
-      "content": "以当前页索引为参数的 BoxScope 插槽。仅组合当前页的内容。"
+      "previousLabel": "上一页图标的名称和提示。",
+      "nextLabel": "下一页图标的名称和提示。",
+      "content": "传入页面索引的内容插槽。相邻页面会提前组合，避免在组合时执行有副作用的操作。"
     },
     "related": [
       "PaneAspectRatio",
@@ -176,8 +189,8 @@
   },
   "PaneChip": {
     "title": "筛选标签",
-    "summary": "以可切换的紧凑标签表示一个独立的筛选条件。",
-    "advice": "在列表上方用短标签组合常用筛选项，并同步展示筛选结果。把选择状态保存在页面中，清除条件时一起重置。禁用条件要保留可辨认的文字。",
+    "summary": "点选标签筛选，点关闭图标移除。",
+    "advice": "用 onSelectedChange 切换筛选条件，用 onRemove 移除条目。两个操作可以独立使用，关闭图标有单独的键盘焦点。",
     "usage": "var active by remember { mutableStateOf(false) }\nPaneChip(\"只看未读\", active) { active = it }",
     "examples": [
       {
@@ -189,6 +202,11 @@
         "title": "锁定共享视图",
         "note": "在共享页面中锁定筛选条件。锁定期间标签保留已选状态，解除后可以继续修改。",
         "code": "var locked by remember { mutableStateOf(true) }\nvar mine by remember { mutableStateOf(true) }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneSwitch(locked, \"锁定筛选\") { locked = it }\n    PaneChip(\"分配给我\", mine, enabled = !locked) { mine = it }\n}"
+      },
+      {
+        "title": "移除和恢复",
+        "note": "聚焦关闭图标后按 Delete 或 Backspace，删除后可以恢复。",
+        "code": "var visible by remember { mutableStateOf(true) }\nif (visible) PaneChip(\"草稿\", leadingIcon = {\n    PaneIcon(PaneIcons.Document, size = 16.dp)\n}, onRemove = { visible = false })\nelse PaneButton(\"恢复草稿\") { visible = true }"
       }
     ],
     "params": {
@@ -196,7 +214,10 @@
       "selected": "当前是否选中，由调用方持有。",
       "modifier": "设置标签尺寸、间距和外部布局。",
       "enabled": "是否允许点击或通过键盘更改状态，默认开启。",
-      "onSelectedChange": "把切换后的布尔值交给调用方。"
+      "onSelectedChange": "可选的选择回调。不提供时，标签正文只显示内容。",
+      "removeLabel": "移除图标的辅助名称，默认包含标签文字。",
+      "leadingIcon": "可选前置图标或头像。",
+      "onRemove": "可选的删除回调。未提供时隐藏移除图标。"
     },
     "related": [
       "PaneMultiSelect",
@@ -205,28 +226,36 @@
   },
   "PaneStat": {
     "title": "指标卡",
-    "summary": "集中展示一个业务指标、变化幅度和对比依据。",
-    "advice": "为数值写清单位，并注明比较区间。耗时或错误率下降通常是好事，传入变化颜色前需要结合业务判断。缺少参照时省略变化幅度，避免把未知值显示为零。",
+    "summary": "并排展示数值、单位和变化徽标。",
+    "advice": "正负号决定箭头方向，favorable 表示这项变化是否有利。需要外框时把指标放进 PaneCard。也可以通过 value 插槽组合 PaneRollingNumber。",
     "usage": "PaneStat(\"本周新增订阅\", \"286 人\", change = \"+12%\",\n    favorable = true, detail = \"与上周相比\")",
     "examples": [
       {
-        "title": "观察耗时变化",
-        "note": "根据指标含义设置变化颜色。耗时缩短时使用正向颜色，并给出用户可读的对比文字。",
-        "code": "var optimized by remember { mutableStateOf(true) }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneSwitch(optimized, \"启用预加载\") { optimized = it }\n    PaneStat(\"启动耗时\", if (optimized) \"0.8 秒\" else \"1.6 秒\",\n        change = if (optimized) \"减少 0.4 秒\" else \"增加 0.4 秒\",\n        favorable = optimized, detail = \"相较于基准值 1.2 秒\")\n}"
+        "title": "下降也可以代表改善",
+        "note": "切换时间范围，分别观察数值的方向和业务含义。响应时间缩短时使用正向反馈。",
+        "code": "var period by remember { mutableIntStateOf(0) }\nPaneCard {\n    PaneTabs(listOf(\"今天\", \"本周\"), period) { period = it }\n    Spacer(Modifier.height(12.dp))\n    PaneStat(\"响应时间中位数\", if (period == 0) \"126\" else \"148\", unit = \"ms\",\n        change = if (period == 0) \"−12 ms\" else \"+8 ms\", favorable = period == 0,\n        detail = if (period == 0) \"与昨天相比\" else \"与上周相比\")\n}"
       },
       {
         "title": "显示统计范围",
         "note": "切换存储空间统计范围。没有历史数据时只展示当前值和统计范围说明。",
         "code": "var all by remember { mutableStateOf(false) }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneSwitch(all, \"包含归档\") { all = it }\n    PaneStat(\"空间占用\", if (all) \"42.6 GB\" else \"23.1 GB\",\n        detail = if (all) \"全部项目\" else \"仅活跃项目\")\n}"
+      },
+      {
+        "title": "组合滚动数字和状态",
+        "note": "新增文稿时只滚动变化的数字。状态徽标和图标由调用方提供。",
+        "code": "var count by remember { mutableLongStateOf(1284L) }\nColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {\n    PaneStat(\"文稿\", icon = { PaneIcon(PaneIcons.Document, size = 16.dp) },\n        badge = { PaneBadge(\"已同步\") }) { PaneRollingNumber(count) }\n    PaneButton(\"新增文稿\") { count++ }\n}"
       }
     ],
     "params": {
       "label": "指标名称。",
       "value": "由业务层格式化的值，可包含数字、单位或缺失说明。",
-      "modifier": "设置卡片宽度、外边距等布局参数。",
-      "change": "可选的变化文字，空值或空白时隐藏。",
+      "modifier": "设置指标的宽度和间距。",
+      "change": "比较文字，前缀 +、− 或 - 表示变化方向。",
       "favorable": "变化是否有利。true 使用强调色，false 使用警示色，null 使用中性色。",
-      "detail": "可选的补充说明，例如对比区间、统计范围或更新时间。"
+      "detail": "可选的补充说明，例如对比区间、统计范围或更新时间。",
+      "unit": "独立于主值排版的单位。",
+      "icon": "标签前的自定义图标。",
+      "badge": "替换默认比较徽标的自定义内容。"
     },
     "related": [
       "PaneCard",
@@ -263,23 +292,28 @@
   },
   "PaneSteps": {
     "title": "步骤导航",
-    "summary": "用带序号的步骤引导用户在多阶段任务间切换。",
-    "advice": "把草稿和选择保存在步骤内容之外，来回切换时可以保留输入。先前的步骤仅按当前索引着色，若业务要求逐步校验，应由调用方在切换前判断是否放行。",
+    "summary": "查看流程进度，支持回退与校验。",
+    "advice": "简单流程传入步骤标题和当前索引。要单独标注错误、处理中或禁用步骤，使用 PaneStep 并通过 steps 参数传入，使用 vertical 指定纵向布局。",
     "usage": "val labels = listOf(\"选择\", \"配置\", \"确认\")\nvar step by remember { mutableIntStateOf(0) }\nPaneSteps(labels, step) { step = it }",
     "examples": [
       {
-        "title": "分步编辑文件名",
-        "note": "在切换步骤之前创建输入状态，预览后返回修改时可接着编辑。步骤获得焦点后支持左右键、Home 和 End。",
-        "code": "val name = remember { TextFieldState(\"旅行记录\") }\nvar step by remember { mutableIntStateOf(0) }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneSteps(listOf(\"命名\", \"预览\"), step) { step = it }\n    if (step == 0) PaneTextField(name, placeholder = \"文件名\")\n    else PaneText(name.text.toString().ifBlank { \"未命名\" } + \".pdf\")\n}"
+        "title": "分步导出文件",
+        "note": "输入文件名，选择格式，再预览文件。点击步骤或使用下方按钮往返，输入的内容会保留。",
+        "code": "val name = remember { TextFieldState(\"Coastal walk\") }\nval formats = listOf(\"PDF\", \"HTML\")\nvar format by remember { mutableIntStateOf(0) }\nvar step by remember { mutableIntStateOf(0) }\nColumn(Modifier.widthIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {\n    PaneSteps(listOf(\"文件\", \"格式\", \"预览\"), step) { step = it }\n    when (step) {\n        0 -> PaneTextField(name, Modifier.fillMaxWidth(), placeholder = \"文件名\")\n        1 -> PaneTabs(formats, format) { format = it }\n        else -> PaneText(name.text.toString().ifBlank { \"Untitled\" } + \".\" + formats[format].lowercase())\n    }\n    PaneButton(if (step == 2) \"修改文件名\" else \"继续\") { step = (step + 1) % 3 }\n}"
       },
       {
         "title": "确认导出范围",
         "note": "先让用户确认导出内容，再进入预览步骤。未确认时尝试前进会显示具体提示。",
         "code": "var ready by remember { mutableStateOf(false) }\nvar step by remember { mutableIntStateOf(0) }\nvar blocked by remember { mutableStateOf(false) }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneSteps(listOf(\"范围\", \"预览\"), step) { next ->\n        blocked = next == 1 && !ready\n        if (!blocked) step = next\n    }\n    if (step == 0) PaneCheckbox(ready, \"导出全部 12 篇\") { ready = it }\n    else PaneText(\"将导出 12 篇文章\")\n    if (blocked && !ready) PaneText(\"请先确认导出范围\", color = LocalPaneColors.current.danger)\n}"
+      },
+      {
+        "title": "纵向流程与错误恢复",
+        "note": "修正格式后解锁预览，核对步骤状态和键盘可达性。",
+        "code": "var valid by remember { mutableStateOf(false) }\nvar current by remember { mutableIntStateOf(1) }\nval stages = listOf(\n    PaneStep(\"文件\", \"海岸漫步\", icon = PaneIcons.Document),\n    PaneStep(\"格式\", if (valid) \"PDF\" else \"请选择可用格式\",\n        status = if (valid) PaneStepStatus.Auto else PaneStepStatus.Error),\n    PaneStep(\"预览\", \"检查导出内容\", enabled = valid)\n)\nColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {\n    PaneSteps(steps = stages, current = current, vertical = true) { current = it }\n    PaneButton(if (valid) \"重置\" else \"改用 PDF\") {\n        valid = !valid\n        current = if (valid) 2 else 1\n    }\n}"
       }
     ],
     "params": {
-      "labels": "按流程顺序排列的非空步骤名称列表，宽度不足时换行。",
+      "labels": "按流程排序的步骤名称。横向空间不足时切换为纵向布局。",
       "current": "当前步骤的零基索引，必须是 labels 的有效索引。",
       "modifier": "设置步骤导航区域的宽度和间距。",
       "onSelect": "点击或按键导航时请求选择目标索引，调用方可先做校验再更新状态。"

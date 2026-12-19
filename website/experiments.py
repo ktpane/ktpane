@@ -56,7 +56,7 @@ LAYOUTS = {
         "在窄屏上通过抽屉访问原来的导航项。",
         "PaneDrawer",
         "PaneDrawer",
-        "按 Tab 找到目录，Enter 打开，Esc 关闭并返回触发按钮。扩大容器后依次切换为简写导航轨和完整侧栏。各形态共用当前目录。",
+        "按 Tab 找到目录，Enter 打开，Esc 关闭并返回触发按钮。扩大容器后依次切换为图标导航轨和完整侧栏。各形态共用当前目录。",
         [360, 599, 600, 959, 960],
     ),
     "multi-split": (
@@ -73,7 +73,7 @@ BLOCKS = {
         "文件工作区",
         "在文件、编辑器与详情面板之间切换。",
         "FileExplorer",
-        426,
+        504,
         "PaneScaffold PaneDrawer PaneList PaneTextArea",
         "尝试搜索「笔记」，修改标题并在另一份文件中输入。示例使用五份内存文稿，接入真实读写时请参考文档 SDK。",
         "/sdk/documents/",
@@ -82,7 +82,7 @@ BLOCKS = {
         "编辑与预览",
         "宽屏双栏编辑，窄屏切换预览，始终共享同一份草稿。",
         "EditorPreview",
-        394,
+        512,
         "SplitPane AdaptivePane PaneTabs PaneTextArea",
         "在段落中输入中文，缩窄到 600 dp 以下，切换到预览再返回。末行显示 UTF-16 长度与选区位置。",
         "/templates/editor/",
@@ -91,7 +91,7 @@ BLOCKS = {
         "偏好设置面板",
         "联动通知和提示音，应用设置后可以撤销。",
         "Preferences",
-        430,
+        458,
         "PaneCard PaneSelect PaneSwitch PaneCheckbox",
         "切换导出格式，点击应用后再撤销。恢复默认只修改草稿。示例不将设置写入磁盘。",
         "/themes/builder/",
@@ -100,7 +100,7 @@ BLOCKS = {
         "未保存退出确认",
         "在关闭前处理保存、取消、放弃与失败。",
         "UnsavedChanges",
-        326,
+        408,
         "PaneDialog PaneTextField PaneSwitch",
         "开启模拟失败，尝试保存，关闭失败开关后再重试。这里模拟的是关闭请求，真实窗口应监听 onCloseRequested，成功后再销毁。",
         "/sdk/window/",
@@ -109,7 +109,7 @@ BLOCKS = {
         "搜索与命令工作区",
         "用键盘查找一份文档，执行后回到编辑处。",
         "CommandCenter",
-        410,
+        454,
         "PaneCommand PaneTextArea",
         "将焦点移入编辑器，按 ⌘/Ctrl K 搜索文件。按上下键定位并回车打开，再选择返回上一份。浏览器或操作系统可能保留部分快捷键。",
         "/sdk/shortcuts/",
@@ -118,7 +118,7 @@ BLOCKS = {
         "数据看板",
         "从折线图定位到表格行，反向选择后核对访问量。",
         "Dashboard",
-        760,
+        800,
         "PaneLineChart PaneDataTable PaneTabs",
         "切换 7 天、14 天和空数据。表格和图表都读取同一个采样序列。表格内的文本筛选只影响列表。",
         "/charts/line/",
@@ -185,6 +185,11 @@ def contextual(name, item):
     if name == "PaneTheme":
         targets.append(("主题编辑器", "/themes/builder/"))
     keys = {
+        "PaneAvatarGroup": "Tab 进入头像组后头像展开。聚焦剩余人数，用回车或向下键打开名单，Esc 关闭并回到人数按钮。",
+        "PaneCarousel": "聚焦箭头、封面或页点，用左右键切换，Home 和 End 跳至首尾。启用自动播放时，进入焦点会暂停。",
+        "PaneChip": "按空格切换筛选。Tab 进入独立的移除按钮，按 Delete、Backspace 或回车移除该项。",
+        "PaneStat": "数值和对比信息作为一组朗读。示例中的切换统计周期按钮可以用回车或空格操作。",
+        "PaneSteps": "用 Tab 聚焦可用步骤，按回车或空格选择。横向使用左右键，纵向使用上下键，Home 和 End 跳到首尾可用步骤。",
         "PaneCommand": "在示例中按 ⌘/Ctrl K，使用上下键选中并回车执行。中文组词期间先确认候选。Esc 关闭。",
         "PaneMenu": "上下键从可用项中选择，回车执行。关闭后焦点回到触发控件。快捷键标签只作提示。",
         "PanePopover": "Tab 进入浮层中的操作。Esc 或点击外部关闭，焦点返回触发按钮。",
@@ -273,7 +278,7 @@ def pages(cat, live, codebox):
             "选一块能直接放进应用的界面。每个示例附完整 Kotlin 文件、使用入口和依赖。",
             BLOCKS,
             "EditorPreview",
-            394,
+            512,
         ),
         (
             "charts",
@@ -304,7 +309,11 @@ def pages(cat, live, codebox):
         )
     for slug, (title, desc, sample, control, help_text, sizes) in LAYOUTS.items():
         controls = " ".join(f'<button data-width="{size}">{size}</button>' for size in sizes)
-        frame = preview(live, sample, 490, layout=True)
+        frame = (
+            live(sample, "2", 490, layout=True)
+            if slug == "navigation"
+            else preview(live, sample, 490, layout=True)
+        )
         body = f"""<section id="preview" class="measure">
         <div class="lab-controls"><b>临界宽度</b>{controls}
         <label>自定义 <input type="number" min="280" max="2560" step="1" aria-label="自定义宽度" placeholder="px"></label>

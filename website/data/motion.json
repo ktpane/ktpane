@@ -1,19 +1,24 @@
 {
   "PanePlanet": {
     "title": "经纬球面",
-    "summary": "在可旋转的球面上标记经纬坐标，查看不同地点。",
-    "advice": "适合表现服务节点的相对位置。组件只绘制经纬网和传入的点位，不含海岸线或地图瓦片。为地平线背面的点位提供列表入口，方便键盘用户直接定位。",
+    "summary": "选择地点，球面沿较短的经度方向转向标记。可随时拖动接手旋转。",
+    "advice": "点阵陆块为离线示意图，精确位置取自传入的经纬度。背面标记不参与点选，建议保留城市列表作为键盘入口。系统启用减少动效时会直接定位并关闭惯性。",
     "usage": "val places = listOf(PanePlanetPoint(\"上海\", 31.23, 121.47))\nPanePlanet(places, selected = 0)",
     "examples": [
       {
         "title": "切换服务区域",
-        "note": "选择城市会将视图中心移向该坐标。拖动球体或按方向键旋转，Home 可返回当前点位。",
+        "note": "连续选择不同城市，观察球面从当前位置继续转动。快速拖动后松手可惯性滑行，按住可随时停止。方向键旋转，Home 返回当前城市。",
         "code": "val cities = listOf(\n    PanePlanetPoint(\"悉尼\", -33.87, 151.21),\n    PanePlanetPoint(\"上海\", 31.23, 121.47),\n    PanePlanetPoint(\"伦敦\", 51.51, -0.13)\n)\nvar selected by remember { mutableIntStateOf(1) }\nColumn(horizontalAlignment = Alignment.CenterHorizontally) {\n    PanePlanet(cities, selected = selected, label = \"服务区域\") { selected = it }\n    PaneTabs(cities.map { it.label }, selected) { selected = it }\n}"
       },
       {
         "title": "选择观测点",
         "note": "点击地平线以内的标记，或用 Tab 聚焦后按回车选择距离中心最近的可见点。下方显示选中地点。",
-        "code": "val points = listOf(\n    PanePlanetPoint(\"赤道\", 0.0, 0.0),\n    PanePlanetPoint(\"北纬 30 度\", 30.0, 0.0),\n    PanePlanetPoint(\"南纬 30 度\", -30.0, 0.0)\n)\nvar index by remember { mutableStateOf<Int?>(null) }\nColumn {\n    PanePlanet(points, diameter = 154.dp, selected = index) { index = it }\n    PaneText(index?.let { points[it].label } ?: \"请选择标记\")\n}"
+        "code": "val points = listOf(\n    PanePlanetPoint(\"赤道\", 0.0, 0.0),\n    PanePlanetPoint(\"北纬 30 度\", 30.0, 0.0),\n    PanePlanetPoint(\"南纬 30 度\", -30.0, 0.0)\n)\nvar index by remember { mutableStateOf<Int?>(null) }\nColumn(horizontalAlignment = Alignment.CenterHorizontally) {\n    PanePlanet(points, diameter = 154.dp, selected = index) { index = it }\n    PaneText(index?.let { points[it].label } ?: \"请选择标记\")\n}"
+      },
+      {
+        "title": "跨越 180° 经线",
+        "note": "东经 170° 和西经 170° 只相差 20°。来回切换时两个点都应留在正面，不会绕行 340°。",
+        "code": "val stations = listOf(\n    PanePlanetPoint(\"东经 170°\", 0.0, 170.0),\n    PanePlanetPoint(\"西经 170°\", 0.0, -170.0)\n)\nvar index by remember { mutableIntStateOf(0) }\nColumn(horizontalAlignment = Alignment.CenterHorizontally,\n    verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PanePlanet(stations, diameter = 180.dp, selected = index) { index = it }\n    PaneTabs(stations.map { it.label }, index) { index = it }\n}"
       }
     ],
     "params": {
@@ -89,27 +94,38 @@
   },
   "PaneThinkingOrbs": {
     "title": "任务阶段指示",
-    "summary": "用不同粒子形状和文字区分检索、阅读、撰写与完成。",
-    "advice": "由真实任务状态驱动图形和描述，避免用户仅凭动画猜测进度。适合没有确定百分比的短阶段。完成时保持静态勾号，减少动效时每个阶段也有不同形状。",
+    "summary": "同一组粒子在检索、阅读、撰写等十种任务状态之间变形，可换成连线、拖尾或字符。",
+    "advice": "任务变化时保留组件实例，只更新状态和说明。连续切换会从当前粒子位置接着移动。完成、出错或空闲时，图形收拢后停止。请用文字说明任务进展，静态模式下也能读懂。",
     "usage": "PaneThinkingOrbs(PaneThinkingState.Reading, \"正在阅读笔记\")",
     "examples": [
       {
         "title": "分步演示摘要流程",
-        "note": "从检索、阅读、撰写切换到完成。用同一个索引更新图形和说明，完成状态自动停止动画。",
-        "code": "val labels = listOf(\"检索材料\", \"阅读原文\", \"撰写摘要\", \"完成\")\nvar index by remember { mutableIntStateOf(0) }\nColumn {\n    PaneThinkingOrbs(PaneThinkingState.entries[index], labels[index])\n    PaneButton(\"切换阶段\") { index = (index + 1) % labels.size }\n}"
+        "note": "快速切换两次，观察圆筒如何在形成途中转向双螺旋。完成时粒子汇成勾号并停下。",
+        "code": "val labels = listOf(\"检索材料\", \"阅读原文\", \"撰写摘要\", \"完成\")\nvar index by remember { mutableIntStateOf(0) }\nColumn(horizontalAlignment = Alignment.CenterHorizontally,\n    verticalArrangement = Arrangement.spacedBy(12.dp)) {\n    PaneThinkingOrbs(PaneThinkingState.entries[index], labels[index],\n        Modifier.width(198.dp), diameter = 112.dp)\n    PaneButton(\"切换阶段\") { index = (index + 1) % labels.size }\n}"
       },
       {
         "title": "在列表中节省空间",
         "note": "小直径配合明确的阶段文字，关闭持续动画后也能分辨状态。",
         "code": "var done by remember { mutableStateOf(false) }\nColumn {\n    val state = if (done) PaneThinkingState.Done else PaneThinkingState.Writing\n    PaneThinkingOrbs(state, if (done) \"摘要就绪\" else \"正在整理笔记\",\n        playing = false, diameter = 34.dp)\n    PaneSwitch(done, \"已完成\") { done = it }\n}"
+      },
+      {
+        "title": "十种状态与四种画法",
+        "note": "选中一个阶段，再切换粒子的表现方式。试试给撰写加上拖尾，或让旋转中的立方体改用连线。",
+        "code": "val stages = listOf(\"检索\", \"阅读\", \"撰写\", \"完成\", \"思考\",\n    \"聆听\", \"等待\", \"推演\", \"出错\", \"空闲\")\nval styles = listOf(\"圆点\", \"连线\", \"拖尾\", \"字符\")\nvar stage by remember { mutableIntStateOf(4) }\nvar style by remember { mutableIntStateOf(0) }\nColumn(Modifier.widthIn(max = 330.dp),\n    horizontalAlignment = Alignment.CenterHorizontally,\n    verticalArrangement = Arrangement.spacedBy(12.dp)) {\n    PaneThinkingOrbs(PaneThinkingState.entries[stage], stages[stage],\n        diameter = 148.dp, finish = PaneOrbFinish.entries[style])\n    PaneTabs(styles, style) { style = it }\n    FlowRow(maxItemsInEachRow = 5,\n        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),\n        verticalArrangement = Arrangement.spacedBy(6.dp)) {\n        stages.forEachIndexed { i, name ->\n            val tone = if (stage == i) PaneButtonStyle.Primary else PaneButtonStyle.Secondary\n            PaneButton(name, style = tone) { stage = i }\n        }\n    }\n}"
+      },
+      {
+        "title": "形态一览",
+        "note": "固定每一组粒子的相位，比较完成、出错等静态状态与任务进行中的形态。小图下方的文字也为读屏提供状态说明。",
+        "code": "val stages = listOf(\"检索\", \"阅读\", \"撰写\", \"完成\", \"思考\",\n    \"聆听\", \"等待\", \"推演\", \"出错\", \"空闲\")\nFlowRow(maxItemsInEachRow = 5,\n    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),\n    verticalArrangement = Arrangement.spacedBy(18.dp)) {\n    stages.forEachIndexed { i, name ->\n        Column(horizontalAlignment = Alignment.CenterHorizontally,\n            verticalArrangement = Arrangement.spacedBy(6.dp)) {\n            PaneThinkingOrbs(PaneThinkingState.entries[i], label = \"\",\n                playing = false, diameter = 76.dp)\n            PaneText(name)\n        }\n    }\n}"
       }
     ],
     "params": {
-      "state": "PaneThinkingState 枚举，支持 Searching、Reading、Writing 和 Done。",
+      "state": "检索 Searching、阅读 Reading、撰写 Writing、完成 Done、思考 Thinking、聆听 Listening、等待 Waiting、推演 Solving、出错 Error、空闲 Idle。",
       "label": "与任务阶段匹配的可读说明。",
       "modifier": "调整图形和说明所在行的布局位置。",
-      "playing": "是否启用粒子动画，默认开启，完成或减少动效时静止。",
-      "diameter": "图形区域边长，默认 72.dp，最小 16.dp。"
+      "playing": "暂停时保留当前相位。暂停或系统启用减少动效时，新状态直接显示，文字停止滚动。",
+      "diameter": "粒子画布边长，默认 72.dp，最小 16.dp。粒子数随尺寸自动调整。",
+      "finish": "PaneOrbFinish.Dots 圆点、Links 邻点连线、Trails 运动拖尾或 Glyphs 加减号。默认 Dots。"
     },
     "related": [
       "PaneSpinner",
@@ -264,13 +280,13 @@
   },
   "PaneMarquee": {
     "title": "滚动文字",
-    "summary": "在单行空间不足时横向滚动，悬停或聚焦时显示全文。",
-    "advice": "适合受限宽度内的非关键公告。内容能放下时保持静止，开启滚动后也应保留手动停止入口。暂停时文字会自动换行，请让容器高度随内容变化。",
+    "summary": "在单行空间不足时横向滚动，悬停时原地暂停，键盘聚焦时展开全文。",
+    "advice": "适合受限宽度内的非关键公告。内容能放下时保持静止，开启滚动后也应保留手动停止入口。关闭滚动时文字会自动换行，请让容器高度随内容变化。",
     "usage": "PaneMarquee(\"工作室周三全天开放，周末请提前预约。\",\n    Modifier.width(180.dp))",
     "examples": [
       {
         "title": "提供阅读开关",
-        "note": "用户关闭滚动时完整文本会自动换行。鼠标悬停和键盘聚焦也会临时切换到静态阅读。",
+        "note": "悬停时保留当前阅读位置。键盘聚焦或关闭滚动时完整文本会自动换行。",
         "code": "var scroll by remember { mutableStateOf(true) }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneMarquee(\"城市漫步摄影展 · 开放时间 09:00 至 18:00，周一闭馆。\",\n        Modifier.width(214.dp), playing = scroll)\n    PaneSwitch(scroll, \"滚动显示\") { scroll = it }\n}"
       },
       {

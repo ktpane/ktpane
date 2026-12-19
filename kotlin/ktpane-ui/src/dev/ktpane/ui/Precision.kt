@@ -1,9 +1,15 @@
 package dev.ktpane.ui
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -12,6 +18,8 @@ import androidx.compose.ui.focus.*
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.key.*
@@ -147,7 +155,9 @@ private fun PrecisionSurface(
         .semantics {
             contentDescription = label
             stateDescription = description
-            if (enabled) semantics() else disabled()
+            // Keep the labelled range in the accessibility tree while locked.
+            semantics()
+            if (!enabled) disabled()
         }
         .focusRequester(focus).onPreviewKeyEvent { enabled && it.type == KeyEventType.KeyDown && onKey(it.key) }
         .focusable(enabled, source)
@@ -198,6 +208,8 @@ fun PaneBarPicker(
     val colors = LocalPaneColors.current
     val max = values.max().coerceAtLeast(1)
     val description = (labels.getOrNull(selected) ?: "#${selected + 1}") + " · " + values[selected]
+    val position = if (paneReduceMotion()) selected.toFloat() else
+        animateFloatAsState(selected.toFloat(), tween(115)).value
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         PaneText(description, weight = FontWeight.Medium)
         PrecisionSurface(label, description, enabled, Modifier.fillMaxWidth().height(116.dp),
@@ -206,7 +218,10 @@ fun PaneBarPicker(
             semantics = {
                 if (values.size > 1) {
                     progressBarRangeInfo = ProgressBarRangeInfo(selected.toFloat(), 0f..values.lastIndex.toFloat(), values.size - 2)
-                    setProgress { onSelect(it.roundToInt().coerceIn(values.indices)); true }
+                    setProgress {
+                        if (enabled) onSelect(it.roundToInt().coerceIn(values.indices))
+                        enabled
+                    }
                 }
             }) {
             val step = size.width / values.size
@@ -214,12 +229,9 @@ fun PaneBarPicker(
             values.forEachIndexed { i, value ->
                 val count = (value.toFloat() / max * 12).roundToInt().coerceAtLeast(if (value > 0) 1 else 0)
                 for (j in 0 until 12) {
-                    val color = when {
-                        i == selected && j < count -> colors.accent
-                        i == selected -> colors.accent.copy(alpha = .22f)
-                        j < count -> colors.muted.copy(alpha = .62f)
-                        else -> colors.line
-                    }
+                    val base = if (j < count) colors.muted.copy(alpha = .62f) else colors.line
+                    val picked = if (j < count) colors.accent else colors.accent.copy(alpha = .22f)
+                    val color = lerp(base, picked, (1f - abs(position - i)).coerceAtLeast(0f))
                     drawRect(color, Offset((i + .1f) * step, size.height - (j + .86f) * height),
                         Size(step * .8f, height * .72f))
                 }
@@ -248,12 +260,16 @@ fun PaneRangeMeter(
             onKey = { key -> value.nudge(key, range)?.let { onChange(it); true } ?: false },
             semantics = {
                 progressBarRangeInfo = ProgressBarRangeInfo(value.toFloat(), range.first.toFloat()..range.last.toFloat())
-                setProgress { onChange(it.roundToInt().coerceIn(range)); true }
+                setProgress {
+                    if (enabled) onChange(it.roundToInt().coerceIn(range))
+                    enabled
+                }
             }) {
             val bottom = size.height - 6.dp.toPx()
-            val cursor = (ratio.toFloat() * size.width).coerceIn(0f, size.width)
+            val pad = minOf(2.dp.toPx(), size.width / 2)
+            val cursor = pad + ratio.toFloat() * (size.width - 2 * pad)
             for (tick in 0..40) {
-                val x = tick * size.width / 40f
+                val x = pad + tick * (size.width - 2 * pad) / 40f
                 val near = (1f - abs(cursor - x) / (size.width * .2f).coerceAtLeast(1f)).coerceAtLeast(0f)
                 val height = (if (tick % 5 == 0) 24f else 12f) + 24f * near
                 drawLine(if (x <= cursor) colors.accent else colors.line, Offset(x, bottom),
@@ -299,7 +315,10 @@ fun PaneDayGrid(
             semantics = {
                 if (values.size > 1) {
                     progressBarRangeInfo = ProgressBarRangeInfo(selected.toFloat(), 0f..values.lastIndex.toFloat(), values.size - 2)
-                    setProgress { onSelect(it.roundToInt().coerceIn(values.indices)); true }
+                    setProgress {
+                        if (enabled) onSelect(it.roundToInt().coerceIn(values.indices))
+                        enabled
+                    }
                 }
             }) {
             val w = size.width / columns
@@ -355,7 +374,10 @@ fun PaneXYPad(
                 drawLine(colors.line, Offset(size.width * part, 0f), Offset(size.width * part, size.height))
                 drawLine(colors.line, Offset(0f, size.height * part), Offset(size.width, size.height * part))
             }
-            val p = Offset(size.width * x, size.height * y)
+            // Keep the thumb fully inside the surface at 0% and 100%.
+            val pad = minOf(8.dp.toPx(), size.minDimension / 2)
+            val p = Offset((size.width * x).coerceIn(pad, size.width - pad),
+                (size.height * y).coerceIn(pad, size.height - pad))
             drawLine(colors.accent, Offset(0f, p.y), Offset(size.width, p.y), 1.5.dp.toPx())
             drawLine(colors.accent, Offset(p.x, 0f), Offset(p.x, size.height), 1.5.dp.toPx())
             drawCircle(colors.surface, 8.dp.toPx(), p)
@@ -392,15 +414,34 @@ fun PaneEmojiPicker(
         if (groups.isNotEmpty()) PaneTabs(listOf(allLabel) + groups, filter) { filter = it }
         if (options.isEmpty()) PaneText(emptyText, color = LocalPaneColors.current.muted)
         else key(filter, term) {
-            PaneGrid(options, key = { it.glyph }, modifier = Modifier.fillMaxWidth().heightIn(max = 182.dp),
-                minCellWidth = 104.dp, spacing = 6.dp) { item ->
-                PaneButton(item.glyph + " " + item.name, Modifier.fillMaxWidth(),
-                    enabled = search.composition == null,
-                    style = if (item.glyph == selected) PaneButtonStyle.Primary else PaneButtonStyle.Secondary) {
+            PaneGrid(options, key = { it.glyph }, modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp),
+                minCellWidth = 76.dp, spacing = 6.dp) { item ->
+                EmojiTile(item, selected == item.glyph, search.composition == null) {
                     onSelect(item.glyph)
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun EmojiTile(item: PaneEmoji, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    val colors = LocalPaneColors.current
+    val source = remember { MutableInteractionSource() }
+    val hovered by source.collectIsHoveredAsState()
+    val reduced = paneReduceMotion()
+    val emphasis = selectionProgress(enabled && hovered && !reduced)
+    val shape = RoundedCornerShape(LocalPaneMetrics.current.radius)
+    Column(Modifier.fillMaxWidth().controlFrame(source, enabled, selected)
+        .then(if (selected) Modifier.border(1.dp, colors.accent, shape) else Modifier)
+        .selectable(selected, source, null, enabled, Role.Button, onClick)
+        .padding(vertical = 6.dp, horizontal = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        PaneText(item.glyph, Modifier.graphicsLayer {
+            scaleX = 1f + .12f * emphasis
+            scaleY = scaleX
+        }, size = 24.sp, maxLines = 1)
+        PaneText(item.name, size = LocalPaneMetrics.current.caption,
+            color = if (selected) colors.accent else colors.ink, maxLines = 1)
     }
 }
 
@@ -472,17 +513,20 @@ fun PaneUsage(
     val percent = (ratio * 100).roundToLong()
     val display = "$used / $limit"
     val pct = if (ratio > 1 && percent == 100L) ">100%" else if (ratio < 1 && percent == 100L) "<100%" else "$percent%"
+    val reduce = paneReduceMotion()
+    val fraction = ratio.toFloat().coerceIn(0f, 1f)
     Column(modifier.fillMaxWidth().controlFrame(source).semantics {
         stateDescription = display
         if (expanded) collapse { onExpandedChange(false); true } else expand { onExpandedChange(true); true }
     }.clickable(source, indication = null, role = Role.Button) { onExpandedChange(!expanded) }
+        .then(if (reduce) Modifier else Modifier.animateContentSize(tween(160)))
         .padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             PaneText(label, Modifier.weight(1f), weight = FontWeight.Medium)
             PaneText(pct, color = if (used > limit) colors.danger else colors.accent)
             PaneText(if (expanded) "−" else "+", Modifier.padding(start = 10.dp))
         }
-        PaneProgress(ratio.toFloat())
+        PaneProgress(fraction, Modifier.clearAndSetSemantics {})
         if (expanded) {
             PaneText(display)
             if (detail.isNotEmpty()) PaneText(detail, color = colors.muted, size = LocalPaneMetrics.current.caption)

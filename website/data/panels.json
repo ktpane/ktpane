@@ -1,9 +1,9 @@
 {
   "PaneDrawer": {
     "title": "侧边抽屉",
-    "summary": "小窗口打开目录，宽窗口显示常驻导航。",
-    "advice": "仅在窄屏使用遮罩面板。宽屏改用常驻侧栏，选中的项目交给外层保存。",
-    "usage": "var open by remember { mutableStateOf(false) }\nPaneButton(\"显示侧栏\") { open = true }\nPaneDrawer(\"项目\", open, { open = false }) {\n    PaneText(\"归档与收藏\")\n}",
+    "summary": "从窗口侧边滑入，用于快速导航或调整当前视图。",
+    "advice": "默认从起始侧打开，end = true 从另一侧打开。保持组件挂载，用 open 切换状态。长表单启用 scrollBody，已有滚动容器保留默认值。",
+    "usage": "val opener = remember { FocusRequester() }\nvar open by remember { mutableStateOf(false) }\nPaneButton(\"显示侧栏\", Modifier.focusRequester(opener)) { open = true }\nPaneDrawer(\"项目文件\", open, { open = false }, icon = PaneIcons.Document, returnFocus = opener) {\n    PaneText(\"月度报告.pdf\")\n    PaneText(\"下一期选题.md\")\n}",
     "examples": [
       {
         "title": "右侧属性栏",
@@ -14,17 +14,31 @@
         "title": "关闭后归还焦点",
         "note": "用键盘打开面板，按 Esc 后继续用 Tab。",
         "code": "val origin = remember { FocusRequester() }\nvar open by remember { mutableStateOf(false) }\nPaneButton(\"项目文件\", Modifier.focusRequester(origin)) { open = true }\nPaneDrawer(\"项目文件\", open, { open = false }, returnFocus = origin) {\n    PaneButton(\"返回编辑器\") { open = false }\n}"
+      },
+      {
+        "title": "自适应目录",
+        "note": "窄屏从抽屉选择目录。中等宽度使用带完整名称的图标按钮，宽屏显示常驻侧栏。",
+        "code": "val names = listOf(\"收件箱\", \"收藏\", \"草稿\")\nval icons = listOf(PaneIcons.Inbox, PaneIcons.Star, PaneIcons.Edit)\nval subjects = listOf(\"周末的徒步路线\", \"收藏的目的地\", \"待确认的行程\")\nvar selected by remember { mutableIntStateOf(0) }\nvar open by remember { mutableStateOf(false) }\nval trigger = remember { FocusRequester() }\n\n@Composable\nfun links() {\n    names.forEachIndexed { i, name ->\n        PaneListItem(name, selected == i) {\n            selected = i\n            open = false\n        }\n    }\n}\nAdaptivePane(Modifier.fillMaxWidth()) { size ->\n    val narrow = size == PaneSize.Compact\n    LaunchedEffect(narrow) { if (!narrow) open = false }\n    Row(Modifier.fillMaxWidth().height(212.dp)) {\n        if (size == PaneSize.Expanded) {\n            Column(Modifier.width(192.dp)) { links() }\n        } else if (size == PaneSize.Medium) {\n            Column(Modifier.width(56.dp), horizontalAlignment = Alignment.CenterHorizontally,\n                verticalArrangement = Arrangement.spacedBy(6.dp)) {\n                names.forEachIndexed { i, name ->\n                    val highlight = if (selected == i)\n                        Modifier.background(LocalPaneColors.current.tint, RoundedCornerShape(8.dp))\n                    else Modifier\n                    PaneIconButton(icons[i], name, highlight) { selected = i }\n                }\n            }\n        }\n        PaneCard(Modifier.weight(1f).fillMaxHeight(), padding = 16.dp) {\n            if (narrow) {\n                PaneButton(\"目录\", Modifier.focusRequester(trigger)) { open = true }\n                Spacer(Modifier.height(12.dp))\n            }\n            PaneText(names[selected], weight = FontWeight.SemiBold, size = 18.sp)\n            Spacer(Modifier.height(8.dp))\n            PaneText(subjects[selected])\n        }\n    }\n    if (narrow) PaneDrawer(\"目录\", open, { open = false }, icon = PaneIcons.PanelLeft,\n        returnFocus = trigger, scrollBody = true) { links() }\n}"
+      },
+      {
+        "title": "滚动内容与固定操作栏",
+        "note": "滚动抽屉查看后面的日期，切换选项后用底部按钮关闭。",
+        "code": "val trigger = remember { FocusRequester() }\nvar open by remember { mutableStateOf(false) }\nval selected = remember { mutableStateListOf(1, 2) }\nPaneButton(\"已选 ${selected.size} 天\", Modifier.focusRequester(trigger)) { open = true }\nPaneDrawer(\"七月出发日期\", open, { open = false }, end = true, returnFocus = trigger,\n    description = \"可多选\", scrollBody = true, footer = {\n        PaneButton(\"清空\", style = PaneButtonStyle.Quiet) { selected.clear() }\n        PaneButton(\"完成\") { open = false }\n    }) {\n    for (day in 1..31) {\n        PaneCheckbox(day in selected, \"7 月 $day 日\") { checked ->\n            if (checked) selected.add(day) else selected.remove(day)\n        }\n    }\n}"
       }
     ],
     "params": {
       "title": "抽屉标题和辅助功能名称。",
       "open": "显示或收起抽屉。",
       "onDismissRequest": "请求关闭时更新状态。",
-      "end": "从布局末端打开。",
-      "width": "面板首选宽度。",
+      "end": "从布局末端打开。RTL 布局会交换方向。",
+      "width": "面板首选宽度，窄窗口会保留可点击的遮罩区域。",
       "returnFocus": "关闭后恢复焦点的触发控件。",
-      "closeLabel": "本地化关闭按钮文字。",
-      "content": "标题下方的内容。"
+      "closeLabel": "关闭图标的本地化辅助功能名称。",
+      "content": "标题下方的内容。",
+      "description": "显示在标题下方的简短说明。",
+      "icon": "标题旁边的装饰图标。",
+      "scrollBody": "启用正文滚动。若正文已有滚动列表或编辑区，请保留默认值。",
+      "footer": "固定在下方的操作行，正文滚动时仍然可见。"
     },
     "related": [
       "PaneScaffold",
@@ -64,7 +78,7 @@
   "PaneMultiSplit": {
     "title": "多面板分栏",
     "summary": "在水平或垂直方向排列三个独立面板。",
-    "advice": "传入首尾面板占比，设为 0 即可收起。比例由应用持有，跨会话时可保存这两个数值。",
+    "advice": "传入首尾面板占比，设为 0 即可收起。比例由应用持有。上面的编辑器在可用宽度不足 480 dp 时默认上下排列，手动选择方向后会沿用该设置，重置后恢复自动布局。",
     "usage": "var edges by remember { mutableStateOf(.2f to .3f) }\nPaneMultiSplit(edges.first, edges.second, { a, b -> edges = a to b },\n    Modifier.fillMaxWidth().height(160.dp),\n    start = { PaneText(\"左\") }, center = { PaneText(\"内容\") }, end = { PaneText(\"右\") })",
     "examples": [
       {

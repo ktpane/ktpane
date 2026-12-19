@@ -33,7 +33,7 @@ fun PaneScatterChart(
     modifier: Modifier = Modifier,
     title: String = "",
     unit: String = "",
-    height: Dp = 210.dp,
+    height: Dp = Dp.Unspecified,
     loading: Boolean = false,
     error: String? = null,
     selected: Int? = null,
@@ -51,7 +51,7 @@ fun PaneBubbleChart(
     modifier: Modifier = Modifier,
     title: String = "",
     unit: String = "",
-    height: Dp = 210.dp,
+    height: Dp = Dp.Unspecified,
     loading: Boolean = false,
     error: String? = null,
     selected: Int? = null,
@@ -70,7 +70,7 @@ fun PaneHeatmapChart(
     modifier: Modifier = Modifier,
     title: String = "",
     unit: String = "",
-    height: Dp = 210.dp,
+    height: Dp = Dp.Unspecified,
     loading: Boolean = false,
     error: String? = null,
     selected: Int? = null,
@@ -87,7 +87,7 @@ fun PaneWaterfallChart(
     modifier: Modifier = Modifier,
     title: String = "",
     unit: String = "",
-    height: Dp = 210.dp,
+    height: Dp = Dp.Unspecified,
     loading: Boolean = false,
     error: String? = null,
     selected: Int? = null,
@@ -104,7 +104,7 @@ fun PanePieChart(
     modifier: Modifier = Modifier,
     title: String = "",
     unit: String = "",
-    height: Dp = 210.dp,
+    height: Dp = Dp.Unspecified,
     loading: Boolean = false,
     error: String? = null,
     selected: Int? = null,
@@ -121,7 +121,7 @@ fun PaneRadarChart(
     modifier: Modifier = Modifier,
     title: String = "",
     unit: String = "",
-    height: Dp = 210.dp,
+    height: Dp = Dp.Unspecified,
     loading: Boolean = false,
     error: String? = null,
     selected: Int? = null,
@@ -139,7 +139,7 @@ fun PaneFunnelChart(
     modifier: Modifier = Modifier,
     title: String = "",
     unit: String = "",
-    height: Dp = 210.dp,
+    height: Dp = Dp.Unspecified,
     loading: Boolean = false,
     error: String? = null,
     selected: Int? = null,
@@ -156,7 +156,7 @@ fun PaneLiveLineChart(
     modifier: Modifier = Modifier,
     title: String = "",
     unit: String = "",
-    height: Dp = 210.dp,
+    height: Dp = Dp.Unspecified,
     loading: Boolean = false,
     error: String? = null,
     selected: Int? = null,
@@ -322,6 +322,7 @@ private fun Graphic(
             GraphicKind.Radar -> spec.count > 16
             else -> false
         } },
+        legend = if (kind == GraphicKind.Pie) points.indices.map(::label) else emptyList(),
         createLayout = { w, h, dp -> GraphicLayout(spec, w, h, dp) })
 }
 
@@ -336,7 +337,8 @@ internal fun PlotContent(
     spec: Any, count: Int, modifier: Modifier, name: String, height: Dp, loading: Boolean,
     failure: String?, message: String?, selected: Int?, english: Boolean, onSelect: (Int) -> Unit,
     label: (Int) -> String, read: (Int) -> String, step: (Int, Key) -> Int?,
-    compact: (Dp, Dp) -> Boolean, createLayout: (Float, Float, Float) -> PanePlotLayout,
+    compact: (Dp, Dp) -> Boolean, legend: List<String> = emptyList(),
+    createLayout: (Float, Float, Float) -> PanePlotLayout,
 ) {
     fun t(zh: String, en: String) = if (english) en else zh
     val colors = LocalPaneColors.current
@@ -349,11 +351,13 @@ internal fun PlotContent(
     }
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val width = maxWidth
-        val plotHeight = height.coerceAtLeast(140.dp)
+        val plotHeight = plotHeight(height, 140.dp)
         val tableOnly = width < 200.dp || compact(width, plotHeight)
         val canRead = !loading && failure == null && count > 0
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        val scroll = if (constraints.hasBoundedHeight) Modifier.verticalScroll(rememberScrollState()) else Modifier
+        Column(Modifier.fillMaxWidth().then(scroll), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth().heightIn(min = LocalPaneMetrics.current.controlHeight),
+                verticalAlignment = Alignment.CenterVertically) {
                 PaneText(name, Modifier.weight(1f), weight = FontWeight.SemiBold)
                 if (!tableOnly && message == null) {
                     PaneButton(if (expanded) t("收起表格", "Hide data") else t("数据表", "View data"),
@@ -361,20 +365,27 @@ internal fun PlotContent(
                 }
             }
             if (message != null) {
-                PaneText(message, color = if (failure == null || loading) colors.muted else colors.danger)
+                PlotMessage(message, failure != null && !loading, plotHeight, tableOnly)
             } else if (!tableOnly) {
                 val hint = t("悬停或聚焦后用方向键查看", "Hover or focus and use arrow keys")
                 val value = label(active) + "    " + read(active)
-                PaneText(value, color = colors.accent, weight = FontWeight.Medium)
+                PlotReadout(value)
                 GraphicCanvas(spec, count, plotHeight, active, name + ". " + hint, value,
                     ::choose, step, createLayout)
+                if (legend.size in 1..12) {
+                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        legend.forEachIndexed { i, text -> SeriesKey(i, text) }
+                    }
+                }
                 PaneText(hint, color = colors.muted, size = 12.sp)
             }
-            if (canRead && (tableOnly || expanded || message != null)) {
+            PlotTable(canRead && (tableOnly || expanded || message != null)) {
+                if (!canRead) return@PlotTable
                 (0 until count).forEach { i ->
                     val source = remember(i) { MutableInteractionSource() }
                     Row(Modifier.fillMaxWidth().controlFrame(source, selected = i == active)
-                        .clickable(source, null) { choose(i) }.padding(8.dp),
+                        .clickable(source, null, role = Role.Button) { choose(i) }.padding(8.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         PaneText((if (i == active) "› " else "") + label(i), Modifier.weight(1f), size = 13.sp)
                         PaneText(read(i), Modifier.widthIn(max = width * .59f), size = 13.sp,
@@ -492,11 +503,15 @@ private fun GraphicCanvas(
             }.focusable().pointerHoverIcon(PointerIcon.Hand)
             .pointerInput(layout) {
                 awaitPointerEventScope {
+                    // A keyboard-driven redraw can replay the previous stationary pointer.
+                    var previous = Offset.Unspecified
                     while (true) {
                         val e = awaitPointerEvent()
+                        if (e.type == PointerEventType.Exit) previous = Offset.Unspecified
                         if (e.type != PointerEventType.Move && e.type != PointerEventType.Enter) continue
                         val point = e.changes.firstOrNull() ?: continue
-                        if (point.type == PointerType.Touch) continue
+                        if (point.type == PointerType.Touch || point.position == previous) continue
+                        previous = point.position
                         val i = layout.hit(point.position)
                         if (i != null && i != latest) choose(i)
                     }
@@ -525,8 +540,8 @@ private class GraphicPainter(
     val g = layout.g
     val dp = layout.dp
 
-    fun label(text: String, center: Offset, limit: Float) {
-        val result = measurer.measure(text, style, overflow = TextOverflow.Ellipsis, maxLines = 1,
+    fun label(text: String, center: Offset, limit: Float, color: Color = colors.muted) {
+        val result = measurer.measure(text, style.copy(color = color), overflow = TextOverflow.Ellipsis, maxLines = 1,
             constraints = Constraints(maxWidth = limit.toInt().coerceAtLeast(1)))
         drawText(result, topLeft = Offset(
             (center.x - result.size.width / 2f).coerceIn(0f, (size.width - result.size.width).coerceAtLeast(0f)),
@@ -546,7 +561,9 @@ private class GraphicPainter(
 
     fun axes() = with(layout) {
         val ticks = mutableListOf<Float>()
-        val candidates = if (g.low < 0 && g.high > 0) listOf(0.0, g.low, g.high) else listOf(g.low, g.high)
+        val midpoint = plotMidpoint(g.low, g.high)
+        val candidates = if (g.low < 0 && g.high > 0) listOf(0.0, g.low, g.high)
+            else listOf(g.low, g.high, midpoint)
         candidates.forEach { n ->
             val y = ordinate(n)
             if (ticks.none { abs(y - it) < 17 * dp }) {
@@ -596,6 +613,11 @@ private class GraphicPainter(
             } else {
                 drawRect(ink.copy(alpha = .10f + .90f * (abs(n) / scale).toFloat()), origin, box)
             }
+            if (box.width > 34 * dp && box.height > 21 * dp && n != null) {
+                val fill = ink.copy(alpha = .10f + .90f * (abs(n) / scale).toFloat()).compositeOver(colors.surface)
+                label(plotNumber(n), values[i], box.width - 4 * dp,
+                    if (fill.luminance() > .18f) Color.Black else Color.White)
+            }
             if (active == i) drawRect(colors.ink, origin, box, style = Stroke(2 * dp))
         }
     }
@@ -622,13 +644,12 @@ private class GraphicPainter(
 
     fun pie() = with(layout) {
         val bounds = Size(radius * 2, radius * 2)
-        val lightness = if (colors.surface.luminance() < .4f) .68f else .43f
         for (i in values.indices) {
             val sweep = g.angles[i+1] - g.angles[i]
             if (sweep <= 0f) continue
             val mid = (g.angles[i+1] + g.angles[i]) / 2
             val shift = if (i == active && sweep < 360) polar(mid) * (5 * dp) else Offset.Zero
-            val ink = if (i == 0) colors.accent else Color.hsl((i * 137f + 112f) % 360f, .57f, lightness)
+            val ink = colors.seriesColor(i)
             val gap = if (sweep == 360f) 0f else min(.9f, sweep * .04f)
             val origin = center - Offset(radius, radius) + shift
             drawArc(ink, g.angles[i] - 90 + gap / 2, sweep - gap, true, origin, bounds)

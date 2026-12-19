@@ -3,9 +3,11 @@ package dev.ktpane.app
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.ktpane.ui.*
 
@@ -18,9 +20,11 @@ fun PanePopoverExample(english: Boolean) {
         PanePopover(t("显示选项", "Display options")) { close ->
             var showSummary by remember { mutableStateOf(summary) }
             var showTags by remember { mutableStateOf(tags) }
+            PaneText(t("文章预览", "Article preview"), weight = FontWeight.SemiBold)
             PaneSwitch(showSummary, t("显示摘要", "Show summary")) { showSummary = it }
             PaneSwitch(showTags, t("显示标签", "Show tags")) { showTags = it }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PaneSeparator()
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                 PaneButton(t("取消", "Cancel"), style = PaneButtonStyle.Quiet) { close() }
                 PaneButton(t("应用", "Apply")) {
                     summary = showSummary
@@ -30,7 +34,7 @@ fun PanePopoverExample(english: Boolean) {
             }
         }
         PaneCard(Modifier.fillMaxWidth(), padding = 14.dp) {
-            PaneText(t("城市漫步手册", "City walks"))
+            PaneText(t("城市漫步手册", "City walks"), weight = FontWeight.SemiBold)
             if (summary) PaneText(t("三条沿河步道和沿途的小店。", "Three riverside walks and local shops."),
                 Modifier.padding(top = 8.dp), color = LocalPaneColors.current.muted)
             if (tags) PaneBadge(t("旅行", "Travel"), Modifier.padding(top = 8.dp))
@@ -43,21 +47,30 @@ fun PaneMenuExample(english: Boolean) {
     fun t(zh: String, en: String) = if (english) en else zh
     var pinned by remember { mutableStateOf(false) }
     var trashed by remember { mutableStateOf(false) }
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    PaneCard(Modifier.fillMaxWidth(), padding = 14.dp) {
         if (trashed) {
-            PaneText(t("手册已移到回收站", "Guide moved to trash"))
-            PaneButton(t("恢复手册", "Restore guide")) { trashed = false }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PaneText(t("手册已移到回收站", "Guide moved to trash"), Modifier.weight(1f))
+                PaneButton(t("恢复手册", "Restore guide"), style = PaneButtonStyle.Secondary) { trashed = false }
+            }
         } else {
-            PaneText(t("城市漫步手册", "City walks"))
-            if (pinned) PaneBadge(t("已置顶", "Pinned"))
             val actions = listOf(if (pinned) t("取消置顶", "Unpin") else t("置顶", "Pin"),
                 t("重命名", "Rename"), t("移到回收站", "Move to trash"))
-            PaneMenu(t("更多操作", "More actions"), actions, disabled = setOf(1),
-                groups = mapOf(0 to t("整理", "Organize"), 2 to t("移除", "Remove")),
-                shortcuts = mapOf(0 to "⌘ P", 1 to "F2"), danger = setOf(2)) { index ->
-                when (index) {
-                    0 -> pinned = !pinned
-                    2 -> trashed = true
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    PaneText(t("城市漫步手册", "City walks"), weight = FontWeight.SemiBold)
+                    if (pinned) PaneBadge(t("已置顶", "Pinned"))
+                    else PaneText(t("旅行札记 · 12 页", "Travel notes · 12 pages"),
+                        color = LocalPaneColors.current.muted, size = LocalPaneMetrics.current.caption)
+                }
+                PaneMenu(t("更多操作", "More actions"), actions, disabled = setOf(1),
+                    groups = mapOf(0 to t("整理", "Organize"), 2 to t("移除", "Remove")),
+                    shortcuts = mapOf(0 to "⌘ P", 1 to "F2"), danger = setOf(2)) { index ->
+                    when (index) {
+                        0 -> pinned = !pinned
+                        2 -> trashed = true
+                    }
                 }
             }
         }
@@ -68,7 +81,7 @@ fun PaneMenuExample(english: Boolean) {
 fun PaneCommandExample(english: Boolean) {
     fun t(zh: String, en: String) = if (english) en else zh
     var open by remember { mutableStateOf(false) }
-    var dark by remember { mutableStateOf(false) }
+    var dark by remember { mutableStateOf<Boolean?>(null) }
     var compact by remember { mutableStateOf(false) }
     var last by remember { mutableIntStateOf(-1) }
     val commands = listOf(t("切换深色主题", "Use dark theme"), t("切换浅色主题", "Use light theme"),
@@ -78,16 +91,26 @@ fun PaneCommandExample(english: Boolean) {
         onDispose { unregister() }
     }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        PaneCommand(t("查找命令", "Find command"), commands,
-            placeholder = t("搜索命令", "Search commands"), emptyText = t("没有匹配的命令", "No matches"),
-            open = open, onOpenChange = { open = it }) { index ->
-            last = index
-            if (index < 2) dark = index == 0 else compact = index == 2
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            PaneCommand(t("查找命令", "Find command"), commands,
+                placeholder = t("搜索命令", "Search commands"), emptyText = t("没有匹配的命令", "No matches"),
+                open = open, onOpenChange = { open = it }) { index ->
+                last = index
+                if (index < 2) dark = index == 0 else compact = index == 2
+            }
+            PaneKbd(listOf("⌘ / Ctrl", "K"), Modifier.align(Alignment.CenterVertically))
         }
-        PaneTheme(dark) {
+        val preview = when (dark) {
+            true -> DarkPaneColors
+            false -> LightPaneColors
+            null -> LocalPaneColors.current
+        }
+        PaneTheme(colors = preview) {
             PaneCard(Modifier.fillMaxWidth(), padding = if (compact) 8.dp else 24.dp) {
+                PaneText(t("工作区预览", "Workspace preview"), weight = FontWeight.SemiBold)
+                Spacer(Modifier.height(if (compact) 4.dp else 12.dp))
                 PaneText(if (last < 0) t("用命令调整这张卡片", "Run a command to change this card")
-                    else t("已执行 · ", "Executed · ") + commands[last])
+                    else t("已执行 · ", "Executed · ") + commands[last], color = LocalPaneColors.current.muted)
             }
         }
     }
@@ -149,7 +172,16 @@ fun PaneDataTableExample(english: Boolean) {
     }
     var selected by remember(english) { mutableStateOf(rows.first()) }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        PaneText(t("已选 · ", "Selected · ") + selected.first + " · " + selected.second)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            PaneAvatar(selected.second, size = 36.dp)
+            Column(Modifier.weight(1f)) {
+                PaneText(t("已选 · ", "Selected · ") + selected.first, weight = FontWeight.SemiBold, maxLines = 1)
+                PaneText(t("负责人 · ", "Owner · ") + selected.second, size = LocalPaneMetrics.current.caption,
+                    color = LocalPaneColors.current.muted, maxLines = 1)
+            }
+            PaneBadge(selected.third.toString() + t(" 个文件", " files"))
+        }
         PaneDataTable(rows, columns, key = { it.first }, selectedKey = selected.first,
             searchPlaceholder = t("筛选表格", "Filter table"), emptyText = t("没有匹配的记录", "No results")) {
             selected = it

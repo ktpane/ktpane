@@ -33,7 +33,7 @@ fun PaneLineChartExample(english: Boolean = false) {
         else -> rows
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             PaneTabs(listOf(t("近 7 天", "7 days"), t("近 14 天", "14 days")), period) { period = it }
             PaneSelect(samples, state, Modifier.width(162.dp)) { state = it }
         }
@@ -54,7 +54,7 @@ fun PaneAreaChartExample(english: Boolean = false) {
         PaneChartPoint((i + 8).toString() + ":00", if (gap && i == 8) null else value.toDouble())
     }.takeLast(if (period == 0) 6 else 12)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             PaneTabs(listOf(t("6 小时", "6 h"), t("12 小时", "12 h")), period) { period = it }
             PaneSwitch(target, t("目标线 10", "Target 10")) { target = it }
             PaneCheckbox(gap, t("缺失一小时", "Skip 1 h")) { gap = it }
@@ -78,7 +78,7 @@ fun PaneBarChartExample(english: Boolean = false) {
         if (grouped) listOf(now, prior) else listOf(now)
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             PaneSwitch(horizontal, t("横向", "Horizontal")) { horizontal = it }
             PaneCheckbox(grouped, t("对比上月", "Compare")) { grouped = it }
             PaneCheckbox(compact, t("窄面板", "Narrow")) { compact = it }

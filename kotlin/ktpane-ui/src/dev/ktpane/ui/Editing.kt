@@ -1,5 +1,7 @@
 package dev.ktpane.ui
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -181,15 +183,8 @@ fun PaneTagInput(
         if (tags.isNotEmpty()) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(gap), verticalArrangement = Arrangement.spacedBy(gap)) {
                 tags.forEachIndexed { index, tag ->
-                    val chip = remember { MutableInteractionSource() }
-                    Row(Modifier.widthIn(max = 220.dp).controlFrame(chip, enabled, true)
-                        .semantics { contentDescription = "$removeLabel $tag" }
-                        .clickable(chip, indication = null, enabled = enabled, role = Role.Button) { remove(index) }
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        PaneText(tag, Modifier.weight(1f, fill = false), color = colors.accent, maxLines = 1)
-                        PaneText("×", Modifier.padding(start = 7.dp), color = colors.accent)
-                    }
+                    PaneChip(tag, selected = true, modifier = Modifier.widthIn(max = 220.dp),
+                        enabled = enabled, removeLabel = "$removeLabel $tag", onRemove = { remove(index) })
                 }
             }
         }
@@ -249,6 +244,7 @@ fun <T> PaneSortable(
     val height = (metrics.controlHeight + 6.dp).coerceAtLeast(42.dp)
     val gap = 4.dp
     val step = with(LocalDensity.current) { (height.roundToPx() + gap.roundToPx()).toFloat() }
+    val reduce = paneReduceMotion()
     val applyOrder by rememberUpdatedState(onReorder)
     var dragging by remember(rows, enabled) { mutableIntStateOf(-1) }
     var distance by remember(rows, enabled) { mutableFloatStateOf(0f) }
@@ -273,8 +269,16 @@ fun <T> PaneSortable(
                         applyOrder(movedRow(rows, index, to))
                     }
                 }
+                // Track the item's absolute position across a keyed reorder. Animate
+                // its neighbors into the gap but keep the grabbed row under the pointer.
+                val position by animateFloatAsState(index * step + shift,
+                    tween(if (active || reduce) 0 else PaneMotion.Selection))
                 Row(Modifier.fillMaxWidth().height(height).zIndex(if (active) 1f else 0f)
-                    .graphicsLayer { translationY = shift }
+                    .graphicsLayer {
+                        translationY = if (active || reduce) shift else position - index * step
+                        shadowElevation = if (active) 5.dp.toPx() else 0f
+                        shape = RoundedCornerShape(metrics.radius)
+                    }
                     .background(if (active) colors.tint else colors.surface, RoundedCornerShape(metrics.radius))
                     .border(1.dp, if (active) colors.accent else colors.line, RoundedCornerShape(metrics.radius)),
                     verticalAlignment = Alignment.CenterVertically) {

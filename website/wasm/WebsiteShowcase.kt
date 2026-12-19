@@ -10,6 +10,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
@@ -50,12 +52,25 @@ private fun observeTheme(update: (String, String, String, String) -> Unit): Unit
 private fun reportWidth(width: Double): Unit =
     js("window.ktpanePreviewWidth = width")
 
+// Measure the inner content, never the iframe itself. Resizing the host must not
+// feed the old viewport height back into its own intrinsic measurement.
+private fun reportHeight(height: Double): Unit = js("""
+    {
+        const next = Math.ceil(height);
+        if (window.ktpanePreviewHeight !== next) {
+            window.ktpanePreviewHeight = next;
+            window.dispatchEvent(new Event("ktpane-content-resize"));
+        }
+    }
+""")
+
 @Composable
 internal fun WebsiteShowcase(dark: Boolean, catalog: List<Control>, full: @Composable () -> Unit) {
     val embedded = remember { query("embed") == "1" }
     val item = remember { catalog.find { it.name == query("component") } }
     val recipe = remember { query("recipe") }
     val sample = remember { query("sample") }
+    val still = remember { query("still") == "1" }
     val padding = remember { (query("padding").toIntOrNull() ?: 18).coerceIn(0, 64).dp }
     var mode by remember(dark) { mutableStateOf(dark) }
     var accent by remember { mutableStateOf(query("accent")) }
@@ -82,14 +97,23 @@ internal fun WebsiteShowcase(dark: Boolean, catalog: List<Control>, full: @Compo
             if (!embedded || (item == null && recipe.isEmpty())) {
                 full()
             } else {
-                val wide = recipe.isNotEmpty() || item?.group in listOf("Panel", "Layout", "Chart", "Action", "Plot", "Visual", "Workspace", "Tool")
+                val wide = recipe.isNotEmpty() || item?.group in listOf("Panel", "Layout", "Chart", "Plot", "Visual") ||
+                    item?.name in listOf("PaneSidebar", "PaneNavRail", "PaneDocumentTabs", "PaneDataTable",
+                        "PaneCanvas", "PaneTable", "PaneWorkbench", "PaneFlow", "PaneLaneBoard")
+                val density = LocalDensity.current.density
                 Box(Modifier.fillMaxSize().background(if (recipe == "ThemeStudio") colors.canvas else colors.surface)
                     .verticalScroll(rememberScrollState()).padding(padding), contentAlignment = Alignment.Center) {
                     BoxWithConstraints(Modifier.widthIn(max = if (wide) 2560.dp else 560.dp),
                         contentAlignment = Alignment.Center) {
                         val width = maxWidth.value.toDouble()
                         SideEffect { reportWidth(width) }
-                        if (item != null) WebsiteSample(item, sample) else WebsiteRecipe(recipe)
+                        Box(Modifier.onSizeChanged {
+                            reportHeight((it.height / density + padding.value * 2).toDouble())
+                        }, contentAlignment = Alignment.Center) {
+                            if (still && item?.name == "PaneLiveLineChart" && sample.isEmpty()) {
+                                PaneLiveLineChartExample(simulate = false)
+                            } else if (item != null) WebsiteSample(item, sample) else WebsiteRecipe(recipe)
+                        }
                     }
                 }
             }

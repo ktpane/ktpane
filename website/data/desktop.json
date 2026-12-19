@@ -79,7 +79,7 @@
       }
     ],
     "params": {
-      "icon": "传入 Compose ImageVector。PaneIcons 内置 Back、Forward、Add、Close、Check、Search、Refresh、Edit。",
+      "icon": "传入 Compose ImageVector。PaneIcons 内置 Back、Forward、Add、Close、Check、Search、Refresh、Edit、ArrowUpRight、ArrowDownRight、Up、Down、Document、Sparkles、Alert、Inbox、Star、PanelLeft、Filter、People。",
       "modifier": "控制图标位置、间距和其他布局属性。",
       "description": "独立图标的无障碍说明。纯装饰图标保留 null。",
       "size": "目标边长，必须大于 0 且有限，默认 20 dp。",

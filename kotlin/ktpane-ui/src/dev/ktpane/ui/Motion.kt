@@ -5,8 +5,8 @@ package dev.ktpane.ui
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -14,15 +14,23 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.input.pointer.*
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 import kotlin.math.*
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private fun watchMotionPreference(update: (Boolean) -> Unit): JsAny? = js("""
     (() => {
@@ -37,24 +45,67 @@ private fun watchMotionPreference(update: (Boolean) -> Unit): JsAny? = js("""
 
 private fun stopMotionWatch(remove: JsAny?): Unit = js("remove?.()")
 
-/** A local opt-out always wins. Observe preference changes while the preview is mounted. */
+private fun prefersReducedMotion(): Boolean =
+    js("typeof window === 'undefined' || !window.matchMedia || window.matchMedia('(prefers-reduced-motion: reduce)').matches")
+
+internal val LocalMotionPreference = staticCompositionLocalOf<State<Boolean>?> { null }
+
 @Composable
-private fun motionEnabled(requested: Boolean): Boolean {
-    if (!requested) return false
-    var reduced by remember { mutableStateOf(true) }
+internal fun rememberMotionPreference(): State<Boolean> {
+    LocalMotionPreference.current?.let { return it }
+    val reduced = remember { mutableStateOf(prefersReducedMotion()) }
     DisposableEffect(Unit) {
-        val remove = watchMotionPreference { reduced = it }
+        val remove = watchMotionPreference { reduced.value = it }
         onDispose { stopMotionWatch(remove) }
     }
-    return !reduced
+    return reduced
 }
+
+/** Observe the user's system preference, sharing one listener within a themed subtree. */
+@Composable
+fun paneReduceMotion(): Boolean = rememberMotionPreference().value
+
+/** Shared transition times in milliseconds. Use zero for reduced motion and direct manipulation. */
+object PaneMotion {
+    const val Press = 85
+    const val Hover = 130
+    const val Selection = 155
+    const val Expand = 205
+    const val Overlay = 235
+    const val Navigation = 310
+    const val Spatial = 540
+    const val Morph = 620
+}
+
+@Composable
+internal fun selectionProgress(active: Boolean, duration: Int = PaneMotion.Selection): Float {
+    val target = if (active) 1f else 0f
+    if (paneReduceMotion()) return target
+    return animateFloatAsState(target, tween(duration)).value
+}
+
+@Composable
+private fun motionEnabled(requested: Boolean): Boolean = requested && !paneReduceMotion()
 
 /** Return a state so that drawing code can observe time without recomposing its parent. */
 @Composable
-private fun motionPhase(playing: Boolean, periodMs: Int): State<Float> {
-    if (!motionEnabled(playing)) return remember { mutableFloatStateOf(0f) }
-    val transition = rememberInfiniteTransition()
-    return transition.animateFloat(0f, 1f, infiniteRepeatable(tween(periodMs, easing = LinearEasing)))
+private fun motionPhase(playing: Boolean, periodMs: Int, reverse: Boolean = false): State<Float> {
+    val phase = remember { mutableFloatStateOf(0f) }
+    val running = motionEnabled(playing)
+    LaunchedEffect(running, periodMs, reverse) {
+        if (!running) return@LaunchedEffect
+        // Pausing keeps the current frame. Reversing changes velocity without
+        // mirroring the current angle, even after the browser tab was idle.
+        var last = withFrameNanos { it }
+        val period = periodMs * 1_000_000f
+        while (true) {
+            val now = withFrameNanos { it }
+            val delta = (now - last).coerceIn(0, 80_000_000L) / period
+            last = now
+            phase.floatValue = (phase.floatValue + (if (reverse) -delta else delta) + 1f) % 1f
+        }
+    }
+    return phase
 }
 
 @Immutable
@@ -64,21 +115,237 @@ data class PanePlanetPoint(val label: String, val latitude: Double, val longitud
     }
 }
 
-/** Orthographic projection centered at [yaw], [pitch]. Omit points behind the horizon. */
-private fun projectPoint(
-    latitude: Double, longitude: Double, yaw: Double, pitch: Double, center: Offset, radius: Float,
-): Offset? {
-    val lat = latitude * PI / 180
-    val angle = (longitude - yaw) * PI / 180
-    val tilt = pitch * PI / 180
-    val x = cos(lat) * sin(angle)
-    val y = sin(lat)
-    val z = cos(lat) * cos(angle)
-    if (z * cos(tilt) + y * sin(tilt) < 0) return null
-    return center + Offset(x.toFloat(), (z * sin(tilt) - y * cos(tilt)).toFloat()) * radius
+private data class PlanetAngle(val yaw: Double, val pitch: Double) {
+    fun turn(dx: Double, dy: Double) = PlanetAngle((yaw + dx) % 360.0, (pitch + dy).coerceIn(-90.0, 90.0))
 }
 
-/** Offline coordinate viewer. The graticule and the supplied markers are the only geography. */
+// Changing a destination never recreates the current orientation. A pointer down
+// cancels both keyboard travel and inertia at the last drawn position.
+private class PlanetOrbit(initial: PlanetAngle, private val scope: CoroutineScope) {
+    var angle by mutableStateOf(initial)
+        private set
+    private var destination: PlanetAngle? = null
+    private var travel: Job? = null
+    private var reduced = false
+    private var home = initial
+    private var selected: Int? = null
+
+    fun sync(target: PlanetAngle, index: Int?, reduce: Boolean) {
+        if (reduce && !reduced) {
+            destination?.let { angle = it }
+            stop()
+        }
+        reduced = reduce
+        if (target == home && selected == index) return
+        home = target
+        selected = index
+        moveTo(target)
+    }
+
+    fun stop() {
+        travel?.cancel()
+        travel = null
+        destination = null
+    }
+
+    fun drag(dx: Double, dy: Double) {
+        stop()
+        angle = angle.turn(dx, dy)
+    }
+
+    fun nudge(dx: Double, dy: Double) =
+        moveTo((destination ?: angle).turn(dx, dy), PaneMotion.Overlay)
+
+    fun coast(dx: Double, dy: Double) {
+        if (reduced || !dx.isFinite() || !dy.isFinite() || hypot(dx, dy) < 15.0) return
+        // Velocity in degrees/second. Bound the travel of a fast flick.
+        val t = min(.16, 78.0 / hypot(dx, dy))
+        moveTo(angle.turn(dx * t, dy * t), PaneMotion.Spatial, inertia = true)
+    }
+
+    fun moveTo(target: PlanetAngle, duration: Int = PaneMotion.Spatial, inertia: Boolean = false) {
+        stop()
+        val start = angle
+        val delta = target.yaw - start.yaw
+        val dx = delta - 360.0 * floor((delta + 180.0) / 360.0)
+        val dy = target.pitch - start.pitch
+        if (reduced || abs(dx) + abs(dy) < .001) {
+            angle = target
+            return
+        }
+        if (!inertia) destination = target
+        travel = scope.launch {
+            val easing = if (inertia) LinearOutSlowInEasing else FastOutSlowInEasing
+            animate(0f, 1f, animationSpec = tween(duration, easing = easing)) { amount, _ ->
+                angle = start.turn(dx * amount, dy * amount)
+            }
+            angle = target
+            destination = null
+        }
+    }
+}
+
+// Precompute unit vectors for both the decorative dots and the exact markers.
+// A frame needs four trigonometric calls regardless of the mesh density.
+private class PlanetPoint(latitude: Double, longitude: Double) {
+    private val lat = latitude * PI / 180.0
+    private val lon = longitude * PI / 180.0
+    val x = cos(lat) * sin(lon)
+    val y = sin(lat)
+    val z = cos(lat) * cos(lon)
+}
+
+private class PlanetView(angle: PlanetAngle, val center: Offset, val radius: Float) {
+    private val sinYaw = sin(angle.yaw * PI / 180.0)
+    private val cosYaw = cos(angle.yaw * PI / 180.0)
+    private val sinPitch = sin(angle.pitch * PI / 180.0)
+    private val cosPitch = cos(angle.pitch * PI / 180.0)
+
+    fun depth(p: PlanetPoint): Float =
+        ((p.z * cosYaw + p.x * sinYaw) * cosPitch + p.y * sinPitch).toFloat()
+
+    fun position(p: PlanetPoint): Offset {
+        val x = p.x * cosYaw - p.z * sinYaw
+        val y = (p.z * cosYaw + p.x * sinYaw) * sinPitch - p.y * cosPitch
+        return center + Offset(x.toFloat(), y.toFloat()) * radius
+    }
+
+    fun nearest(markers: List<PlanetPoint>, press: Offset, threshold: Float): Int? {
+        var best: Int? = null
+        var distance = threshold
+        markers.forEachIndexed { index, p ->
+            if (depth(p) <= 0f) return@forEachIndexed
+            val d = (position(p) - press).getDistance()
+            if (d < distance) {
+                best = index
+                distance = d
+            }
+        }
+        return best
+    }
+}
+
+private object PlanetSurface {
+    // Coarse, hand-drawn silhouettes in (longitude, latitude) pairs. These are
+    // decorative, not a basemap. Only the caller's markers carry exact positions.
+    val dots: List<PlanetPoint> = buildList {
+        fun patch(vararg xy: Int) {
+            // Stagger the rows and reduce their column count towards the poles.
+            for (row in -30..30) {
+                val latitude = row * 2.8
+                val intersections = mutableListOf<Double>()
+                var j = xy.size - 2
+                for (i in xy.indices step 2) {
+                    val a = xy[j+1]
+                    val b = xy[i+1]
+                    if ((a > latitude) != (b > latitude)) {
+                        intersections += xy[j] + (latitude - a) * (xy[i] - xy[j]) / (b - a)
+                    }
+                    j = i
+                }
+                intersections.sort()
+                val step = 360.0 / (126 * cos(latitude * PI / 180.0)).roundToInt()
+                val shift = if (row % 2 == 0) 0.0 else .5
+                for (i in intersections.indices step 2) {
+                    var longitude = (ceil(intersections[i] / step - shift) + shift) * step
+                    while (longitude < intersections[i+1]) {
+                        add(PlanetPoint(latitude, longitude))
+                        longitude += step
+                    }
+                }
+            }
+        }
+        patch(-10,36,-9,44,2,44,-4,49,8,54,9,59,26,71,42,67,64,69,96,76,117,72,
+            139,72,178,66,170,60,157,51,155,60,137,54,130,42,128,35,123,40,120,26,
+            110,21,109,11,104,10,101,5,97,16,90,22,80,8,76,8,67,25,56,26,58,20,
+            44,12,35,30,26,37,22,42,12,45,2,42,-4,36)
+        patch(-17,17,-8,32,8,37,31,31,43,11,52,10,42,-2,39,-15,29,-33,18,-35,11,-13,
+            12,5,-5,5,-16,10)
+        patch(-171,64,-149,72,-130,68,-103,73,-80,76,-75,64,-61,57,-53,47,-77,39,
+            -81,26,-88,30,-98,27,-95,17,-85,16,-78,8,-88,11,-106,20,-114,30,-126,49,-132,57,-152,61)
+        patch(-81,8,-72,12,-57,7,-47,-1,-35,-6,-41,-21,-56,-35,-69,-55,-75,-49,-73,-20,-81,-5)
+        patch(-73,77,-43,84,-18,79,-26,67,-46,60,-53,70)
+        patch(112,-22,122,-16,134,-12,140,-17,143,-11,154,-25,149,-38,136,-34,126,-32,114,-35)
+        patch(141,-42,148,-40,147,-44)
+        patch(167,-47,174,-39,177,-35,178,-40,168,-48)
+        patch(95,6,105,-3,115,-7,107,-8,100,-4)
+        patch(108,2,117,7,120,1,114,-5,109,-3)
+        patch(120,19,126,8,124,5,119,12)
+        patch(130,-2,140,-3,153,-8,148,-11,137,-7)
+        patch(130,33,139,38,143,46,146,43,141,35,131,30)
+        patch(44,-25,45,-16,50,-12,49,-21)
+        patch(-8,51,-4,59,1,54,0,50)
+        patch(-24,65,-19,67,-13,64)
+        patch(-180,-72,-90,-75,-65,-65,-55,-75,0,-70,90,-68,180,-74,180,-90,-180,-90)
+    }
+
+    val grid = buildList {
+        for (lon in -180 until 180 step 30) {
+            add((-90..90 step 4).map { PlanetPoint(it.toDouble(), lon.toDouble()) })
+        }
+        for (lat in -60..60 step 30) {
+            add((-180..180 step 4).map { PlanetPoint(lat.toDouble(), it.toDouble()) })
+        }
+    }
+}
+
+private fun DrawScope.drawPlanet(view: PlanetView, colors: PaneColors, markers: List<PlanetPoint>, selected: Int?) {
+    val radius = view.radius
+    drawCircle(Brush.radialGradient(
+        listOf(colors.tint.copy(alpha = .25f), colors.accent.copy(alpha = .15f), colors.accent.copy(alpha = 0f)),
+        center, radius * 1.12f), radius * 1.12f)
+    drawCircle(Brush.radialGradient(
+        listOf(colors.surface, colors.tint, colors.accent.copy(alpha = .23f)),
+        center - Offset(radius * .32f, radius * .39f), radius * 1.53f), radius)
+
+    val path = Path()
+    for (line in PlanetSurface.grid) {
+        var pen = false
+        for (point in line) {
+            if (view.depth(point) <= 0f) {
+                pen = false
+                continue
+            }
+            val at = view.position(point)
+            if (pen) path.lineTo(at.x, at.y) else path.moveTo(at.x, at.y)
+            pen = true
+        }
+    }
+    drawPath(path, colors.accent.copy(alpha = .16f), style = Stroke(.72.dp.toPx()))
+
+    // Batch points by depth so the hemisphere needs only a few draw calls.
+    val layers = List(8) { mutableListOf<Offset>() }
+    for (point in PlanetSurface.dots) {
+        val z = view.depth(point)
+        if (z <= 0f) continue
+        layers[(z * layers.size).toInt().coerceAtMost(layers.lastIndex)].add(view.position(point))
+    }
+    layers.forEachIndexed { index, layer ->
+        val t = (index + .5f) / layers.size
+        val width = radius * (.013f + .017f * t)
+        drawPoints(layer, PointMode.Points, colors.accent.copy(alpha = .12f + t * .58f), width, StrokeCap.Round)
+    }
+    drawCircle(colors.accent.copy(alpha = .32f), radius, style = Stroke(1.dp.toPx()))
+
+    fun pin(index: Int, active: Boolean) {
+        val marker = markers[index]
+        val alpha = (view.depth(marker) * 8f).coerceIn(0f, 1f)
+        if (alpha == 0f) return
+        val at = view.position(marker)
+        val unit = min(1.dp.toPx(), radius / 52f)
+        val r = (if (active) 6f else 3.8f) * unit
+        if (active) {
+            drawCircle(colors.accent.copy(alpha = .22f * alpha), r * 2.15f, at)
+            drawCircle(colors.accent.copy(alpha = .52f * alpha), r * 2.15f, at, style = Stroke(unit))
+        }
+        drawCircle(colors.surface.copy(alpha = alpha), r + 2f * unit, at)
+        drawCircle((if (active) colors.ink else colors.accent).copy(alpha = alpha), r, at)
+    }
+    for (index in markers.indices) if (index != selected) pin(index, false)
+    if (selected != null && selected in markers.indices) pin(selected, true)
+}
+
+/** Offline, orthographic coordinate viewer. The dotted land is illustrative. */
 @Composable
 fun PanePlanet(
     points: List<PanePlanetPoint>,
@@ -88,17 +355,25 @@ fun PanePlanet(
     label: String = "经纬网",
     onSelect: ((Int) -> Unit)? = null,
 ) {
-    require(diameter >= 48.dp)
+    require(diameter >= 48.dp && diameter.value.isFinite())
     val colors = LocalPaneColors.current
     val source = remember { MutableInteractionSource() }
+    val focus = remember { FocusRequester() }
+    val markers = remember(points) { points.map { PlanetPoint(it.latitude, it.longitude) } }
     val centerPoint = points.getOrNull(selected ?: 0)
-    var yaw by remember(centerPoint) { mutableDoubleStateOf(centerPoint?.longitude ?: 0.0) }
-    var pitch by remember(centerPoint) { mutableDoubleStateOf(centerPoint?.latitude ?: 10.0) }
+    val home = PlanetAngle(centerPoint?.longitude ?: 0.0, centerPoint?.latitude ?: 10.0)
+    val scope = rememberCoroutineScope()
+    val orbit = remember { PlanetOrbit(home, scope) }
+    val reduced = paneReduceMotion()
+    // Commit a reduced-motion selection before drawing its marker. Deferring
+    // this to a launched effect can show the new pin on the old view for a frame.
+    SideEffect { orbit.sync(home, selected, reduced) }
     val select by rememberUpdatedState(onSelect)
-    fun turn(x: Double, y: Double) {
-        yaw = (yaw + x) % 360
-        pitch = (pitch + y).coerceIn(-90.0, 90.0)
+    fun choose(index: Int) {
+        if (selected == index) orbit.moveTo(home)
+        select?.invoke(index)
     }
+
     Canvas(modifier.size(diameter).controlFrame(source)
         .semantics {
             contentDescription = label + " · " + points.joinToString { it.label }
@@ -106,80 +381,62 @@ fun PanePlanet(
         }.onPreviewKeyEvent { event ->
             if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
             when (event.key) {
-                Key.DirectionLeft -> turn(-12.0, 0.0)
-                Key.DirectionRight -> turn(12.0, 0.0)
-                Key.DirectionUp -> turn(0.0, 10.0)
-                Key.DirectionDown -> turn(0.0, -10.0)
-                Key.MoveHome -> {
-                    yaw = centerPoint?.longitude ?: 0.0
-                    pitch = centerPoint?.latitude ?: 10.0
-                }
+                Key.DirectionLeft -> orbit.nudge(-12.0, 0.0)
+                Key.DirectionRight -> orbit.nudge(12.0, 0.0)
+                Key.DirectionUp -> orbit.nudge(0.0, 10.0)
+                Key.DirectionDown -> orbit.nudge(0.0, -10.0)
+                Key.MoveHome -> orbit.moveTo(home)
                 Key.Enter, Key.NumPadEnter -> {
-                    val index = points.indices.minByOrNull { i ->
-                        val point = points[i]
-                        projectPoint(point.latitude, point.longitude, yaw, pitch, Offset.Zero, 1f)
-                            ?.getDistance() ?: Float.POSITIVE_INFINITY
-                    } ?: return@onPreviewKeyEvent false
-                    val point = points[index]
-                    if (select == null || projectPoint(point.latitude, point.longitude, yaw, pitch,
-                            Offset.Zero, 1f) == null) return@onPreviewKeyEvent false
-                    select?.invoke(index)
+                    if (select == null) return@onPreviewKeyEvent false
+                    val nearest = PlanetView(orbit.angle, Offset.Zero, 1f)
+                        .nearest(markers, Offset.Zero, Float.POSITIVE_INFINITY) ?: return@onPreviewKeyEvent false
+                    choose(nearest)
                 }
                 else -> return@onPreviewKeyEvent false
             }
             true
-        }.focusable(interactionSource = source)
-        .pointerInput(Unit) {
-            detectDragGestures { change, delta ->
-                change.consume()
+        }.focusRequester(focus).focusable(interactionSource = source)
+        .pointerInput(markers, selected) {
+            val velocity = VelocityTracker()
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                focus.requestFocus()
+                orbit.stop()
+                velocity.resetTracking()
+                velocity.addPosition(down.uptimeMillis, down.position)
                 val scale = 150.0 / min(size.width, size.height).coerceAtLeast(1)
-                turn(-delta.x * scale, delta.y * scale)
-            }
-        }.pointerInput(points) {
-            detectTapGestures { press ->
-                val center = Offset(size.width / 2f, size.height / 2f)
-                val radius = min(size.width, size.height) * .44f
-                var closest = 14.dp.toPx()
-                var hit: Int? = null
-                points.forEachIndexed { i, p ->
-                    projectPoint(p.latitude, p.longitude, yaw, pitch, center, radius)?.let { projected ->
-                        val distance = (press - projected).getDistance()
-                        if (distance < closest) {
-                            hit = i
-                            closest = distance
+                val slop = if (down.type == PointerType.Mouse) 2.dp.toPx() else viewConfiguration.touchSlop
+                var previous = down
+                var dragging = false
+                while (true) {
+                    val event = awaitPointerEvent()
+                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                    if (change.isConsumed) break
+                    if (!change.pressed) {
+                        if (dragging) {
+                            if (change.uptimeMillis - previous.uptimeMillis < 80) {
+                                val speed = velocity.calculateVelocity()
+                                orbit.coast(-speed.x * scale, speed.y * scale)
+                            }
+                        } else {
+                            val center = Offset(size.width / 2f, size.height / 2f)
+                            val view = PlanetView(orbit.angle, center, min(size.width, size.height) * .44f)
+                            view.nearest(markers, change.position, 14.dp.toPx())?.let(::choose)
                         }
+                        change.consume()
+                        break
                     }
+                    if (!dragging && (change.position - down.position).getDistance() < slop) continue
+                    dragging = true
+                    val delta = change.position - previous.position
+                    orbit.drag(-delta.x * scale, delta.y * scale)
+                    velocity.addPosition(change.uptimeMillis, change.position)
+                    previous = change
+                    change.consume()
                 }
-                hit?.let { select?.invoke(it) }
             }
         }) {
-        val radius = size.minDimension * .44f
-        drawCircle(colors.tint, radius)
-        drawCircle(colors.accent.copy(alpha = .55f), radius, style = Stroke(1.dp.toPx()))
-        val line = colors.accent.copy(alpha = .32f)
-        for (lon in -180 until 180 step 30) {
-            var last: Offset? = null
-            for (lat in -90..90 step 5) {
-                val p = projectPoint(lat.toDouble(), lon.toDouble(), yaw, pitch, center, radius)
-                if (p != null && last != null) drawLine(line, last, p, 1.dp.toPx())
-                last = p
-            }
-        }
-        for (lat in -60..60 step 30) {
-            var last: Offset? = null
-            for (lon in -180..180 step 5) {
-                val p = projectPoint(lat.toDouble(), lon.toDouble(), yaw, pitch, center, radius)
-                if (p != null && last != null) drawLine(line, last, p, 1.dp.toPx())
-                last = p
-            }
-        }
-        points.forEachIndexed { i, point ->
-            projectPoint(point.latitude, point.longitude, yaw, pitch, center, radius)?.let { at ->
-                val r = if (i == selected) 6.dp.toPx() else 4.dp.toPx()
-                drawCircle(colors.surface, r + 2.dp.toPx(), at)
-                drawCircle(if (i == selected) colors.ink else colors.accent, r, at)
-            }
-        }
+        drawPlanet(PlanetView(orbit.angle, center, size.minDimension * .44f), colors, markers, selected)
     }
 }
 
@@ -246,61 +503,6 @@ fun PaneSoundwave(
     }
 }
 
-enum class PaneThinkingState { Searching, Reading, Writing, Done }
-
-@Composable
-fun PaneThinkingOrbs(
-    state: PaneThinkingState,
-    label: String,
-    modifier: Modifier = Modifier,
-    playing: Boolean = true,
-    diameter: Dp = 72.dp,
-) {
-    require(diameter >= 16.dp)
-    val colors = LocalPaneColors.current
-    val phase = motionPhase(playing && state != PaneThinkingState.Done, 3000)
-    Row(modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(LocalPaneMetrics.current.gap)) {
-        Canvas(Modifier.size(diameter)) {
-            val time = phase.value * 2f * PI.toFloat()
-            val radius = size.minDimension * .43f
-            val dot = radius * .05f
-            when (state) {
-                PaneThinkingState.Searching -> for (line in -3..3) {
-                    val band = sqrt(1f - (line / 3.5f).pow(2))
-                    for (n in 0..11) {
-                        val a = n * PI.toFloat() / 6 + time
-                        val depth = .6f + cos(a) * .4f
-                        val offset = Offset(sin(a) * band, line / 3.5f) * radius
-                        drawCircle(colors.accent.copy(alpha = depth), dot * (1f + depth), center + offset)
-                    }
-                }
-                PaneThinkingState.Reading -> for (line in 0..4) {
-                    val lit = (phase.value * 5).toInt() == line
-                    for (n in 0..7) {
-                        val at = center + Offset((n - 3.5f) * .24f, (line - 2) * .32f) * radius
-                        drawCircle(if (lit) colors.accent else colors.muted.copy(alpha = .45f), dot * 1.55f, at)
-                    }
-                }
-                PaneThinkingState.Writing -> for (n in 0..16) {
-                    val x = (n - 8) / 8f
-                    val y = sin(x * 4 + time) * .58f
-                    drawCircle(colors.accent, dot * 1.5f, center + Offset(x, y) * radius)
-                    drawCircle(colors.muted, dot, center + Offset(x, -y) * radius)
-                }
-                PaneThinkingState.Done -> {
-                    drawCircle(colors.tint, radius)
-                    val joint = center + Offset(-.19f, .42f) * radius
-                    drawLine(colors.accent, center + Offset(-.5f, 0f) * radius, joint, dot * 3, StrokeCap.Round)
-                    drawLine(colors.accent, joint, center + Offset(.56f, -.42f) * radius, dot * 3, StrokeCap.Round)
-                }
-            }
-        }
-        PaneText(label)
-    }
-}
-
 @Composable
 fun PaneTiltCard(
     modifier: Modifier = Modifier,
@@ -311,8 +513,8 @@ fun PaneTiltCard(
     require(maxAngle in 0f..20f)
     val tilt = motionEnabled(enabled && maxAngle > 0f)
     var point by remember(tilt) { mutableStateOf(Offset.Zero) }
-    val x = animateFloatAsState(if (tilt) point.x else 0f, tween(120))
-    val y = animateFloatAsState(if (tilt) point.y else 0f, tween(120))
+    val x = animateFloatAsState(if (tilt) point.x else 0f, tween(if (tilt) PaneMotion.Hover else 0))
+    val y = animateFloatAsState(if (tilt) point.y else 0f, tween(if (tilt) PaneMotion.Hover else 0))
     Box(modifier.pointerInput(tilt) {
         if (tilt) awaitPointerEventScope {
             while (true) {
@@ -358,7 +560,10 @@ fun PaneMicro(
             if (value != null) PaneBadge((value * 100).toInt().toString() + "%")
             PaneText(if (expanded) "−" else "+", color = LocalPaneColors.current.accent)
         }
-        if (expanded) {
+        val reduced = paneReduceMotion()
+        AnimatedVisibility(expanded,
+            enter = if (reduced) EnterTransition.None else expandVertically(tween(PaneMotion.Expand), Alignment.Top) + fadeIn(tween(PaneMotion.Hover)),
+            exit = if (reduced) ExitTransition.None else shrinkVertically(tween(PaneMotion.Selection), Alignment.Top) + fadeOut(tween(110))) {
             Column(Modifier.fillMaxWidth().padding(gap), verticalArrangement = Arrangement.spacedBy(gap)) {
                 if (value != null) PaneProgress(value)
                 content()
@@ -387,28 +592,41 @@ fun PaneKpi(
     PaneCard(modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
         PaneText(label, color = colors.muted)
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(metrics.gap)) {
-            PaneText(value, size = metrics.title, weight = FontWeight.Bold)
+            PaneText(value, Modifier.align(Alignment.CenterVertically), size = metrics.title, weight = FontWeight.Bold)
             if (change != null) {
                 val sign = if (change > 0f) "+" else ""
                 val digits = if (change == 0f) "0" else change.toString().removeSuffix(".0")
-                PaneText(sign + digits + "%", color = ink, weight = FontWeight.Medium)
+                PaneText(sign + digits + "%", Modifier.align(Alignment.CenterVertically)
+                    .background(ink.copy(alpha = .10f), CircleShape).padding(horizontal = 8.dp, vertical = 2.dp),
+                    color = ink, size = metrics.caption, weight = FontWeight.Medium)
             }
         }
         if (history.size >= 2) {
             val low = history.min().toDouble()
             val span = history.max().toDouble() - low
-            Canvas(Modifier.fillMaxWidth().height(52.dp).padding(vertical = 6.dp)) {
+            val reduced = paneReduceMotion()
+            val progress = remember(history, reduced) { Animatable(if (reduced) 1f else 0f) }
+            LaunchedEffect(progress) { if (!reduced) progress.animateTo(1f, tween(260)) }
+            Canvas(Modifier.fillMaxWidth().height(60.dp).padding(6.dp)) {
                 fun point(i: Int): Offset {
                     val ratio = if (span == 0.0) .5f else ((history[i].toDouble() - low) / span).toFloat()
                     return Offset(size.width * (i.toFloat() / history.lastIndex), size.height * (1f - ratio))
                 }
-                var last = point(0)
-                for (i in 1..history.lastIndex) {
-                    val at = point(i)
-                    drawLine(ink, last, at, 2.dp.toPx(), StrokeCap.Round)
-                    last = at
+                val line = Path().apply {
+                    moveTo(0f, point(0).y)
+                    for (i in 1..history.lastIndex) {
+                        val at = point(i)
+                        lineTo(at.x, at.y)
+                    }
                 }
-                drawCircle(ink, 3.dp.toPx(), last)
+                clipRect(right = size.width * progress.value + 6.dp.toPx()) {
+                    drawPath(line, ink, style = Stroke(2.dp.toPx()))
+                    line.lineTo(size.width, size.height)
+                    line.lineTo(0f, size.height)
+                    line.close()
+                    drawPath(line, Brush.verticalGradient(listOf(ink.copy(alpha = .18f), ink.copy(alpha = 0f))))
+                    drawCircle(ink, 3.dp.toPx(), point(history.lastIndex))
+                }
             }
         }
     }
@@ -446,14 +664,14 @@ fun PaneAnimatedBadge(
         if (motionEnabled(animated)) {
             AnimatedContent(state, Modifier.clipToBounds(), transitionSpec = {
                 (slideInVertically(tween(220)) { it } + fadeIn(tween(180))) togetherWith
-                    (slideOutVertically(tween(220)) { -it } + fadeOut(tween(150)))
+                    (slideOutVertically(tween(220)) { -it } + fadeOut(tween(PaneMotion.Selection)))
             }) { badge(it) }
         } else badge(state)
     }
 }
 
 // Use the WebView's grapheme boundaries for combining marks and joined emoji.
-private fun splitGlyphs(input: String): String = js("""
+internal fun splitGlyphs(input: String): String = js("""
     (() => {
         if (typeof Intl.Segmenter === 'function') {
             const segments = new Intl.Segmenter(undefined, {granularity: 'grapheme'}).segment(input)
@@ -475,7 +693,7 @@ fun PaneCircularText(
     require(diameter >= 48.dp)
     val glyphs = remember(text) { if (text.isEmpty()) emptyList() else splitGlyphs(text).split('\u0000') }
     val colors = LocalPaneColors.current
-    val phase = motionPhase(playing && glyphs.isNotEmpty(), 18000)
+    val phase = motionPhase(playing && glyphs.isNotEmpty(), 18000, reverse = !clockwise)
     BoxWithConstraints(modifier.size(diameter), contentAlignment = Alignment.Center) {
         val side = minOf(maxWidth, maxHeight)
         val type = minOf(LocalPaneMetrics.current.body.value, side.value * .19f,
@@ -484,7 +702,7 @@ fun PaneCircularText(
             PaneText(text, color = colors.accent)
         } else {
             Box(Modifier.size(side).clearAndSetSemantics { contentDescription = text }.graphicsLayer {
-                rotationZ = phase.value * if (clockwise) 360f else -360f
+                rotationZ = phase.value * 360f
             }) {
                 glyphs.forEachIndexed { i, glyph ->
                     Box(Modifier.matchParentSize().graphicsLayer { rotationZ = i * 360f / glyphs.size },
@@ -509,8 +727,24 @@ fun PaneMarquee(
     val source = remember { MutableInteractionSource() }
     val hovered by source.collectIsHoveredAsState()
     val focused by source.collectIsFocusedAsState()
-    val animate = motionEnabled(playing) && !hovered && !focused
-    val marquee = if (animate) Modifier.basicMarquee(iterations = Int.MAX_VALUE, velocity = speed) else Modifier
-    PaneText(text, modifier.fillMaxWidth().hoverable(source).focusable(interactionSource = source).then(marquee),
-        maxLines = if (animate) 1 else Int.MAX_VALUE)
+    val reduced = paneReduceMotion()
+    val singleLine = playing && !reduced && !focused
+    val scroll = rememberScrollState()
+    val pixelsPerSecond = with(LocalDensity.current) { speed.toPx() }
+    // Suspend at the current offset on hover. Reflowing under a stationary
+    // pointer would move the controls and could repeatedly enter/exit.
+    LaunchedEffect(singleLine, hovered, pixelsPerSecond, text, scroll.maxValue) {
+        if (!singleLine || hovered || scroll.maxValue !in 1 until Int.MAX_VALUE) return@LaunchedEffect
+        while (true) {
+            if (scroll.value == 0) delay(450)
+            val duration = (1000f * (scroll.maxValue - scroll.value) / pixelsPerSecond).roundToInt()
+            if (duration > 0) scroll.animateScrollTo(scroll.maxValue, tween(duration, easing = LinearEasing))
+            delay(800)
+            scroll.scrollTo(0)
+        }
+    }
+    val shape = if (reduced) Modifier else Modifier.animateContentSize(tween(PaneMotion.Hover))
+    PaneText(text, modifier.fillMaxWidth().hoverable(source).focusable(interactionSource = source)
+        .then(shape).then(if (singleLine) Modifier.horizontalScroll(scroll) else Modifier),
+        maxLines = if (singleLine) 1 else Int.MAX_VALUE)
 }

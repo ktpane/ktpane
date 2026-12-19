@@ -1,286 +1,41 @@
-/* Directory illustrations. Each scene opens a single interactive example. */
-.catalog-card .run-card {
-  z-index: 1;
-}
-.mp-demo {
+/* One full Compose scene. Its aspect ratio stays fixed across grid breakpoints. */
+.catalog-card .run-card { z-index: 1 }
+.mini {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  place-items: center;
-  width: min(100%, 216px);
-  height: 124px;
-  border-radius: 10px;
-  font-size: 12px;
-  line-height: 1.5;
-  font-variant-numeric: tabular-nums;
-  text-align: center;
-  cursor: pointer;
+  justify-items: center;
+  align-items: center;
+  height: 208px;
+  padding: 26px 10px 8px;
+  background: #fff;
 }
-.mp-demo > span {
-  width: 100%;
+:root[data-mode="dark"] .mini {
+  background: #1e2b2e;
+  --mode-x: -100%;
+}
+.compose-card {
+  position: relative;
+  display: block;
+  width: min(100%, 288px);
+  aspect-ratio: 5 / 3;
+  overflow: hidden;
+  border-radius: 6px;
+}
+.compose-card img {
+  display: block;
+  position: absolute;
+  max-width: none;
+  left: var(--mode-x, 0%);
+  top: calc(-100% * var(--row));
+  width: 200%;
+  height: calc(100% * var(--rows));
+  /* Keep fractional device pixels from sampling the adjoining dark column. */
+  clip-path: inset(0 calc(50% + 1px) 0 0);
   pointer-events: none;
 }
-.mp-demo strong {
-  font-size: 23px;
-  line-height: 1.2;
-  letter-spacing: -.04em;
-}
-.mp-demo small {
-  color: var(--muted);
-  font-size: 11px;
-}
-.mp-demo mark {
-  margin: 0 2px;
-  background: color-mix(in srgb, #f9c24d 32%, var(--bg));
-  border-radius: 3px;
-  color: inherit;
-}
-.mp-demo kbd {
-  padding: 3px 7px;
-  font: 12px var(--mono);
-}
-.mp-flex,
-.mp-column,
-.mp-chip,
-.mp-group,
-.mp-people,
-.mp-orbs,
-.mp-swatches {
-  display: inline-flex;
-  vertical-align: middle;
-  align-items: center;
-  justify-content: center;
-  max-width: 100%;
-  gap: 10px;
-}
-.mp-column {
-  flex-direction: column;
-  gap: 7px;
-}
-.mp-box,
-.mp-chip,
-.mp-calendar,
-.mp-group {
-  background: var(--bg);
-  border: 1px solid var(--line);
-  box-shadow: var(--shadow);
-  max-width: 100%;
-}
-.mp-box {
-  display: inline-block;
-  border-radius: 11px;
-  padding: 10px 13px;
-}
-.mp-chip {
-  flex: none;
-  gap: 4px;
-  border-radius: 7px;
-  min-height: 27px;
-  padding: 3px 8px;
-  white-space: nowrap;
-}
-.mp-chip .ico {
-  width: 13px;
-  height: 13px;
-}
-.mp-group {
-  border-radius: 8px;
-  gap: 0;
-}
-.mp-group span {
-  padding: 6px 11px;
-}
-.mp-group span + span {
-  border-left: 1px solid var(--line);
-}
-.mp-in {
-  align-self: start;
-  margin-right: 24px;
-  border-bottom-left-radius: 0;
-}
-.mp-out {
-  align-self: end;
-  margin-left: 24px;
-  border-bottom-right-radius: 0;
-}
-.mp-active {
-  background: var(--accent-fg);
-  border-color: var(--accent-fg);
-  color: var(--on);
-}
-.mp-selected {
-  border-color: var(--accent-fg);
-  color: var(--accent-fg);
-}
-.mp-danger {
-  background: color-mix(in srgb, var(--warn) 10%, var(--bg));
-  border-color: transparent;
-  color: var(--warn);
-}
-.mp-soft,
-.mp-face,
-.mp-people > span {
-  background: var(--tint);
-  border-color: transparent;
-  color: var(--accent-fg);
-}
-.mp-calendar {
-  display: inline-grid;
-  grid-template-columns: repeat(7, minmax(0, 22px));
-  align-items: center;
-  gap: 1px;
-  padding: 8px;
-  border-radius: 10px;
-  font-size: 11px;
-}
-.mp-calendar b {
-  grid-column: 1 / -1;
-  margin-bottom: 4px;
-}
-.mp-calendar > span {
-  line-height: 22px;
-  border-radius: 6px;
-}
-.mp-progress,
-.mp-lines > span,
-.mp-rail,
-.mp-handle {
-  background: var(--line);
-  border-radius: 6px;
-}
-.mp-progress {
-  width: 143px;
-  max-width: 100%;
-  height: 6px;
-}
-.mp-progress > span {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--accent-fg);
-}
-.mp-lines {
-  display: grid;
-  gap: 6px;
-  width: 112px;
-  max-width: 100%;
-}
-.mp-lines > span {
-  height: 6px;
-}
-.mp-flex > .mp-box .mp-lines {
-  width: 57px;
-}
-.mp-handle {
-  width: 30px;
-  height: 4px;
-}
-.mp-rail {
-  height: 72px;
-  width: 4px;
-  background: linear-gradient(to bottom, var(--muted) 34%, var(--line) 34%);
-}
-.mp-face,
-.mp-people > span {
-  display: inline-grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  font-weight: 600;
-  border-radius: 50%;
-}
-.mp-people {
-  gap: 0;
-}
-.mp-people > span {
-  width: 38px;
-  height: 38px;
-  border: 2px solid var(--bg);
-}
-.mp-people > span + span {
-  margin-left: -8px;
-}
-.mp-people > span:nth-child(even) {
-  background: var(--soft);
-  color: var(--muted);
-}
-.mp-svg {
-  display: inline-block;
-  vertical-align: middle;
-  color: var(--accent-fg);
-  width: min(100%, 192px);
-  height: auto;
-}
-.mp-flex > .mp-svg {
-  width: 136px;
-  min-width: 0;
-}
-.mp-column > .mp-svg {
-  width: 132px;
-}
-.mp-swatches > span {
-  width: 23px;
-  height: 23px;
-  border-radius: 50%;
-}
-.mp-swatches > span:first-child {
-  outline: 1px solid var(--ink);
-  outline-offset: 3px;
-}
-.mp-tilt {
-  transform: perspective(200px) rotateY(-15deg) rotateZ(5deg);
-  box-shadow: 3px 6px 14px #101f1a12;
-  padding: 12px 22px;
-  background: linear-gradient(125deg, var(--bg), var(--tint));
-}
-.mp-emoji {
-  font-size: 21px;
-  line-height: 2;
-}
-.mp-stars {
-  font-size: 22px;
-  color: var(--accent-fg);
-  letter-spacing: 3px;
-}
-.mp-stars span {
-  color: var(--line);
-}
-.mp-demo .mp-number {
-  font: bold 32px var(--mono);
-}
-.mp-dot,
-.mp-orbs > span {
-  width: 8px;
-  height: 8px;
-  background: var(--accent-fg);
-  border-radius: 50%;
-}
-.mp-orbs > span {
-  width: 15px;
-  height: 15px;
-}
-.mp-orbs > span:first-child {
-  opacity: .3;
-}
-.mp-orbs > span:nth-child(2) {
-  opacity: .6;
+:root[data-mode="dark"] .compose-card img {
+  clip-path: inset(0 0 0 calc(50% + 1px));
 }
 @media (prefers-reduced-motion: no-preference) {
-  .mp-demo > span {
-    transition: transform .18s;
-  }
-  .mp-demo:is(:hover, :focus-visible) > span {
-    transform: translateY(-2px);
-  }
-  .mp-demo:is(:hover, :focus-visible) :is(.mp-orbs > span, .mp-dot, .mp-beat) {
-    animation: mp-pulse .9s ease-in-out infinite;
-  }
-  .mp-demo:is(:hover, :focus-visible) .mp-orbs > span:nth-child(2) {
-    animation-delay: .12s;
-  }
-  .mp-demo:is(:hover, :focus-visible) .mp-orbs > span:last-child {
-    animation-delay: .24s;
-  }
-  @keyframes mp-pulse {
-    50% { opacity: .15; }
-  }
+  .compose-card { transition: transform .16s ease-out; }
+  .compose-card:is(:hover,:focus-visible) { transform: translateY(-2px); }
 }

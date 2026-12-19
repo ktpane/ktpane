@@ -95,7 +95,7 @@ ktpane add documents
 - **macOS Apple 芯片**已实测创建独立项目、修改原生窗口标题、在同一桌面进程里刷新前端，以及为 `hello` 和 Notes 生成 `.app`。在[输入法对照台](docs/ui-and-ime.md)里，左侧 Compose 文本框也已通过真实中文输入测试。
 - **Linux ARM64** 在隔离的 Debian 桌面中安装了 Notes 的 `.deb`。断网后通过真实 GTK 文件对话框验证了取消、打开、另存为、再次读取与退出，并验证了卸载。
 - **仍待验证**的部分包括 Windows 桌面运行、macOS 系统文件选择器、跨屏和不同缩放比例下的候选窗定位。进度见[验证记录](docs/verification.md)和[路线图](docs/roadmap.md)。
-- **字体覆盖**有限。模板内置 Noto Sans SC 字体子集并保留了[字体许可](examples/ime-lab/webApp/composeResources/files/OFL.txt)。使用其他文字、罕见汉字和 emoji 时，请单独检查字形覆盖。
+- **离线字体**。模板内置 Noto Sans SC 子集、Noto Color Emoji 和 Noto Sans Symbols 2 常用符号，附有[字体许可](examples/ime-lab/webApp/composeResources/files)。使用罕见汉字或其他文字时，请单独检查字形覆盖。
 
 在本仓库根目录执行 `cargo test --locked` 和 `node --test tests/compose-ime.test.mjs` 可以检查 CLI 与输入法适配逻辑。要对比 Compose 和 WebView 原生文本编辑，请运行 `ktpane --project examples/ime-lab dev`。在仓库根目录直接运行 `ktpane dev` 也会默认选择这个示例。
 

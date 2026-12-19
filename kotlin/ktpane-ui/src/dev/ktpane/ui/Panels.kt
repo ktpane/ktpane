@@ -3,19 +3,29 @@ package dev.ktpane.ui
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.*
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 
-/** A modal side panel. Pass a FocusRequester attached to the opener to return focus. */
+/**
+ * A modal side panel. Keep the call mounted while [open] changes to allow an
+ * interrupted transition. Set [scrollBody] for long forms. Lists and editors
+ * that own their scroll state receive a finite viewport by default.
+ */
 @Composable
 fun PaneDrawer(
     title: String,
@@ -25,41 +35,71 @@ fun PaneDrawer(
     width: Dp = 304.dp,
     returnFocus: FocusRequester? = null,
     closeLabel: String = "关闭",
+    description: String = "",
+    icon: ImageVector? = null,
+    scrollBody: Boolean = false,
+    footer: (@Composable RowScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    var wasOpen by remember { mutableStateOf(false) }
-    LaunchedEffect(open) {
-        if (!open && wasOpen) returnFocus?.requestFocus()
-        wasOpen = open
-    }
-    if (!open) return
+    require(width > 0.dp && width.value.isFinite())
+    val progress = overlayProgress(open, returnFocus) ?: return
     val close = remember { FocusRequester() }
-    Dialog(onDismissRequest, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    val dismiss = { if (open) onDismissRequest() }
+    Dialog(dismiss, properties = panelDialogProperties()) {
         val colors = LocalPaneColors.current
-        Row(Modifier.fillMaxSize().onKeyEvent {
-            if (it.type == KeyEventType.KeyDown && it.key == Key.Escape) {
-                onDismissRequest()
-                true
-            } else false
-        }) {
-            val outside = Modifier.weight(1f).fillMaxHeight()
-                .focusProperties { canFocus = false }.clickable(onClick = onDismissRequest)
-            if (end) Spacer(outside)
-            Column(Modifier.width(width).fillMaxHeight().background(colors.surface)
-                .border(1.dp, colors.line).padding(16.dp).semantics { paneTitle = title },
-                verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    PaneText(title, Modifier.weight(1f), size = 18.sp)
-                    PaneButton(closeLabel, Modifier.focusRequester(close),
-                        style = PaneButtonStyle.Quiet, onClick = onDismissRequest)
+        val metrics = LocalPaneMetrics.current
+        val inset = metrics.inset.coerceIn(12.dp, 18.dp)
+        val trailingRight = LocalLayoutDirection.current == LayoutDirection.Ltr
+        val sign = if (end == trailingRight) 1f else -1f
+        val corner = metrics.radius + 6.dp
+        val shape = if (end) RoundedCornerShape(topStart = corner, bottomStart = corner)
+            else RoundedCornerShape(topEnd = corner, bottomEnd = corner)
+        BoxWithConstraints(Modifier.fillMaxSize().overlayInput(open)
+            .drawBehind { drawRect(Color.Black.copy(alpha = .36f * progress.value)) }
+            .onKeyEvent {
+                if (it.type == KeyEventType.KeyDown && it.key == Key.Escape) {
+                    dismiss()
+                    true
+                } else false
+            }) {
+            val panelWidth = minOf(width, maxWidth - minOf(24.dp, maxWidth * .1f))
+            Row(Modifier.fillMaxSize()) {
+                val outside = Modifier.weight(1f).fillMaxHeight().clearAndSetSemantics {}
+                    .focusProperties { canFocus = false }.clickable(onClick = dismiss)
+                if (end) Spacer(outside)
+                Column(Modifier.width(panelWidth).fillMaxHeight()
+                    .graphicsLayer { translationX = sign * (size.width + 16.dp.toPx()) * (1f - progress.value) }
+                    .shadow(12.dp, shape).background(colors.surface).border(1.dp, colors.line, shape)
+                    .semantics { paneTitle = title }) {
+                    Box(Modifier.padding(start = inset, end = inset / 2, top = 12.dp, bottom = 12.dp)) {
+                        PanelHeading(title, closeLabel, close, dismiss, description, icon)
+                    }
+                    PaneSeparator()
+                    val scroll = if (scrollBody) Modifier.verticalScroll(rememberScrollState()) else Modifier
+                    Column(Modifier.weight(1f).fillMaxWidth().then(scroll).padding(inset),
+                        verticalArrangement = Arrangement.spacedBy(metrics.gap), content = content)
+                    if (footer != null) {
+                        PaneSeparator()
+                        Row(Modifier.fillMaxWidth().background(colors.canvas)
+                            .padding(horizontal = inset, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(metrics.gap, Alignment.End),
+                            verticalAlignment = Alignment.CenterVertically, content = footer)
+                    }
                 }
-                content()
+                if (!end) Spacer(outside)
             }
-            if (!end) Spacer(outside)
         }
-        LaunchedEffect(Unit) { close.requestFocus() }
+        LaunchedEffect(open) { if (open) close.requestFocus() }
     }
 }
+
+/** Keep the original positional content argument when no header or footer is supplied. */
+@Composable
+fun PaneDrawer(
+    title: String, open: Boolean, onDismissRequest: () -> Unit, end: Boolean, width: Dp,
+    returnFocus: FocusRequester?, closeLabel: String, content: @Composable ColumnScope.() -> Unit,
+) = PaneDrawer(title, open, onDismissRequest, end, width, returnFocus, closeLabel,
+    description = "", content = content)
 
 /** In compact mode the caller owns the back action and item selection. */
 @Composable
@@ -153,7 +193,7 @@ private fun SplitGrip(
         update(target)
     }
     val colors = LocalPaneColors.current
-    Box(modifier.semantics {
+    Box(modifier.focusDividerOnTap().semantics {
         contentDescription = label
         progressBarRangeInfo = ProgressBarRangeInfo(value.value, low.value..high.value)
         setProgress { update(it.dp.coerceIn(low, high)); true }

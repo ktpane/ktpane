@@ -1,7 +1,7 @@
 {
   "PaneCalendar": {
     "title": "月历",
-    "summary": "按公历月份浏览日期，用键盘或鼠标确认某一天。",
+    "summary": "用键盘或鼠标选择日期。切换月份时保持六行日历，浅色的相邻月份日期仅作参照。",
     "advice": "PaneDate 只表示日历日期，不进行时区换算。用 Tab 将焦点移入日期区，左右移动一天，上下移动一周。Home 和 End 定位当月边界，Page Up 和 Page Down 翻月，配合 Shift 翻年。回车或空格确认。",
     "usage": "var date by remember { mutableStateOf(PaneDate(2028, 2, 29)) }\nPaneCalendar(date) { date = it }",
     "examples": [
@@ -12,8 +12,8 @@
       },
       {
         "title": "查看工作日与周末",
-        "note": "换成短英文星期列。dayOfWeek 以周一为 1，周六、周日分别为 6 和 7。",
-        "code": "var day by remember { mutableStateOf(PaneDate(2027, 5, 1)) }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneCalendar(day, weekdays = listOf(\"Mo\", \"Tu\", \"We\", \"Th\", \"Fr\", \"Sa\", \"Su\")) {\n        day = it\n    }\n    PaneBadge(if (day.dayOfWeek > 5) \"周末场\" else \"工作日场\")\n}"
+        "note": "为星期列、月份按钮的提示和读屏名称设置英文。LocalPaneCalendarLabels 也适用于日期选择器和日期范围选择器。",
+        "code": "var day by remember { mutableStateOf(PaneDate(2027, 5, 1)) }\nval labels = PaneCalendarLabels(\"Previous month\", \"Next month\")\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    CompositionLocalProvider(LocalPaneCalendarLabels provides labels) {\n        PaneCalendar(day, weekdays = listOf(\"Mo\", \"Tu\", \"We\", \"Th\", \"Fr\", \"Sa\", \"Su\")) {\n            day = it\n        }\n    }\n    PaneBadge(if (day.dayOfWeek > 5) \"周末场\" else \"工作日场\")\n}"
       }
     ],
     "params": {
@@ -63,7 +63,7 @@
   },
   "PaneDateRangePicker": {
     "title": "日期范围选择器",
-    "summary": "按任意先后顺序选择两个端点，高亮范围内的日期。",
+    "summary": "按任意先后顺序选择两个端点，跨月时相邻月份的日期也会连续高亮。选取相邻月份的日期前请先翻月。",
     "advice": "已有完整范围时，下一次选择会重设起点并将结束日置空。再选一天后返回按先后排序的日期。用方向键移动，回车选定端点。daysUntil 计算日期差，若首尾都计入天数，需要再加 1。",
     "usage": "var start by remember { mutableStateOf(PaneDate(2028, 2, 26)) }\nvar end by remember { mutableStateOf<PaneDate?>(null) }\nPaneDateRangePicker(start, end) { first, last ->\n    start = first\n    end = last\n}",
     "examples": [

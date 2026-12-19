@@ -1,5 +1,7 @@
 # KtPane UI
 
+[159 个组件的走查记录](component-audit.md)列出了每项的参照、键鼠操作、动效和窄屏表现。
+
 在生成工程的 `webApp/src/App.kt` 中导入 `dev.ktpane.ui.*`。组件源码随工程放在本地模块 `ktpane-ui`，可直接阅读和修改。UI 模块面向 Compose Web/Wasm，支持在普通浏览器中调试。调用系统文件对话框等桌面能力还需要 [KtPane SDK](sdk.md) 和 Tauri 宿主。
 
 ## 运行示例
@@ -26,6 +28,8 @@ ktpane dev
 ## 按场景查找组件
 
 运行[本地文档站](../website/README.md)，从 `/components/` 进入详情。还可以打开 `/docs/component-map/`，用 PanelUI Web 或 shadcn/ui 中的名称查找对应的 Kotlin 示例。对照表按常见用途匹配，实际参数以对应详情页为准。
+
+目录卡片使用实际 Compose 示例的静态截图，随五种强调色和明暗外观切换。较高的示例会等比缩小。点「试用」可在目录中操作控件。点标题进入详情页，可切换尺寸并查看 Kotlin 代码。截图生成和键鼠复测的区别见[走查记录](component-audit.md#如何解读结果)。
 
 | 要解决的问题 | 可先试用 | 需要由应用决定的部分 |
 | --- | --- | --- |
@@ -75,7 +79,25 @@ fun App() {
 }
 ```
 
-`PaneTheme()` 默认跟随系统外观，也可传入 `colors = LightPaneColors.copy(...)`。在控件外部用 `LocalPaneColors.current` 读取颜色。主题保留 `LocalTextStyle` 的字体，模板已随应用打包常用中文和拉丁字形。其他文字、稀有汉字和 emoji 需要自行补充字体并验证。
+`PaneTheme()` 默认跟随系统外观，也可传入 `colors = LightPaneColors.copy(...)`。在控件外部用 `LocalPaneColors.current` 读取颜色。组件的动效会跟随系统的“减少动态效果”偏好，自定义过渡可以读取 `paneReduceMotion()`。
+
+主题沿用 `LocalTextStyle` 的字体。模板在首次显示内容前加载本地的 Noto Sans SC 子集、Noto Color Emoji 和 Noto Sans Symbols 2 常用符号。Wasm 文本和输入框可以离线回退到这些字体。自定义入口请保留 [Main.kt](../templates/base/webApp/src/Main.kt) 中的字体预加载和对应的资源及许可。其他文字和罕见汉字仍需单独检查。
+
+## 图标和动效
+
+[`PaneIcons`](../kotlin/ktpane-ui/src/dev/ktpane/ui/Desktop.kt) 提供 20 个矢量图标，包括 `Inbox`、`Star`、`Filter` 和 `Edit`。`Back`、`Forward`、`PanelLeft` 随从右到左的布局镜像。也可把自己的 `ImageVector` 传给 `PaneIcon` 或 `PaneIconButton`。
+
+- 已有文字说明时，用 `PaneIcon(PaneIcons.Inbox)` 作为装饰。单独传达信息的图标可设置 `description`。
+- 可点击的图标用 `PaneIconButton(PaneIcons.Edit, "编辑标题") { … }`。按钮和图标共用一个焦点，非空的 `label` 同时用于辅助功能和提示。设置 `busy = true` 可阻止重复提交。
+- 鼠标停留或键盘聚焦 400 毫秒后，`PaneTooltip` 显示提示。聚焦时按 Esc 可收起提示。按下鼠标、Enter 或空格时会先收起提示，避免遮住即将打开的浮层。
+
+[`PaneMotion`](../kotlin/ktpane-ui/src/dev/ktpane/ui/Motion.kt) 提供以毫秒计的共享时长。自定义动画可用 `tween(PaneMotion.Selection)`。开启减少动效后，切换状态时直接显示结果，保留点击、键盘操作和拖动时的反馈。
+
+| 场景 | 时长 |
+| --- | --- |
+| 按下、悬停、选中 | `Press` 85、`Hover` 130、`Selection` 155 |
+| 展开、浮层、导航 | `Expand` 205、`Overlay` 235、`Navigation` 310 |
+| 球体定位、粒子变形 | `Spatial` 540、`Morph` 620 |
 
 ## 宽度来自当前容器
 
@@ -125,15 +147,75 @@ fun ResponsiveEditor() {
 | `PaneButton` | `style` 可选 `Primary`、`Secondary`、`Quiet` 或 `Danger`。操作期间可设 `enabled = false` |
 | `PaneTextField` / `PaneTextArea` | 单行和多行输入。优先用状态接口。多行可通过 `onCaret` 获得 Compose 排版报告的插入点矩形、行数和选区末端 |
 | `PaneCheckbox` / `PaneSwitch` | 传入 `checked`、`label`，由调用方在 `onCheckedChange` 中保存变化 |
-| `PaneTabs` / `PaneRadioGroup` | 标签或单选组。传入非空文字列表、所选下标和 `onSelect`。聚焦时支持左右方向键 |
+| `PaneTabs` / `PaneRadioGroup` | 传入非空文字列表、所选下标和 `onSelect`。左右键同时移动焦点和选中项，Home 和 End 跳到首尾。单选组与 `PaneChoiceCards` 共用同心绘制的圆环和内点 |
+| `PaneAvatarGroup` | `overlap` 默认为头像直径的四分之一。宽度不足时，更多成员会归入 `+N`。悬停或聚焦头像可展开间距。名单可用 Esc、关闭按钮或外部点击收起，焦点回到 `+N` 后可按 Enter 重开 |
+| `PaneChip` | `onSelectedChange` 控制正文选择，`onRemove` 单独启用移除按钮。焦点在移除按钮时也可按 Delete 或退格键。用 `removeLabel` 指明要移除的内容 |
 | `PaneSelect` | 短列表下拉选择。保持下标在候选范围内。方向键移动焦点，Enter 确认，Escape 关闭 |
+| `PaneMultiSelect` | 用 `Set<Int>` 保存已选下标。点标签正文保留选项，点右侧关闭图标移除该项。`removeLabel = { "移除 $it" }` 可按选项生成可访问名称 |
+| `PaneInputOTP` | 用一个 `TextFieldState` 管理所有格子的选区、粘贴和退格。默认 6 位，可设 1–12 位。输入时只保留数字 0–9，保留前导零。填满并结束组词后调用 `onComplete` |
 | `PaneListItem` | 受控的可选条目，适用于列表和网格。支持第二行说明 |
 | `PaneProgress` | 传入 0 到 1 的比例。未知进度建议展示「处理中」等文字 |
-| `PaneTooltip` | 指针停留或键盘聚焦后延迟显示，适合解释控件用途 |
-| `PaneDialog` | 提供 `title`、`onDismissRequest`、`actions` 与正文。由调用方控制关闭和确认动作 |
+| `PanePopover` | 用于按钮旁的短表单。提交时调用内容块收到的关闭函数。Esc 关闭后可从原按钮重开。需要保留的草稿放在浮层外 |
 | `PaneToastHost` | 用 `rememberPaneToastState()` 建立状态，在 `Box` 最上层放置提示宿主。调用 `state.show("已完成")` 显示消息 |
 
 当前窗口内的重排会复用记忆的状态。输入法在组词时还没有提交最终文字，处理应用快捷键前应检查 `editor.composition`。跨平台输入和候选窗口位置的验收方法见[输入法对照台](ui-and-ime.md)。
+
+### 日期和跨月区间
+
+`PaneCalendar` 内嵌显示月份，`PaneDatePicker` 选定日期后收起浮层，`PaneDateRangePicker` 接收 `start` 和可空的 `end`。已有完整区间时，再点一天会得到新的起点和 `null` 终点。第二次点选即使早于起点，`onChange` 也会按从早到晚的顺序返回两个日期。
+
+三者共用固定六行的月历。相邻月份的可见日期为只读，仍会显示连续的选区。示例中 2027 年 12 月 29 日至 2028 年 1 月 4 日含首尾共 7 天，可来回切月查看。用 `minDate` 和 `maxDate` 限制范围，所选日期也需在范围内。
+
+| 日期网格聚焦后 | 操作 |
+| --- | --- |
+| 左右键、上下键 | 前后移动一天或一周 |
+| Home、End | 移至当月首日或末日 |
+| Page Up、Page Down | 切换月份。同时按 Shift 切换年份 |
+| Enter、空格 | 确认焦点所在日期 |
+
+通过 `weekdays` 传入从周一开始的七个短标签。要本地化切月按钮的名称和提示，可在月历外层使用 `CompositionLocalProvider(LocalPaneCalendarLabels provides PaneCalendarLabels("Previous month", "Next month")) { … }`。
+
+### 抽屉和焦点归还
+
+保留 `PaneDrawer`、`PaneSheet` 或带 `open` 参数的 `PaneDialog`，通过更改 `open` 控制显示。这样关闭时能完成退场动画，打开途中按 Esc 也能从当前位置收起。将同一个 `FocusRequester` 绑定到触发按钮并传给 `returnFocus`，关闭后即可用键盘继续操作。触发按钮需要保留在界面上。
+
+下例沿用第一段示例的导入，另需导入 `androidx.compose.ui.focus.FocusRequester` 和 `androidx.compose.ui.focus.focusRequester`。打开抽屉后按 Esc，再按 Enter 试试焦点是否回到了原按钮。
+
+```kotlin
+@Composable
+fun DisplayOptions() {
+    val trigger = remember { FocusRequester() }
+    var open by remember { mutableStateOf(false) }
+    var showTime by remember { mutableStateOf(true) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        PaneButton("显示选项", Modifier.focusRequester(trigger)) { open = true }
+        PaneText(if (showTime) "周末的徒步路线 · 10:42" else "周末的徒步路线")
+    }
+    PaneDrawer(
+        title = "显示选项",
+        open = open,
+        onDismissRequest = { open = false },
+        end = true,
+        returnFocus = trigger,
+        icon = PaneIcons.Filter,
+        description = "更改会立即应用到列表",
+        scrollBody = true,
+        footer = { PaneButton("完成") { open = false } },
+    ) {
+        PaneSwitch(showTime, "显示时间") { showTime = it }
+    }
+}
+```
+
+抽屉默认从布局起始侧滑入，宽度为 304 dp。`end = true` 切换至末侧。长表单可设置 `scrollBody = true`，只滚动标题和底栏之间的内容。自带滚动的列表和编辑器应保留默认的有限高度。在 `PaneDrawer` 详情页可分别试用左右两侧。另一个导航示例位于 `/layouts/navigation/`，在 600 和 960 dp 处切换布局。
+
+### 画布、球体与任务状态
+
+- `PaneCanvas` 默认显示点阵，`grid = true` 切换到网格。光斑跟随指针，离开时在最后位置淡出，重新进入时接着移动。设置 `glow = false` 可关闭光斑。
+- `PanePlanet` 按经度较短的方向转向新的 `selected` 点。转动中可改选或按住拖动，松开后有惯性。方向键微调，Home 回到选中点。提供 `onSelect` 后，Enter 选择离中心最近的可见点。陆地点阵只作示意。
+- `PaneThinkingOrbs` 根据 `PaneThinkingState` 在 10 种形态间过渡。用 `finish` 选择 `PaneOrbFinish.Dots`、`Links`、`Trails` 或 `Glyphs`，用 `label` 说明任务状态。`Done`、`Error` 和 `Idle` 抵达目标后停止运动。`playing = false` 暂停播放，暂停期间切换状态会直接显示新形态。
+
+升级时请检查对 `PaneThinkingState` 的穷尽式 `when`。原来的 `Searching`、`Reading`、`Writing`、`Done` 顺序保留，新增 `Thinking`、`Listening`、`Waiting`、`Solving`、`Error` 与 `Idle`。只处理原四种状态的代码需要补充分支。
 
 ## 开发刷新时保留指定状态
 

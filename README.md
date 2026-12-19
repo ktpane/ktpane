@@ -95,7 +95,7 @@ Packaging uses `cargo tauri` by default. Alternatively, set `KTPANE_TAURI_CLI` t
 - **macOS on Apple silicon** — Local testing covered generating standalone projects, changing a native window title, refreshing the frontend in the same process and building `hello` and Notes as `.app` bundles. Chinese input was tested manually in the Compose pane of the [IME lab](docs/ui-and-ime.md).
 - **Linux ARM64** — Installed Notes from a `.deb` in an isolated Debian desktop. Tested cancelling, opening, saving a copy and reopening it with the GTK file picker while offline, then uninstalled the app.
 - **Still to verify** — Windows desktop execution, macOS native file picker interaction and candidate window placement across displays and scale factors. See the [verification record](docs/verification.md) and [roadmap](docs/roadmap.md).
-- **Fonts** — Templates include a Noto Sans SC subset and its [font license](examples/ime-lab/webApp/composeResources/files/OFL.txt). Check coverage for additional scripts, rare characters and emoji.
+- **Fonts** — Templates bundle a Noto Sans SC subset, Noto Color Emoji and selected Noto Sans Symbols 2 glyphs for offline rendering. Check rare characters and additional scripts against the [bundled fonts](examples/ime-lab/webApp/composeResources/files).
 
 To run the CLI and input adapter tests from this checkout, use `cargo test --locked` and `node --test tests/compose-ime.test.mjs`. For a manual comparison of Compose and native WebView editing, run `ktpane --project examples/ime-lab dev`. The CLI also selects this lab by default from the repository root.
 

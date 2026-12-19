@@ -8,7 +8,7 @@ async page => {
  try {
  const urls=await (await tab.request.get(origin+"/assets/search.json")).json();
  const links=[...new Set(["/", "/components/", ...urls.map(n=>n.url.split("#")[0])])];
- const shots=["/","/layouts/workspace/","/components/","/components/menu/","/themes/builder/","/blocks/dashboard/","/charts/bar/","/templates/","/docs/","/sdk/","/docs/component-map/","/components/lane-board/","/charts/plot/"];
+ const shots=["/","/layouts/workspace/","/components/","/components/menu/","/components/emoji-picker/","/themes/builder/","/blocks/","/blocks/dashboard/","/charts/bar/","/templates/","/docs/","/sdk/","/docs/component-map/","/components/lane-board/","/charts/plot/"];
  for(const width of [1440,375,920]) {
  await tab.setViewportSize({width,height:880});
  for(const url of (width===920?shots:links)){
@@ -18,6 +18,20 @@ async page => {
   if(facts[0]>0) log.over.push([width,url,facts[0]]);
   if(facts[1]!==8) throw Error(url+' nav');
   if(facts[2].length)log.css.push([width,url,facts[2]]);
+  const rail = await tab.evaluate(() => {
+    const aside = document.querySelector(".docs-layout > .side");
+    if (!aside) return;
+    const rect = aside.getBoundingClientRect();
+    if (innerWidth <= 850) return rect.width ? "Visible mobile sidebar" : null;
+    const header = document.querySelector("header.top").getBoundingClientRect();
+    const footer = document.querySelector("footer").getBoundingClientRect();
+    const scroll = aside.querySelector(".side-scroll");
+    if (Math.abs(rect.top - header.bottom) > 1 || Math.abs(rect.bottom - footer.top) > 1 ||
+        getComputedStyle(aside).borderRightWidth === "0px" ||
+        !scroll || getComputedStyle(scroll).position !== "sticky" || scroll.clientHeight > innerHeight - header.height + 1)
+      return [rect.top, header.bottom, rect.bottom, footer.top, scroll?.clientHeight];
+  });
+  if(rail)log.css.push([width,url,rail]);
   if(shots.includes(url) && page.url().includes('screenshots')){
    if(await tab.locator('.viewer').count() && !["/"].includes(url))
     await tab.waitForFunction(()=>document.querySelector('iframe')?.contentWindow?.ktpaneReady,null,{timeout:3600}).catch(()=>{});

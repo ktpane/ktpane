@@ -1,5 +1,7 @@
 package dev.ktpane.app
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.*
@@ -32,7 +34,8 @@ fun PaneBubbleExample(english: Boolean) {
     val text = t("周六出发，记得带上水壶。\n集合地点在车站南门。\n如果下雨就改去美术馆。",
         "Bring water for Saturday.\nMeet at the station south gate.\nIf it rains, visit the art museum.")
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        PaneBubble(text, outgoing = outgoing, maxLines = if (expanded) Int.MAX_VALUE else 1)
+        PaneBubble(text, Modifier.animateContentSize(tween(if (paneReduceMotion()) 0 else 165)),
+            outgoing = outgoing, maxLines = if (expanded) Int.MAX_VALUE else 1)
         PaneButton(if (expanded) t("收起", "Less") else t("阅读全文", "Read more"),
             style = PaneButtonStyle.Secondary) { expanded = !expanded }
         PaneSwitch(outgoing, t("显示为我的消息", "Show as my message")) { outgoing = it }
@@ -65,7 +68,7 @@ fun PaneMessageScrollerExample(english: Boolean) {
     var follow by remember { mutableStateOf(true) }
     val rows = remember(count) { (1..count).toList() }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        PaneMessageScroller(rows, key = { it }, followLatest = follow,
+        PaneMessageScroller(rows, key = { it }, modifier = Modifier.height(244.dp), followLatest = follow,
             latestLabel = t("跳到最新", "Latest"), emptyText = t("暂无消息", "No messages")) { id ->
             PaneBubble(t("旅行备忘 ", "Travel note ") + id, outgoing = id % 2 == 0)
         }

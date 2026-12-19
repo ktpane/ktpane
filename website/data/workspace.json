@@ -179,8 +179,8 @@
     "examples": [
       {
         "title": "按需隐藏标签",
-        "note": "为各个模块提供不同的文字符号。隐藏标签后仍然可以用方向键切换模块。",
-        "code": "val items = listOf(\"文稿\", \"任务\", \"成员\")\nvar section by remember { mutableIntStateOf(0) }\nvar labels by remember { mutableStateOf(true) }\nRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {\n    PaneNavRail(items, section, symbols = listOf(\"D\", \"T\", \"M\"),\n        showLabels = labels) { section = it }\n    Column {\n        PaneCheckbox(labels, \"显示名称\") { labels = it }\n        PaneText(items[section])\n    }\n}"
+        "note": "隐藏标签后，悬停在符号上或用键盘聚焦可在侧面查看模块名。使用上下方向键切换模块，Home 和 End 跳到首尾。",
+        "code": "val items = listOf(\"文稿\", \"任务\", \"成员\")\nvar section by remember { mutableIntStateOf(0) }\nvar labels by remember { mutableStateOf(true) }\nRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {\n    PaneNavRail(items, section, icons = listOf(PaneIcons.Document, PaneIcons.Check, PaneIcons.People),\n        showLabels = labels) { section = it }\n    Column {\n        PaneCheckbox(labels, \"显示名称\") { labels = it }\n        PaneText(items[section])\n    }\n}"
       },
       {
         "title": "复用两种导航的选择",
@@ -192,7 +192,8 @@
       "items": "主要模块名称，建议使用简短且易区分的名称。",
       "selected": "当前选中的模块下标，非空列表须传入有效下标。",
       "modifier": "控制栏宽和位置。显示标签时默认宽 84 dp，隐藏时默认宽 54 dp。",
-      "symbols": "与名称一一对应的短文字符号。未提供的项目使用名称首字符。",
+      "symbols": "可选的文字简写。首字符重复且未提供图标时，用序号区分。",
+      "icons": "按栏目顺序传入矢量图标。缺少图标时使用文字简写。",
       "showLabels": "是否在符号下方显示模块名称。",
       "onSelect": "返回点击或键盘选中的模块下标，从 0 开始。"
     },

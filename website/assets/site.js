@@ -228,8 +228,11 @@ if ($(".toc")) {
   window.addEventListener("scroll", highlightSection, { passive: true });
   document.addEventListener("referencefilter", highlightSection);
   highlightSection();
-  const selected = $(".side [aria-current]");
-  if (selected) $(".side").scrollTop = selected.offsetTop - $(".side").clientHeight * 0.46;
+}
+const sidebarScroll = $(".side-scroll");
+if (sidebarScroll) {
+  const selected = $("[aria-current]", sidebarScroll);
+  if (selected) sidebarScroll.scrollTop = selected.offsetTop - sidebarScroll.clientHeight * 0.46;
 }
 
 const reference = $(".component-map");

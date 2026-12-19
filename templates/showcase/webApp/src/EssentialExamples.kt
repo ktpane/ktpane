@@ -43,9 +43,9 @@ fun PaneLabelExample(english: Boolean) {
     val target = remember { FocusRequester() }
     val value = remember { TextFieldState() }
     val name = if (english) "Project name" else "项目名称"
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.widthIn(max = 348.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         PaneLabel(name, target = target, required = true)
-        PaneTextField(value, Modifier.focusRequester(target), placeholder = if (english) "Enter a name" else "请输入名称",
+        PaneTextField(value, Modifier.fillMaxWidth().focusRequester(target), placeholder = if (english) "Enter a name" else "请输入名称",
             label = name)
         PaneButton(if (english) "Focus name" else "返回名称输入框", style = PaneButtonStyle.Secondary) {
             target.requestFocus()
@@ -71,9 +71,9 @@ fun PaneToggleExample(english: Boolean) {
 
 @Composable
 fun PaneMarkerExample(english: Boolean) {
-    val query = remember(english) { TextFieldState(if (english) "lake" else "湖") }
+    val query = remember(english) { TextFieldState("lake") }
     val line = if (english) "Lake guide · Walk from the lake to the lighthouse."
-        else "湖区指南 · 从湖畔出发，沿湖岸步行到灯塔。"
+        else "Lake 湖区指南 · 沿着湖岸走到 lakeside 灯塔。"
     var matchCase by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         PaneSearchField(query, placeholder = if (english) "Find text" else "查找文字",
@@ -96,7 +96,7 @@ fun PaneDirectionExample(english: Boolean) {
                     PaneText(if (rtl) "RTL" else "LTR")
                     PaneBadge("B")
                 }
-                PaneText("2026 / 04 / 18")
+                PaneDirection(rtl = false) { PaneText("2026 / 04 / 18") }
             }
         }
     }
@@ -153,14 +153,21 @@ fun PaneNavigationMenuExample(english: Boolean) {
 fun PaneSheetExample(english: Boolean) {
     var open by remember { mutableStateOf(false) }
     var format by remember { mutableIntStateOf(0) }
+    var draft by remember { mutableIntStateOf(0) }
     val formats = listOf("PDF", "HTML", "TXT")
     val trigger = remember { FocusRequester() }
     val title = if (english) "Export format" else "导出格式"
-    PaneButton(title + " · " + formats[format], Modifier.focusRequester(trigger)) { open = true }
+    PaneButton(title + " · " + formats[format], Modifier.focusRequester(trigger)) {
+        draft = format
+        open = true
+    }
     PaneSheet(open, title, { open = false }, returnFocus = trigger,
         closeLabel = if (english) "Close" else "关闭") {
-        PaneChoiceCards(formats, format) { format = it }
-        PaneButton(if (english) "Done" else "完成") { open = false }
+        PaneChoiceCards(formats, draft) { draft = it }
+        PaneButton(if (english) "Done" else "完成") {
+            format = draft
+            open = false
+        }
     }
 }
 

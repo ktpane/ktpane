@@ -95,6 +95,8 @@ fun PaneListExample(english: Boolean = false) {
     val state = rememberLazyListState()
     val scope = rememberCoroutineScope()
     var selected by remember { mutableIntStateOf(1) }
+    val reduced = paneReduceMotion()
+    val row = LocalPaneMetrics.current.controlHeight + 6.dp
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically) {
@@ -102,12 +104,13 @@ fun PaneListExample(english: Boolean = false) {
             val toEnd = state.canScrollForward
             val label = if (toEnd) t("跳至末页", "Last page") else t("回到首页", "First page")
             PaneButton(label, style = PaneButtonStyle.Secondary) {
-                scope.launch { state.animateScrollToItem(if (toEnd) pages.lastIndex else 0) }
+                val target = if (toEnd) pages.lastIndex else 0
+                scope.launch { if (reduced) state.scrollToItem(target) else state.animateScrollToItem(target) }
             }
         }
         PaneList(pages, key = { it }, state = state,
-            modifier = Modifier.fillMaxWidth().height(156.dp)) { page ->
-            PaneListItem(t("第 $page 页", "Page $page"), page == selected) { selected = page }
+            modifier = Modifier.fillMaxWidth().height(row * 4 + 12.dp)) { page ->
+            PaneListItem(t("第 $page 页", "Page $page"), page == selected, Modifier.heightIn(min = row)) { selected = page }
         }
     }
 }

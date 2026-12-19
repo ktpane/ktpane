@@ -3,6 +3,8 @@ import { test } from "node:test";
 import { protectComposition, protectTrailingNewline } from "../runtime/web/compose-ime.mjs";
 
 const key = "androidx.compose.ui.platform.setBaseAndExtent_$external_fun";
+const rangesKey = "androidx.compose.ui.platform.getTargetRanges_$external_fun";
+const frameKey = "org.w3c.dom.requestAnimationFrame_$external_fun";
 
 function setup() {
   const writes = [];
@@ -22,13 +24,13 @@ function setup() {
 }
 
 function blink() {
-  const rangesKey = "androidx.compose.ui.platform.getTargetRanges_$external_fun";
   const imports = { js_code: { [key]: () => {}, [rangesKey]: event => event.ranges } };
   protectTrailingNewline(imports);
   const actual = { isCollapsed: true };
   const node = {
     nodeType: 3, data: "abc\n", length: 4,
-    parentElement: { matches: selector => selector === "div.compose-backing-field" },
+    // A multi-node field cannot safely host a marker. Exercise the range fallback.
+    parentElement: { matches: selector => selector === "div.compose-backing-field", childNodes: [{}, {}] },
     getRootNode: () => ({ getSelection: () => actual }),
   };
   function select(requested, received) {
@@ -43,6 +45,44 @@ function blink() {
   }
   return { select, input, node };
 }
+
+test("skip stale Blink offsets during multiline replacement and resume at the next valid caret", () => {
+  const writes = [];
+  const imports = { js_code: {
+    [key]: (...args) => writes.push(args),
+    "androidx.compose.ui.platform.getTargetRanges_$external_fun": event => event.ranges,
+  } };
+  protectTrailingNewline(imports);
+  const set = imports.js_code[key];
+  const node = { nodeType: 3, length: 4, data: "周末🌈",
+    parentElement: { matches: selector => selector === ".compose-backing-field" || selector === "div.compose-backing-field" } };
+  const native = { nodeType: 3, length: 4, data: "note", parentElement: { matches: () => false } };
+  const selection = {};
+  set(selection, node, 0, node, 20);
+  set(selection, node, 20, node, 0);
+  assert.equal(writes.length, 0);
+  node.data = "周末🌈\n\n徒步👩‍💻";
+  node.length = node.data.length;
+  const caret = [selection, node, node.length, node, node.length];
+  set(...caret);
+  set(selection, native, 0, native, 20);
+  assert.deepEqual(writes, [caret, [selection, native, 0, native, 20]]);
+});
+
+test("a shorter single-line value can replace a longer selection in a Compose span", () => {
+  const writes = [];
+  const imports = { js_code: {
+    [key]: (...args) => writes.push(args),
+    "androidx.compose.ui.platform.getTargetRanges_$external_fun": event => event.ranges,
+  } };
+  protectTrailingNewline(imports);
+  const span = { matches: selector => selector === ".compose-backing-field" };
+  const text = { nodeType: 3, parentElement: span, data: "州", length: 1 };
+  const set = imports.js_code[key];
+  set(null, text, 0, text, 2);
+  set(null, text, 1, text, 1);
+  assert.deepEqual(writes, [[null, text, 1, text, 1]]);
+});
 
 test("correct a snapped caret only on the next matching edit of the same field", () => {
   const { select, input, node } = blink();
@@ -70,6 +110,75 @@ test("leave unsnapped, intentional and unrelated ranges intact", () => {
   node.data = "abcd";
   select(4, 3);
   assert.deepEqual(input(3, 3), [3, 3]);
+});
+
+test("only a plain multiline Enter checkpoint runs ahead of the next native event", async () => {
+  const js = { [key]() {}, [rangesKey]: e => e.ranges, [frameKey]: () => 42 };
+  protectTrailingNewline({ js_code: js });
+  const listeners = {};
+  const field = {
+    matches: s => s === "div.compose-backing-field",
+    addEventListener(type, handler, capture) {
+      assert.equal(type, "keydown");
+      listeners[capture ? "before" : "after"] = handler;
+    },
+  };
+  const node = { nodeType: 3, data: "abc", length: 3, parentElement: field };
+  js[key](null, node, 1, node, 1);
+  const seen = [];
+  function dispatch(props) {
+    listeners.before({ currentTarget: field, key: "Enter", ...props });
+    const id = js[frameKey](globalThis, () => seen.push("processed"));
+    listeners.after();
+    return id;
+  }
+  for (const opts of [{ key: "a" }, { ctrlKey: true }, { metaKey: true }, { isComposing: true },
+    { keyCode: 229 }, { defaultPrevented: true }]) {
+    assert.equal(dispatch(opts), 42);
+  }
+  assert.equal(dispatch({}), 0);
+  assert.equal(js[frameKey](globalThis, () => {}), 42);
+  assert.deepEqual(seen, []);
+  await Promise.resolve();
+  assert.deepEqual(seen, ["processed"]);
+});
+
+test("line-end protection owns only its marker and releases it on blur or navigation", () => {
+  const field = new EventTarget();
+  field.matches = s => s === "div.compose-backing-field";
+  const selection = {};
+  const original = "文\u200b\n";
+  const node = field.firstChild = {
+    nodeType: 3, data: original, parentElement: field,
+    get length() { return this.data.length; },
+    appendData(text) { this.data += text; },
+    deleteData(i, n) { this.data = this.data.slice(0, i) + this.data.slice(i + n); },
+    getRootNode: () => ({ getSelection: () => selection }),
+    ownerDocument: { createRange: () => ({
+      setStart() {},
+      setEnd(container, offset) { this.endContainer = container; this.endOffset = offset; },
+    }) },
+  };
+  const js = {
+    [rangesKey]: event => event.ranges,
+    [key](s, anchor, start, focus, end) {
+      const actual = i => i === node.length && node.data.endsWith("\n") ? i - 1 : i;
+      Object.assign(s, { anchorNode: anchor, focusNode: focus, anchorOffset: actual(start),
+        focusOffset: actual(end), isCollapsed: start === end });
+    },
+  };
+  protectTrailingNewline({ js_code: js });
+  const select = (a, b) => js[key](selection, node, a, node, b);
+  select(3, 3);
+  select(3, 3);
+  assert.equal(selection.anchorOffset, 3);
+  assert.equal(node.data, original + "\u200b");
+  field.dispatchEvent(new Event("blur"));
+  assert.equal(node.data, original);
+  select(0, 3);
+  assert.equal(selection.focusOffset, 3);
+  select(1, 1);
+  assert.equal(node.data, original);
 });
 
 test("only Compose selection writes inside the composing field are skipped", () => {

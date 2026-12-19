@@ -1,9 +1,14 @@
 package dev.ktpane.app
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.unit.*
 import dev.ktpane.ui.*
 
@@ -19,7 +24,8 @@ fun PanePlanetExample(english: Boolean) {
         PanePlanet(cities, diameter = 180.dp, selected = city,
             label = if (english) "Service regions" else "服务区域") { city = it }
         PaneTabs(cities.map { it.label }, city) { city = it }
-        PaneText(cities[city].latitude.toString() + "°  ·  " + cities[city].longitude + "°")
+        PaneText(cities[city].latitude.toString() + "°  ·  " + cities[city].longitude + "°",
+            color = LocalPaneColors.current.muted, size = LocalPaneMetrics.current.caption)
     }
 }
 
@@ -56,8 +62,10 @@ fun PaneThinkingOrbsExample(english: Boolean) {
         else listOf("正在检索笔记", "正在阅读参考内容", "正在撰写摘要", "摘要已完成")
     var stage by remember { mutableIntStateOf(0) }
     var playing by remember { mutableStateOf(true) }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        PaneThinkingOrbs(PaneThinkingState.entries[stage], details[stage], playing = playing)
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        // Reserve the caption space so the orb stays put as the words change.
+        PaneThinkingOrbs(PaneThinkingState.entries[stage], details[stage],
+            Modifier.width(if (english) 276.dp else 238.dp), playing = playing, diameter = 112.dp)
         PaneTabs(labels, stage) { stage = it }
         PaneSwitch(playing, if (english) "Animate dots" else "动态粒子") { playing = it }
     }
@@ -67,9 +75,25 @@ fun PaneThinkingOrbsExample(english: Boolean) {
 fun PaneTiltCardExample(english: Boolean) {
     var enabled by remember { mutableStateOf(true) }
     var angle by remember { mutableFloatStateOf(10f) }
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(Modifier.widthIn(max = 350.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally) {
         PaneTiltCard(Modifier.padding(10.dp), enabled, angle) {
             Column(Modifier.width(224.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Canvas(Modifier.fillMaxWidth().height(78.dp)) {
+                    val w = size.width
+                    val h = size.height
+                    drawRect(Color(0xffceebe8))
+                    drawCircle(Color(0xffffbe6a), h * .23f, Offset(w * .68f, h * .33f))
+                    drawRect(Color(0xff4e949b), topLeft = Offset(0f, h * .57f),
+                        size = Size(w, h * .43f))
+                    val shore = Path().apply {
+                        moveTo(0f, 0f)
+                        cubicTo(w * .17f, h * .55f, w * .36f, h * .33f, w * .62f, h)
+                        lineTo(0f, h)
+                        close()
+                    }
+                    drawPath(shore, Color(0xff16494a))
+                }
                 PaneBadge(if (english) "Collection 04" else "专题 04")
                 PaneText(if (english) "Coastal walks" else "海岸漫步", size = LocalPaneMetrics.current.title)
                 PaneText(if (english) "12 photographs" else "12 张照片")

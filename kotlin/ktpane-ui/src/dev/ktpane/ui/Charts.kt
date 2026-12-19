@@ -1,5 +1,7 @@
 package dev.ktpane.ui
 
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
@@ -33,7 +35,7 @@ fun PaneLineChart(
     modifier: Modifier = Modifier,
     title: String = "",
     unit: String = "",
-    height: Dp = 180.dp,
+    height: Dp = Dp.Unspecified,
     loading: Boolean = false,
     error: String? = null,
     selected: Int? = null,
@@ -51,7 +53,7 @@ fun PaneAreaChart(
     modifier: Modifier = Modifier,
     title: String = "",
     unit: String = "",
-    height: Dp = 180.dp,
+    height: Dp = Dp.Unspecified,
     loading: Boolean = false,
     error: String? = null,
     selected: Int? = null,
@@ -70,7 +72,7 @@ fun PaneBarChart(
     modifier: Modifier = Modifier,
     title: String = "",
     unit: String = "",
-    height: Dp = 180.dp,
+    height: Dp = Dp.Unspecified,
     loading: Boolean = false,
     error: String? = null,
     selected: Int? = null,
@@ -89,7 +91,7 @@ fun PaneDonutChart(
     modifier: Modifier = Modifier,
     title: String = "",
     unit: String = "",
-    height: Dp = 180.dp,
+    height: Dp = Dp.Unspecified,
     loading: Boolean = false,
     error: String? = null,
     selected: Int? = null,
@@ -107,6 +109,14 @@ private enum class ChartKind(val zh: String, val en: String) {
 
 private fun number(value: Double) = if (value == 0.0) "0" else value.toString().removeSuffix(".0")
 
+// Interpolated ticks can expose floating-point noise (e.g. 3.6 and 8.2).
+// Keep the full source values for the readout, table and domain endpoints.
+internal fun plotMidpoint(low: Double, high: Double): Double {
+    val mid = low * .5 + high * .5
+    val rounded = round(mid * 1000) / 1000
+    return if (rounded > low && rounded < high) rounded else mid
+}
+
 private fun percentage(value: Double, total: Double): String {
     val tenths = (value / total * 1000).roundToInt()
     return when {
@@ -116,14 +126,69 @@ private fun percentage(value: Double, total: Double): String {
     }
 }
 
-private fun PaneColors.seriesColor(index: Int): Color {
+internal fun PaneColors.seriesColor(index: Int): Color {
     val dark = surface.luminance() < 0.4f
-    return when (index % 5) {
+    return when (index) {
+        0 -> accent
         1 -> if (dark) Color(0xffffb570) else Color(0xffc6631e)
         2 -> if (dark) Color(0xff91bbff) else Color(0xff406cbe)
         3 -> if (dark) Color(0xffd3a6f5) else Color(0xff9156b9)
         4 -> if (dark) Color(0xfffa98ae) else Color(0xffb4436a)
-        else -> accent
+        else -> Color.hsl((index * 137f + 105f) % 360f, .57f, if (dark) .68f else .43f)
+    }
+}
+
+/** Width-based defaults avoid a flat strip on desktop. Explicit plotting heights take precedence. */
+internal fun BoxWithConstraintsScope.plotHeight(height: Dp, minimum: Dp): Dp {
+    if (height.isSpecified && height.value.isFinite()) return height.coerceAtLeast(minimum)
+    val natural = (maxWidth * .22f + 128.dp).coerceIn(190.dp, 320.dp)
+    return if (constraints.hasBoundedHeight) minOf(natural, (maxHeight - 116.dp).coerceAtLeast(minimum)) else natural
+}
+
+@Composable
+internal fun PlotReadout(text: String) {
+    val colors = LocalPaneColors.current
+    val reduce = paneReduceMotion()
+    val flash = remember { Animatable(0f) }
+    LaunchedEffect(text, reduce) {
+        if (!reduce) {
+            flash.snapTo(1f)
+            flash.animateTo(0f, tween(220))
+        }
+    }
+    val alpha = if (reduce) 0f else flash.value
+    Row(Modifier.fillMaxWidth().background(
+        lerp(colors.canvas, colors.tint, alpha), RoundedCornerShape(7.dp))
+        .padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+        PaneText(text, color = colors.ink, weight = FontWeight.Medium, size = 13.sp)
+    }
+}
+
+@Composable
+internal fun PlotMessage(message: String, error: Boolean, plotHeight: Dp, tableOnly: Boolean) {
+    // Keep room for the canvas, its reading and its keyboard hint while the
+    // data is unavailable. A compact table has no canvas to reserve.
+    val colors = LocalPaneColors.current
+    val metrics = LocalPaneMetrics.current
+    val minimum = if (tableOnly) metrics.controlHeight else plotHeight + 68.dp
+    Box(Modifier.fillMaxWidth().heightIn(min = minimum)
+        .background(if (error) colors.danger.copy(alpha = .06f) else colors.canvas,
+            RoundedCornerShape(metrics.radius))
+        .padding(12.dp), contentAlignment = Alignment.Center) {
+        PaneText(message, color = if (error) colors.danger else colors.muted)
+    }
+}
+
+@Composable
+internal fun PlotTable(visible: Boolean, content: @Composable ColumnScope.() -> Unit) {
+    if (paneReduceMotion()) {
+        if (visible) Column(Modifier.fillMaxWidth(), content = content)
+    } else {
+        AnimatedVisibility(visible,
+            enter = expandVertically(tween(PaneMotion.Expand), expandFrom = Alignment.Top) + fadeIn(tween(PaneMotion.Hover)),
+            exit = shrinkVertically(tween(PaneMotion.Selection), shrinkTowards = Alignment.Top) + fadeOut(tween(110))) {
+            Column(Modifier.fillMaxWidth(), content = content)
+        }
     }
 }
 
@@ -190,14 +255,17 @@ private fun Chart(
         return number(v) + suffix + ratio
     }
     BoxWithConstraints(modifier.fillMaxWidth()) {
+        val plotHeight = plotHeight(height, 112.dp)
         val valueWidth = maxWidth * .52f
         val small = maxWidth < 188.dp
         val tableOnly = small || (kind == ChartKind.Bar &&
-            5.dp * points.size > if (horizontal) height else maxWidth - 64.dp)
+            5.dp * points.size > if (horizontal) plotHeight else maxWidth - 64.dp)
         val hasRows = visible.isNotEmpty() && !loading && failure == null
         val showTable = hasRows && (expanded || tableOnly || message != null)
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        val scroll = if (constraints.hasBoundedHeight) Modifier.verticalScroll(rememberScrollState()) else Modifier
+        Column(Modifier.fillMaxWidth().then(scroll), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth().heightIn(min = LocalPaneMetrics.current.controlHeight),
+                verticalAlignment = Alignment.CenterVertically) {
                 PaneText(name, Modifier.weight(1f), weight = FontWeight.SemiBold)
                 if (hasRows && !tableOnly && message == null) {
                     PaneButton(if (expanded) t("收起表格", "Hide data") else t("数据表", "View data"),
@@ -205,16 +273,15 @@ private fun Chart(
                 }
             }
             if (message != null) {
-                PaneText(message, Modifier.padding(vertical = 8.dp),
-                    color = if (failure == null) colors.muted else colors.danger)
+                PlotMessage(message, failure != null && !loading, plotHeight, tableOnly)
             } else if (!tableOnly && active != null) {
                 val readout = label(active) + "    " + value(active)
-                PaneText(readout, color = colors.accent, weight = FontWeight.Medium, maxLines = 2)
+                PlotReadout(readout)
                 val hint = t("悬停或聚焦后用方向键逐项查看", "Hover or focus and use arrow keys")
                 val plot = remember(kind, points, visible, total, horizontal, baseline) {
                     Plot(kind, points, visible, total, horizontal, baseline)
                 }
-                ChartCanvas(plot, height, active, readout, name + ". " + hint, ::select)
+                ChartCanvas(plot, plotHeight, active, readout, name + ". " + hint, ::select)
                 if (kind == ChartKind.Bar && plot.series.size > 1) {
                     Row(Modifier.horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -239,11 +306,12 @@ private fun Chart(
                     }
                 }
             }
-            if (showTable) {
+            PlotTable(showTable) {
+                if (!hasRows) return@PlotTable
                 visible.forEach { i ->
                     val source = remember(i) { androidx.compose.foundation.interaction.MutableInteractionSource() }
                     Row(Modifier.fillMaxWidth().controlFrame(source, selected = i == active)
-                        .clickable(source, indication = null) { select(i) }.padding(8.dp),
+                        .clickable(source, indication = null, role = Role.Button) { select(i) }.padding(8.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         PaneText((if (i == active) "› " else "") + label(i), Modifier.weight(1f), size = 13.sp)
                         PaneText(value(i), Modifier.widthIn(max = valueWidth), size = 13.sp,
@@ -256,7 +324,7 @@ private fun Chart(
 }
 
 @Composable
-private fun SeriesKey(index: Int, name: String) {
+internal fun SeriesKey(index: Int, name: String) {
     val colors = LocalPaneColors.current
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(10.dp).background(colors.seriesColor(index), RoundedCornerShape(3.dp)))
@@ -429,7 +497,8 @@ private fun DrawScope.drawCartesian(frame: Frame, active: Int, colors: PaneColor
     val base = frame.axis(plot.baseline)
     with(frame) {
         val ticks = mutableListOf<Double>()
-        for (value in listOf(0.0, plot.baseline, plot.minimum, plot.maximum)) {
+        val midpoint = plotMidpoint(plot.minimum, plot.maximum)
+        for (value in listOf(0.0, plot.baseline, plot.minimum, plot.maximum, midpoint)) {
             val axis = axis(value)
             if (ticks.any { abs(axis(it) - axis) < (if (horizontal) 48 else 17) * dp }) continue
             ticks += value
@@ -452,7 +521,8 @@ private fun DrawScope.drawCartesian(frame: Frame, active: Int, colors: PaneColor
             val category = plot.data[plot.groups[g].first()].label
             with(labels) {
                 if (horizontal) label(category, left - 7 * dp, pos, left - 10 * dp, alignEnd = true)
-                else label(category, pos, bottom + 12 * dp, min(48 * dp, span * stride / plot.groups.size - 2 * dp))
+                else label(category, pos, bottom + 12 * dp,
+                    min(180 * dp, span * stride / plot.groups.size - 4 * dp))
             }
         }
         if (plot.bars) {

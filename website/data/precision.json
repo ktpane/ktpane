@@ -194,7 +194,7 @@
   "PaneEmojiPicker": {
     "title": "表情选择器",
     "summary": "从应用提供的表情集合中按名称、符号或类别查找。",
-    "advice": "用 PaneEmoji(glyph, name, group) 保留文本名称和可选分类。Tab 聚焦按钮，回车选择。模板字体为子集，部分 emoji 可能缺字或以单色显示，请保留名称帮助识别。",
+    "advice": "用 PaneEmoji(glyph, name, group) 提供表情、可搜索的名称和分类。按 Tab 聚焦表情，按回车选中。模板内置 Noto Color Emoji，离线也能显示彩色表情。请为读屏用户保留文字名称。",
     "usage": "val items = listOf(PaneEmoji(\"😊\", \"微笑\"), PaneEmoji(\"☀️\", \"晴天\"))\nvar chosen by remember { mutableStateOf<String?>(null) }\nPaneEmojiPicker(items, chosen) { chosen = it }",
     "examples": [
       {

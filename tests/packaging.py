@@ -18,6 +18,7 @@ OUT = ROOT / "target/package-qa"
 PACKAGE = tomllib.loads((ROOT / "Cargo.toml").read_text("utf-8"))["package"]
 NAME = f"{PACKAGE['name']}-{PACKAGE['version']}"
 FONT = "examples/ime-lab/webApp/composeResources/files/"
+FONT_LICENSES = ("OFL.txt", "OFL-emoji.txt", "OFL-symbols.txt")
 TAURI = "templates/base/src-tauri/"
 CANARY = b"ktpane-packaging-canary-do-not-embed"
 EXE = "ktpane.exe" if os.name == "nt" else "ktpane"
@@ -54,7 +55,9 @@ def package(temp):
         "runtime/web/ktpane.mjs",
         "examples/ime-lab/kotlin",
         "examples/ime-lab/kotlin.bat",
-        FONT + "OFL.txt",
+        *(FONT + name for name in FONT_LICENSES),
+        FONT + "noto-emoji.woff2",
+        FONT + "noto-symbols.woff2",
         FONT + "noto-sc.woff2",
         "kotlin/ktpane-sdk/tests/Bridge.kt",
         "kotlin/ktpane-sdk/tests/bridge.mjs",
@@ -243,7 +246,8 @@ def archive(cli, source, host, temp):
         gzip.GzipFile(filename="", mode="wb", fileobj=out, mtime=0, compresslevel=9) as gz,
         tarfile.open(fileobj=gz, mode="w") as tar,
     ):
-        for path in (cli, source / "LICENSE", source / "NOTICE", source / FONT / "OFL.txt"):
+        licenses = [source / FONT / filename for filename in FONT_LICENSES]
+        for path in (cli, source / "LICENSE", source / "NOTICE", *licenses):
             data = path.read_bytes()
             member = tarfile.TarInfo(path.name)
             member.mode, member.size = (0o755 if path == cli else 0o644), len(data)

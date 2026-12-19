@@ -12,12 +12,18 @@
       if (!available) return;
       const width = size || available;
       const scale = scaleBox.value === "auto" ? Math.min(1, available / width) : Number(scaleBox.value);
+      const natural = $("iframe", v)?.contentWindow?.ktpanePreviewHeight;
+      if (natural > 0) {
+        const height = Math.max(156, Math.ceil((natural + 12) * scale));
+        v.style.setProperty("--content-height", height + "px");
+      }
       pane.style.width = Math.round(width * scale) + "px";
       pane.style.setProperty("--frame-width", width + "px");
       pane.style.setProperty("--frame-scale", scale);
-      pane.style.setProperty("--frame-height", Math.floor(stage.clientHeight / scale) + "px");
+      const height = Math.floor(stage.clientHeight / scale);
+      pane.style.setProperty("--frame-height", height + "px");
       stage.classList.toggle("panning", width * scale > available + 1);
-      $(".width-read", v).textContent = width + " px";
+      $(".width-read", v).textContent = width + " × " + height + " px";
       $(".resize-edge", v).setAttribute("aria-valuenow", width);
       $(".resize-edge", v).setAttribute("aria-valuemax", "2560");
       $$("[data-size],[data-width]", lab).forEach(b => {
@@ -54,7 +60,10 @@
       url.searchParams.set("scale",scaleBox.value);
       copyText(url.href);
     };
-    v.addEventListener("preview-ready",dimensions);
+    v.addEventListener("preview-ready", () => {
+      $("iframe", v).contentWindow.addEventListener("ktpane-content-resize", dimensions);
+      dimensions();
+    });
     new ResizeObserver(dimensions).observe(stage);
     v.measure(Number(params.get("width")));
   });

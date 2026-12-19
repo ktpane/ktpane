@@ -1,5 +1,6 @@
 package dev.ktpane.ui
 
+import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -12,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.*
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.semantics.*
@@ -43,15 +45,25 @@ private fun Modifier.disclosure(open: Boolean, toggle: () -> Unit) = semantics {
 @Composable
 private fun DisclosureMark(open: Boolean) {
     val color = LocalPaneColors.current.muted
-    Canvas(Modifier.size(14.dp)) {
+    val reveal = selectionProgress(open, PaneMotion.Expand)
+    Canvas(Modifier.size(14.dp).graphicsLayer { rotationZ = 90f * reveal }) {
         val mid = size.width / 2
         val delta = mid * .65f
         val a = mid - delta
         val b = mid + delta
-        val points = if (open) listOf(Offset(a, mid - delta / 2), Offset(mid, mid + delta / 2), Offset(b, mid - delta / 2))
-            else listOf(Offset(mid - delta / 2, a), Offset(mid + delta / 2, mid), Offset(mid - delta / 2, b))
+        val points = listOf(Offset(mid - delta / 2, a), Offset(mid + delta / 2, mid), Offset(mid - delta / 2, b))
         for (i in 0..1) drawLine(color, points[i], points[i + 1], 1.7.dp.toPx(), StrokeCap.Round)
     }
+}
+
+// Keep the same subtree when the user's motion preference changes.
+@Composable
+internal fun DisclosureBody(open: Boolean, content: @Composable () -> Unit) {
+    val reduced = paneReduceMotion()
+    AnimatedVisibility(open,
+        enter = if (reduced) EnterTransition.None else expandVertically(tween(PaneMotion.Expand), Alignment.Top) + fadeIn(tween(145)),
+        exit = if (reduced) ExitTransition.None else shrinkVertically(tween(PaneMotion.Selection), Alignment.Top) + fadeOut(tween(100))
+    ) { content() }
 }
 
 /** The caller owns expanded indices as well as any state that should survive closing a section. */
@@ -86,9 +98,11 @@ fun PaneAccordion(
                 PaneText(title, Modifier.weight(1f), weight = FontWeight.Medium)
                 DisclosureMark(open)
             }
-            if (open) key(index) {
-                Column(Modifier.fillMaxWidth().padding(metrics.gap),
-                    verticalArrangement = Arrangement.spacedBy(metrics.gap)) { content(index) }
+            key(index) {
+                DisclosureBody(open) {
+                    Column(Modifier.fillMaxWidth().padding(metrics.gap),
+                        verticalArrangement = Arrangement.spacedBy(metrics.gap)) { content(index) }
+                }
             }
         }
     }
@@ -104,7 +118,8 @@ fun PaneBreadcrumb(
     val keys = remember(items.size) { List(items.lastIndex.coerceAtLeast(0)) { FocusRequester() } }
     val scroll = rememberScrollState()
     LaunchedEffect(items.lastOrNull(), scroll.maxValue) { scroll.scrollTo(scroll.maxValue) }
-    Row(modifier.horizontalScroll(scroll), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.heightIn(min = LocalPaneMetrics.current.controlHeight).horizontalScroll(scroll),
+        verticalAlignment = Alignment.CenterVertically) {
         items.forEachIndexed { i, item ->
             if (i != 0) PaneText("/", color = LocalPaneColors.current.muted)
             if (i == items.lastIndex) {
@@ -160,7 +175,7 @@ fun PanePagination(
                 if (enabled) setProgress { move(it.toInt().coerceIn(1, pageCount)); true }
             }.focusable(enabled)
             .then(if (focused) Modifier.border(2.dp, colors.accent, shape) else Modifier)
-            .padding(8.dp), weight = FontWeight.Medium)
+            .widthIn(min = 54.dp).padding(8.dp), weight = FontWeight.Medium)
         PaneButton(if (english) "Next" else "下一页", enabled = enabled && page < pageCount,
             style = PaneButtonStyle.Secondary) { move(page + 1) }
     }
@@ -328,7 +343,7 @@ fun PaneSkeleton(
     require(lines > 0) { "lines must be positive" }
     val colors = LocalPaneColors.current
     val metrics = LocalPaneMetrics.current
-    val alpha = if (animated) {
+    val alpha = if (animated && !paneReduceMotion()) {
         val transition = rememberInfiniteTransition()
         transition.animateFloat(.45f, .95f,
             infiniteRepeatable(tween(850, easing = LinearEasing), RepeatMode.Reverse))
@@ -362,7 +377,7 @@ fun PaneSpinner(
 ) {
     require(size >= 8.dp) { "Spinner size must be at least 8 dp" }
     val colors = LocalPaneColors.current
-    val angle = if (animated) {
+    val angle = if (animated && !paneReduceMotion()) {
         val transition = rememberInfiniteTransition()
         transition.animateFloat(0f, 360f, infiniteRepeatable(tween(880, easing = LinearEasing)))
     } else null

@@ -2,6 +2,8 @@
 
 package dev.ktpane.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.*
 import androidx.compose.foundation.interaction.*
@@ -13,6 +15,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.*
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.platform.LocalDensity
@@ -60,7 +63,7 @@ private fun WorkspaceMenu(
     if (active.isEmpty()) return
     val keys = remember(commands.size) { commands.map { FocusRequester() } }
     Popup(position, onDismissRequest = close, properties = PopupProperties(focusable = true)) {
-        PaneCard(Modifier.width(224.dp).heightIn(max = 300.dp).onPreviewKeyEvent { event ->
+        PaneCard(Modifier.width(224.dp).heightIn(max = 300.dp).overlayEntrance(8.dp).onPreviewKeyEvent { event ->
             if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
             when (event.key) {
                 Key.Escape, Key.Tab -> close()
@@ -239,7 +242,7 @@ fun PaneHoverCard(
             shown = true
         }
         if (shown) Popup(nextToAnchor()) {
-            PaneCard(Modifier.width(width).hoverable(panel), padding = 14.dp, content = content)
+            PaneCard(Modifier.width(width).overlayEntrance(8.dp).hoverable(panel), padding = 14.dp, content = content)
         }
     }
 }
@@ -297,7 +300,12 @@ fun PaneScrollArea(
             val travel = (track - thumb).coerceAtLeast(1f)
             val shape = RoundedCornerShape(8.dp)
             val drag = rememberDraggableState { delta -> state.dispatchRawDelta(delta * max / travel) }
-            Box(Modifier.align(Alignment.CenterEnd).width(10.dp).fillMaxHeight().background(colors.line, shape)
+            val trackSource = remember { MutableInteractionSource() }
+            val hovered by trackSource.collectIsHoveredAsState()
+            val active = state.isScrollInProgress || hovered || focused
+            val shade = if (active) colors.muted else colors.muted.copy(alpha = .52f)
+            val fill = if (paneReduceMotion()) shade else animateColorAsState(shade, tween(PaneMotion.Selection)).value
+            Box(Modifier.align(Alignment.CenterEnd).width(12.dp).fillMaxHeight().hoverable(trackSource)
                 .pointerInput(travel, max) {
                     detectTapGestures { pos ->
                         val ratio = ((pos.y - thumb / 2) / travel).coerceIn(0f, 1f)
@@ -305,10 +313,29 @@ fun PaneScrollArea(
                     }
                 }) {
                 Box(Modifier.offset { IntOffset(0, (state.value.toFloat() / max * travel).toInt()) }
-                    .fillMaxWidth().height(with(density) { thumb.toDp() }).background(colors.muted, shape)
-                    .pointerHoverIcon(PointerIcon.Hand).draggable(drag, Orientation.Vertical))
+                    .fillMaxWidth().height(with(density) { thumb.toDp() })
+                    .pointerHoverIcon(PointerIcon.Hand).draggable(drag, Orientation.Vertical)
+                    .padding(horizontal = 3.dp).background(fill, shape))
             }
         }
+    }
+}
+
+// Keep the next tab and the adjacent content visible. Prefer the outer
+// edge of the rail and flip at the viewport boundary, including in RTL.
+private class BesideRail(private val gap: Int) : PopupPositionProvider {
+    override fun calculatePosition(
+        anchorBounds: IntRect, windowSize: IntSize,
+        layoutDirection: LayoutDirection, popupContentSize: IntSize,
+    ): IntOffset {
+        val left = anchorBounds.left - gap - popupContentSize.width
+        val right = anchorBounds.right + gap
+        val limit = (windowSize.width - popupContentSize.width).coerceAtLeast(0)
+        val end = if (layoutDirection == LayoutDirection.Ltr) right else left
+        val start = if (layoutDirection == LayoutDirection.Ltr) left else right
+        val y = anchorBounds.top + (anchorBounds.height - popupContentSize.height) / 2
+        return IntOffset(if (start in 0..limit) start else end.coerceIn(0, limit),
+            y.coerceIn(0, (windowSize.height - popupContentSize.height).coerceAtLeast(0)))
     }
 }
 
@@ -325,7 +352,7 @@ fun PaneSidebar(
     DestinationList(items, selected, modifier, title, badges, null, true, onSelect)
 }
 
-/** Compact navigation. Supply local text symbols, or use the first character of each label. */
+/** Icons take priority over symbols. Always keep the complete accessible label. */
 @Composable
 fun PaneNavRail(
     items: List<String>,
@@ -333,10 +360,18 @@ fun PaneNavRail(
     modifier: Modifier = Modifier,
     symbols: List<String> = emptyList(),
     showLabels: Boolean = true,
+    icons: List<ImageVector> = emptyList(),
     onSelect: (Int) -> Unit,
 ) {
-    DestinationList(items, selected, modifier, "", emptyMap(), symbols, showLabels, onSelect)
+    DestinationList(items, selected, modifier, "", emptyMap(), symbols, showLabels, onSelect, icons)
 }
+
+/** Keep the original positional callback form. */
+@Composable
+fun PaneNavRail(
+    items: List<String>, selected: Int, modifier: Modifier, symbols: List<String>,
+    showLabels: Boolean, onSelect: (Int) -> Unit,
+) = PaneNavRail(items, selected, modifier, symbols, showLabels, emptyList(), onSelect)
 
 @Composable
 private fun DestinationList(
@@ -348,12 +383,24 @@ private fun DestinationList(
     symbols: List<String>?,
     showLabels: Boolean,
     onSelect: (Int) -> Unit,
+    icons: List<ImageVector> = emptyList(),
 ) {
     require(items.isEmpty() || selected in items.indices)
     val colors = LocalPaneColors.current
     val metrics = LocalPaneMetrics.current
     val keys = remember(items.size) { items.map { FocusRequester() } }
     val width = if (symbols == null) 210.dp else if (showLabels) 84.dp else 54.dp
+    // One owner shared by pointer and keyboard. Leaving a hovered item must
+    // not reopen a dismissed hint for the previously focused item.
+    var hintTarget by remember(items, showLabels) { mutableIntStateOf(-1) }
+    var hint by remember(items, showLabels) { mutableIntStateOf(-1) }
+    LaunchedEffect(hintTarget) {
+        hint = -1
+        if (hintTarget >= 0) {
+            delay(400)
+            hint = hintTarget
+        }
+    }
     Column(modifier.width(width).background(colors.surface, RoundedCornerShape(metrics.radius))
         .selectableGroup().padding(5.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         if (title.isNotBlank()) PaneText(title, Modifier.padding(metrics.gap).semantics { heading() },
@@ -383,10 +430,45 @@ private fun DestinationList(
                     badges[i]?.let { PaneBadge(it) }
                 }
             } else {
-                Column(target.semantics { contentDescription = item }, horizontalAlignment = Alignment.CenterHorizontally) {
-                    PaneText(symbols.getOrNull(i) ?: item.take(1), color = textColor,
-                        size = 17.sp, weight = FontWeight.SemiBold, maxLines = 1)
-                    if (showLabels) PaneText(item, size = metrics.caption, color = textColor, maxLines = 1)
+                val icon = icons.getOrNull(i)
+                if (!showLabels) LaunchedEffect(source, item) {
+                    source.interactions.collect { event ->
+                        when (event) {
+                            is HoverInteraction.Enter, is FocusInteraction.Focus -> hintTarget = i
+                            is HoverInteraction.Exit, is FocusInteraction.Unfocus ->
+                                if (hintTarget == i) hintTarget = -1
+                            else -> Unit
+                        }
+                    }
+                }
+                Box(Modifier.onPreviewKeyEvent {
+                    if (hintTarget >= 0 && it.type == KeyEventType.KeyDown && it.key == Key.Escape) {
+                        hintTarget = -1
+                        true
+                    } else false
+                }) {
+                    Column(target.semantics { contentDescription = item }, horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)) {
+                        if (icon != null) {
+                            PaneIcon(icon, tint = textColor)
+                        } else {
+                            val initial = splitGlyphs(item).substringBefore('\u0000')
+                            val symbol = symbols.getOrNull(i) ?: if (items.count { it.startsWith(initial) } > 1)
+                                (i + 1).toString() else initial
+                            PaneText(symbol, Modifier.clearAndSetSemantics {}, color = textColor,
+                                size = 17.sp, weight = FontWeight.SemiBold, maxLines = 1)
+                        }
+                        if (showLabels) PaneText(item, Modifier.clearAndSetSemantics {},
+                            size = metrics.caption, color = textColor, maxLines = 1)
+                    }
+                    if (hint == i && hintTarget == i) {
+                        val gap = with(LocalDensity.current) { 6.dp.roundToPx() }
+                        Popup(remember(gap) { BesideRail(gap) }) {
+                            PaneText(item, Modifier.widthIn(max = 200.dp).overlayEntrance()
+                                .background(colors.ink, RoundedCornerShape(7.dp)).padding(8.dp, 6.dp),
+                                color = colors.surface, size = metrics.caption)
+                        }
+                    }
                 }
             }
         }
@@ -411,7 +493,7 @@ fun PaneInspector(
     }, padding = metrics.gap + 4.dp) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             PaneText(title, Modifier.weight(1f).semantics { heading() }, weight = FontWeight.SemiBold)
-            if (onClose != null) PaneButton(closeLabel, style = PaneButtonStyle.Quiet, onClick = onClose)
+            if (onClose != null) PaneIconButton(PaneIcons.Close, closeLabel, onClick = onClose)
         }
         PaneSeparator(Modifier.padding(vertical = metrics.gap))
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(metrics.gap), content = content)
@@ -452,7 +534,9 @@ fun PaneDocumentTabs(
                 val active = doc.id == selected
                 val source = remember { MutableInteractionSource() }
                 val shape = RoundedCornerShape(LocalPaneMetrics.current.radius)
-                Row(Modifier.background(if (active) colors.tint else colors.surface, shape)
+                val target = if (active) colors.tint else colors.surface
+                val fill = if (paneReduceMotion()) target else animateColorAsState(target, tween(PaneMotion.Hover)).value
+                Row(Modifier.background(fill, shape)
                     .border(1.dp, if (active) colors.accent else colors.line, shape),
                     verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.focusRequester(keys[i]).onPreviewKeyEvent { event ->
@@ -474,13 +558,12 @@ fun PaneDocumentTabs(
                     }.controlFrame(source)
                         .semantics { if (doc.dirty) stateDescription = if (english) "Unsaved" else "未保存" }
                         .selectable(active, source, null, role = Role.Tab) { onSelect(doc.id) }
-                        .widthIn(max = 210.dp).padding(horizontal = 10.dp, vertical = 8.dp)) {
+                        .widthIn(max = 210.dp).padding(horizontal = 7.dp, vertical = 8.dp)) {
                         PaneText((if (doc.dirty) "• " else "") + doc.title, maxLines = 1,
                             color = if (active) colors.accent else colors.ink)
                     }
-                    PaneButton("×", Modifier.semantics {
-                        contentDescription = (if (english) "Close " else "关闭") + doc.title
-                    }, style = PaneButtonStyle.Quiet) { request(doc.id) }
+                    PaneIconButton(PaneIcons.Close, (if (english) "Close " else "关闭") + doc.title,
+                        Modifier.size(28.dp)) { request(doc.id) }
                 }
             }
         }

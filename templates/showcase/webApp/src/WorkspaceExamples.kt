@@ -94,7 +94,7 @@ fun PaneScrollAreaExample(english: Boolean = false) {
     var compact by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         PaneSwitch(compact, t("缩小高度", "Shorter view")) { compact = it }
-        PaneScrollArea(height = if (compact) 112.dp else 190.dp, state = scroll) {
+        PaneScrollArea(height = if (compact) 118.dp else 204.dp, state = scroll) {
             repeat(28) { i ->
                 PaneText(t("活动记录 ", "Activity ") + (i + 1) + t(" · 文档已更新", " · Updated document"))
             }
@@ -129,7 +129,8 @@ fun PaneNavRailExample(english: Boolean = false) {
     var index by remember { mutableIntStateOf(0) }
     var labels by remember { mutableStateOf(true) }
     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        PaneNavRail(items, index, symbols = listOf("D", "T", "M"), showLabels = labels) { index = it }
+        PaneNavRail(items, index, showLabels = labels,
+            icons = listOf(PaneIcons.Document, PaneIcons.Check, PaneIcons.People)) { index = it }
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             PaneSwitch(labels, t("显示名称", "Show labels")) { labels = it }
             PaneText(t("当前模块 · ", "Current view · ") + items[index])

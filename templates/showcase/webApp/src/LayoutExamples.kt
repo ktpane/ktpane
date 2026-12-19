@@ -32,7 +32,7 @@ fun PaneGridExample(english: Boolean = false) {
             PaneBadge(t("已选 $count 项", "$count selected"), Modifier.padding(top = 6.dp))
         }
         PaneGrid(names.indices.toList(), key = { it }, minCellWidth = minimum,
-            modifier = Modifier.fillMaxWidth().height(164.dp), spacing = 8.dp) { id ->
+            modifier = Modifier.fillMaxWidth().heightIn(max = 222.dp), spacing = 8.dp) { id ->
             PaneCard(Modifier.fillMaxWidth(), padding = 4.dp) {
                 PaneListItem(names[id], id in selected) {
                     selected = if (id in selected) selected - id else selected + id

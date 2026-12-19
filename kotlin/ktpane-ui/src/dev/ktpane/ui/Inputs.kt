@@ -2,6 +2,7 @@ package dev.ktpane.ui
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.*
@@ -17,13 +18,22 @@ import androidx.compose.material3.SliderState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.*
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.input.pointer.*
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.*
 import kotlinx.coroutines.flow.drop
 import kotlin.math.roundToInt
@@ -218,6 +228,7 @@ fun PaneMultiSelect(
     searchPlaceholder: String = "搜索选项",
     emptyText: String = "无匹配选项",
     enabled: Boolean = true,
+    removeLabel: (String) -> String = { "移除$it" },
     onSelectionChange: (Set<Int>) -> Unit,
 ) {
     val indices = selected.filterTo(mutableSetOf()) { it in options.indices }
@@ -226,9 +237,9 @@ fun PaneMultiSelect(
         verticalArrangement = Arrangement.spacedBy(gap)) {
         indices.sorted().forEach { index ->
             key(index) {
-                PaneButton(options[index] + " ×", enabled = enabled, style = PaneButtonStyle.Secondary) {
-                    onSelectionChange(indices - index)
-                }
+                PaneChip(options[index], modifier = Modifier.align(Alignment.CenterVertically),
+                    enabled = enabled, removeLabel = removeLabel(options[index]),
+                    onRemove = { onSelectionChange(indices - index) })
             }
         }
         ActionPopup(label, Modifier, enabled, 280.dp, gap) { fromEnd, _ ->
@@ -238,6 +249,14 @@ fun PaneMultiSelect(
         }
     }
 }
+
+/** Preserve callers passing all eight original arguments positionally. */
+@Composable
+fun PaneMultiSelect(
+    options: List<String>, selected: Set<Int>, modifier: Modifier, label: String, searchPlaceholder: String,
+    emptyText: String, enabled: Boolean, onSelectionChange: (Set<Int>) -> Unit,
+) = PaneMultiSelect(options, selected, modifier, label, searchPlaceholder, emptyText, enabled,
+    removeLabel = { "移除$it" }, onSelectionChange = onSelectionChange)
 
 @Composable
 fun PaneToggleGroup(
@@ -336,19 +355,63 @@ fun PaneInputOTP(
     val colors = LocalPaneColors.current
     val source = remember { MutableInteractionSource() }
     val latest by rememberUpdatedState(onComplete)
-    BasicTextField(
-        state = state, modifier = modifier.fieldStyle(source, enabled, label),
-        enabled = enabled, interactionSource = source, lineLimits = TextFieldLineLimits.SingleLine,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-        inputTransformation = InputTransformation {
-            val original = asCharSequence().toString()
-            val digits = original.filter { it in '0'..'9' }.take(limit)
-            if (original != digits) replace(0, original.length, digits)
-        },
-        textStyle = LocalTextStyle.current.copy(color = colors.ink, letterSpacing = 4.sp),
-        cursorBrush = SolidColor(colors.accent),
-        decorator = { inner -> FieldContents(state.text.isEmpty(), "–".repeat(length), inner) }
-    )
+    val focused by source.collectIsFocusedAsState()
+    val metrics = LocalPaneMetrics.current
+    val density = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
+    val style = LocalTextStyle.current.copy(color = Color.Transparent, fontSize = metrics.body,
+        letterSpacing = 0.sp, textDirection = TextDirection.Ltr)
+    val digit = rememberTextMeasurer().measure("0", style).size.width
+    val shape = RoundedCornerShape(metrics.radius)
+    // Keep a single native editing surface for selection, paste and backspace.
+    // The decorative slots share the same digit pitch and never create tab stops.
+    BoxWithConstraints(modifier.alpha(if (enabled) 1f else .45f)) {
+        val width = minOf(maxWidth, 48.dp * limit)
+        val pitch = width / limit
+        val spacing = with(density) { (pitch - digit.toDp()).coerceAtLeast(0.dp).toSp() }
+        BasicTextField(
+            state = state, modifier = Modifier.width(width).semantics { contentDescription = label },
+            enabled = enabled, interactionSource = source, lineLimits = TextFieldLineLimits.SingleLine,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            inputTransformation = InputTransformation {
+                val original = asCharSequence().toString()
+                val digits = original.filter { it in '0'..'9' }.take(limit)
+                if (original != digits) replace(0, original.length, digits)
+            },
+            textStyle = style.copy(letterSpacing = spacing),
+            cursorBrush = SolidColor(Color.Transparent),
+            decorator = { inner ->
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
+                    inner()
+                    Row(Modifier.fillMaxWidth().clearAndSetSemantics {}) {
+                        repeat(limit) { index ->
+                            val position = if (layoutDirection == LayoutDirection.Rtl) limit - index - 1 else index
+                            val active = focused && state.selection.collapsed &&
+                                state.selection.end.coerceAtMost(limit - 1) == position
+                            val selected = position in state.selection.min until state.selection.max
+                            val emphasis = selectionProgress(active || selected)
+                            Box(Modifier.weight(1f).heightIn(min = metrics.controlHeight + 6.dp)
+                                .padding(horizontal = minOf(2.dp, pitch / 12))
+                                .background(if (selected) colors.tint else colors.surface, shape)
+                                .border(if (active) 2.dp else 1.dp, lerp(colors.line, colors.accent, emphasis), shape),
+                                contentAlignment = Alignment.Center) {
+                                val value = state.text.getOrNull(position)
+                                if (value != null) {
+                                    PaneText(value.toString(), weight = FontWeight.SemiBold, maxLines = 1)
+                                } else {
+                                    Canvas(Modifier.matchParentSize()) {
+                                        val half = Offset(minOf(3.dp.toPx(), size.width * .19f), 0f)
+                                        drawLine(colors.muted.copy(alpha = .5f), center - half, center + half,
+                                            strokeWidth = 1.5.dp.toPx(), cap = StrokeCap.Round)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        )
+    }
     LaunchedEffect(state, length, enabled) {
         if (enabled) snapshotFlow { if (state.composition == null) state.text.toString() else null }
             .drop(1).collect { code ->

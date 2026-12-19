@@ -72,6 +72,24 @@ KTPANE_CHECK_GEOMETRY=1 KTPANE_SKIKO_NATIVE=1 cargo run --locked --manifest-path
 
 运行 `node --test tests/compose-ime.test.mjs` 可检查保护范围、结束组词和失焦后的恢复。此单元测试不启动系统输入法。
 
+### Chromium 换行后的拼音
+
+Compose Web 使用可编辑的 `div` 接收多行输入。文本为 `abc\n` 时，Chromium 可能将光标从偏移 4 退到 3。只改写 `beforeinput` 的目标范围可以纠正 Compose 接收的坐标，但浏览器仍可能在上一行开始组词，下一次预编辑更新又触发一次 `compositionstart`。
+
+[Runtime](../runtime/web/compose-ime.mjs) 在 Blink 中核对真实选区。只有多行输入节点以换行结尾、浏览器将末端退回一个位置时，才在同一 DOM 文本节点末尾临时添加 U+200B，再恢复选区。定位字符在选区外，受 DOM Range 跟踪。首次输入、选区离开末尾或失焦时只移除这次添加的字符。文末的 Delete 不能删除定位字符。无法在单一节点恢复位置时，保留针对下一次输入的范围补偿。
+
+Compose 1.13 会合并同一帧的输入事件，组词事件可能使同帧的 Enter 被跳过。Runtime 仅在多行输入框处理普通 Enter 时，将对应的 Wasm 输入检查提前到微任务。选词中的回车、带 Ctrl、Meta 或 Alt 的快捷键和普通动画仍使用原来的调度。
+
+运行[官网输入测试](../tests/website-ime.mjs)时，Chromium 按 `n → ni → nih → niha → nihao` 更新预编辑，再提交「你好」。核对组词只开始一次、每一步的光标位置和文本、连续空行、取消重试、选区及删除。[Notes 测试](../tests/notes-smoke.mjs)还核对传给模拟宿主的原始文稿，包括最后一个换行符。系统拼音候选窗口的位置和真实选词仍需在对应平台验证。
+
+### Chromium 选区替换
+
+在分栏编辑器中全选较长的文稿，立即换成包含表情和空行的短文本。Blink 可能先将输入元素拆成多个节点，Compose 仍尝试把旧选区写回首个文本节点。旧偏移超过节点长度会触发 `IndexSizeError`，正文已变化，大纲和后续交互却停止更新。
+
+[输入适配](../runtime/web/compose-ime.mjs) 在 Blink 上跳过这次写入，条件是选区两端指向同一个 Compose 输入文本节点，且至少一个偏移超过当前长度。下次有效写入正常执行。[嵌入预览回归](../tests/website-preview-quality.mjs) 检查多行替换、大纲刷新和切换文件后的草稿保留。
+
+在单行的下拉搜索、带后缀的输入框和金额输入中，全选后用较短的值替换也会触发这一时序。保护范围同时覆盖 Compose 创建的单行 `span` 和多行 `div`。普通网页输入、有效选区及跨节点选区沿用浏览器原有行为，见[适配测试](../tests/compose-ime.test.mjs)与[输入交互回归](../tests/website-audit-input.mjs)。
+
 ## 早期独立样例的结果
 
 在 macOS 27.2.1、Kotlin Toolchain 0.15.0、CMP 1.13.0 下构建独立的 Wasm 样例。窗口为 940 × 600，设备像素比为 1。多行框为 450 × 110，字号 20 sp，行高 28 sp，样例内嵌 Noto Sans SC 测试字形。使用 `BasicTextField(state)` 和旧的 `TextFieldValue` 重载，分别记录结果。

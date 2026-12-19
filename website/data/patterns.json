@@ -173,13 +173,13 @@
   "PaneDialog": {
     "title": "对话框",
     "summary": "在当前窗口内展示需要确认的操作或简短表单。",
-    "advice": "删除文件等操作应在标题中写清对象，按钮明确说明后果。把 Esc 和取消都接到关闭逻辑，仅在确认按钮的回调里修改数据。",
-    "usage": "var open by remember { mutableStateOf(false) }\nPaneButton(\"查看说明\") { open = true }\nif (open) PaneDialog(\"导出说明\", onDismissRequest = { open = false },\n    actions = { PaneButton(\"知道了\") { open = false } }\n) { PaneText(\"导出内容包含当前视图中的所有列。\") }",
+    "advice": "保留 PaneDialog 调用，用 open 控制进出动画。把 Esc 和取消都接到关闭逻辑，仅在确认按钮的回调里修改数据。删除操作应明确说明对象与后果。",
+    "usage": "var open by remember { mutableStateOf(false) }\nPaneButton(\"查看说明\") { open = true }\nPaneDialog(open, \"导出说明\", onDismissRequest = { open = false },\n    actions = { PaneButton(\"知道了\") { open = false } }\n) { PaneText(\"导出内容包含当前视图中的所有列。\") }",
     "examples": [
       {
         "title": "确认移除附件",
         "note": "打开时焦点先落在对话框容器上，避免回车直接执行删除。点击取消或按 Esc 会保留附件。",
-        "code": "var open by remember { mutableStateOf(false) }\nvar attached by remember { mutableStateOf(true) }\nPaneButton(if (attached) \"移除附件\" else \"已移除\", enabled = attached) { open = true }\nif (open) PaneDialog(\"移除报价单？\", onDismissRequest = { open = false },\n    actions = {\n        PaneButton(\"取消\", style = PaneButtonStyle.Quiet) { open = false }\n        PaneButton(\"移除\", style = PaneButtonStyle.Danger) {\n            attached = false\n            open = false\n        }\n    }\n) { PaneText(\"移除后，本次邮件将不再附带报价单。\") }"
+        "code": "var open by remember { mutableStateOf(false) }\nvar attached by remember { mutableStateOf(true) }\nPaneButton(if (attached) \"移除附件\" else \"已移除\", enabled = attached) { open = true }\nPaneDialog(open, \"移除报价单？\", onDismissRequest = { open = false },\n    actions = {\n        PaneButton(\"取消\", style = PaneButtonStyle.Quiet) { open = false }\n        PaneButton(\"移除\", style = PaneButtonStyle.Danger) {\n            attached = false\n            open = false\n        }\n    }\n) { PaneText(\"移除后，本次邮件将不再附带报价单。\") }"
       },
       {
         "title": "重命名时保留原值",
@@ -188,7 +188,9 @@
       }
     ],
     "params": {
+      "open": "显示或收起对话框。保留旧版按条件创建的调用方式。",
       "title": "显示在顶部的标题，用来说明当前操作。",
+      "returnFocus": "退场后恢复焦点的触发按钮，应在关闭后仍存在。",
       "onDismissRequest": "收到关闭请求或按下 Esc 时调用，由调用方更新显示状态。",
       "actions": "底部靠末端排列的操作按钮，在 RowScope 中绘制。",
       "content": "正文或表单，在 ColumnScope 中绘制，内容超高时可滚动。"

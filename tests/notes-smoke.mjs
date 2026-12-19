@@ -150,11 +150,19 @@ async page => {
     await press("Enter");
     await has("第 2 行");
     const cdp = await app.context().newCDPSession(app);
-    for (const text of ["n", "ni", "nih", "nihao"]) {
+    const backing = app.locator(".compose-backing-field");
+    await backing.evaluate(field => {
+      field.compositionStarts = 0;
+      field.addEventListener("compositionstart", () => field.compositionStarts++);
+    });
+    for (const text of ["n", "ni", "nih", "niha", "nihao"]) {
       await cdp.send("Input.imeSetComposition", {
         text, selectionStart: text.length, selectionEnd: text.length
       });
       await has("第 " + (text.length + 1) + " 列");
+      check(await draft() === "abc\n" + text, "Pinyin preedit was misplaced: " + text);
+      check(await backing.evaluate(field => field.compositionStarts === 1),
+        "Pinyin input restarted during preedit: " + text);
     }
     await cdp.send("Input.insertText", { text: "你好" });
     await cdp.detach();
@@ -167,6 +175,11 @@ async page => {
     await has("已保存");
     check(await app.evaluate(() => window.notesHost.saves.at(-1) === "abc\n你好\nxyz"),
       "IME commit, newline or backspace changed the text passed to the host");
+    await press("Enter");
+    await press("Control+s");
+    await has("已保存");
+    check(await app.evaluate(() => window.notesHost.saves.at(-1) === "abc\n你好\nxyz\n"),
+      "A trailing newline must be saved without the browser caret marker");
     check(errors.length === 0, errors.join("\n"));
     return "KtPane Notes passed with a simulated desktop host";
   } finally {

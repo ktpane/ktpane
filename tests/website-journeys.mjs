@@ -84,8 +84,23 @@ async page => {
     await click(".bundle [data-copy]");
     const code=await clip();
     check("standalone source",code.includes("fun App()")&&code.includes("fun EditorPreview()")&&code.includes("PaneTheme { EditorPreview() }"));
-    await click("[data-view=code]"); check("view code",await el(".source").isVisible());
-    await click("[data-view=preview]"); await ready();
+    const editor=el(".viewer iframe");
+    await editor.evaluate(el=>el.contentWindow.editorMarker="mounted");
+    for(let i=0;i<10;i++){
+      await click("[data-view=code]");
+      if(!i)check("view code",await el(".source").isVisible());
+      // Let the hidden iframe report a zero-size root before showing it again.
+      await tab.waitForTimeout(100);
+      await click("[data-view=preview]"); await ready();
+      await tab.waitForFunction(()=>{
+        const f=document.querySelector(".viewer iframe"),w=f?.contentWindow;
+        const canvas=w?.document.querySelector("compose-component")?.firstElementChild?.shadowRoot?.querySelector("canvas");
+        return w?.editorMarker==="mounted" && w.ktpanePreviewWidth>0 && canvas &&
+          Math.abs(canvas.width-f.clientWidth*w.devicePixelRatio)<=1 &&
+          Math.abs(canvas.height-f.clientHeight*w.devicePixelRatio)<=1;
+      });
+    }
+    passed.push("editor survives ten code / preview switches");
     await open("/themes/builder/"); await ready();
     const frame = tab.frames().find(f=>f.url().includes("embed=1"));
     await frame.evaluate(()=>window.localMarker="mounted");

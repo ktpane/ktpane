@@ -1,4 +1,12 @@
 /* Shell, theme and documentation search */
+/* Site text and Kotlin snippets need a fallback outside the Compose canvas. */
+@font-face {
+  font-family: "KtPane Emoji";
+  src: local("Apple Color Emoji"), local("Segoe UI Emoji"), local("Noto Color Emoji"),
+    url("/showcase/composeResources/webapp.generated.resources/files/noto-emoji.woff2") format("woff2");
+  font-display: swap;
+  unicode-range: U+1F000-1FAFF, U+2600-26FF, U+2700-27BF, U+FE0F, U+200D;
+}
 :root {
   --bg: #fff;
   --ink: #151616;
@@ -12,7 +20,7 @@
   --tint: color-mix(in srgb, var(--accent-fg) 10%, var(--bg));
   --warn: #c63b37;
   --shadow: 0 2px 4px #101f1a06, 0 1px 2px #101f1a05;
-  --mono: "SFMono-Regular", Menlo, Consolas, monospace;
+  --mono: "SFMono-Regular", Menlo, Consolas, monospace, "KtPane Emoji";
   color-scheme: light;
 }
 :root[data-tone="ink"] {

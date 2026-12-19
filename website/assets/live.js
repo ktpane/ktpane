@@ -1,6 +1,23 @@
 "use strict";
 // Keep live Compose canvases close to the viewport. Plain docs and gallery need no Wasm.
 const players = $$(".viewer");
+// Keep space for floating panels, which Compose measures outside the normal flow.
+const overlayHeights = {
+  PaneAvatarGroup: 352,
+  PaneCommand: 440, PaneCommandDock: 364, PaneMenu: 310, PanePopover: 300,
+  PaneAlertDialog: 312, PaneDialog: 340, PaneDrawer: 336, PaneFeedback: 370,
+  PaneContextMenu: 320, PaneMenubar: 340, PaneSelect: 310, PaneCombobox: 360,
+  PaneSheet: 345, PaneShareSheet: 360, PaneTapMenu: 345, PaneTooltip: 210,
+  PaneDatePicker: 476, PaneDateTimePicker: 535, PaneDateRangePicker: 480,
+};
+function fitPreview(v, frame) {
+  if (!frame.isConnected || v.measure) return;
+  const measured = frame.contentWindow.ktpanePreviewHeight;
+  if (!Number.isFinite(measured) || measured <= 0) return;
+  const min = overlayHeights[v.dataset.component] || (v.dataset.sample ? 156 : 196);
+  const height = Math.max(min, Math.ceil(measured) + 12);
+  v.style.setProperty("--content-height", height + "px");
+}
 function restore(v) {
   const viewport = $(".viewport", v);
   clearTimeout(v.timeout);
@@ -45,8 +62,10 @@ function start(v) {
     if (!frame.isConnected) return;
     const fail = frame.contentDocument?.getElementById("loading")?.textContent.includes("无法启动");
     if (frame.contentWindow?.ktpaneReady) {
-      pending.hidden = true;
       syncTheme(v);
+      fitPreview(v, frame);
+      frame.contentWindow.addEventListener("ktpane-content-resize", () => fitPreview(v, frame));
+      pending.hidden = true;
       v.dispatchEvent(new Event("preview-ready"));
       return;
     }
@@ -108,7 +127,7 @@ function sizes(v, viewport) {
     if (v.measure) return;
     const width = viewport.clientWidth;
     if (!width) return;
-    $(".width-read", v).textContent = width + " px";
+    $(".width-read", v).textContent = width + " × " + viewport.clientHeight + " px";
     grip.setAttribute("aria-valuenow", width);
     grip.setAttribute("aria-valuemax", stage.clientWidth);
     const preset = width === stage.clientWidth ? "full" : String(width);
@@ -163,6 +182,7 @@ if (demo) {
     (b) =>
       (b.onclick = () => {
         const card = b.closest("article");
+        demo.style.removeProperty("--content-height");
         demo.dataset.component = card.dataset.component;
         $("#demo-title").textContent = demo.dataset.component;
         $("#demo-link").href = $("a", card).href;

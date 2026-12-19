@@ -1,8 +1,12 @@
 package dev.ktpane.ui
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -20,8 +24,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.*
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.*
@@ -31,7 +41,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -89,8 +98,12 @@ fun PaneButtonGroup(
             val enabled = i !in disabled
             val source = remember { MutableInteractionSource() }
             val focused by source.collectIsFocusedAsState()
+            val hovered by source.collectIsHoveredAsState()
+            val pressed by source.collectIsPressedAsState()
             val size = if (vertical) Modifier.fillMaxWidth() else Modifier
-            val fill = if (i == primary) colors.accent else colors.surface
+            val emphasis = selectionProgress(enabled && hovered, PaneMotion.Hover) + selectionProgress(enabled && pressed, PaneMotion.Press) * .6f
+            val fill = if (i == primary) lerp(colors.accent, colors.onAccent, .12f * emphasis)
+                else lerp(colors.surface, colors.tint, emphasis.coerceAtMost(1f))
             val foreground = if (i == primary) colors.onAccent else colors.ink
             Box(size.alpha(if (enabled) 1f else .45f).background(fill)
                 .then(if (focused) Modifier.border(2.dp, foreground) else Modifier)
@@ -223,15 +236,6 @@ fun PaneDirection(
 }
 
 @Composable
-private fun RestorePaneFocus(open: Boolean, target: FocusRequester?) {
-    var wasOpen by remember { mutableStateOf(false) }
-    LaunchedEffect(open) {
-        if (!open && wasOpen) target?.requestFocus()
-        wasOpen = open
-    }
-}
-
-@Composable
 fun PaneAlertDialog(
     open: Boolean,
     title: String,
@@ -244,9 +248,7 @@ fun PaneAlertDialog(
     returnFocus: FocusRequester? = null,
     onConfirm: () -> Unit,
 ) {
-    RestorePaneFocus(open, returnFocus)
-    if (!open) return
-    PaneDialog(title, onDismissRequest, actions = {
+    PaneDialog(open, title, onDismissRequest, returnFocus, actions = {
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(
             LocalPaneMetrics.current.gap, Alignment.End), verticalArrangement = Arrangement.spacedBy(
             LocalPaneMetrics.current.gap)) {
@@ -321,7 +323,7 @@ fun PaneNavigationMenu(
                     enter = false
                 }
             }
-            PaneCard(Modifier.fillMaxWidth(), padding = gap) {
+            PaneCard(Modifier.fillMaxWidth().overlayEntrance(), padding = gap) {
                 links.forEachIndexed { i, text ->
                     val selected = current == (index to i)
                     val source = remember { MutableInteractionSource() }
@@ -349,34 +351,37 @@ fun PaneSheet(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     require(maxHeight > 0.dp)
-    RestorePaneFocus(open, returnFocus)
-    if (!open) return
+    val progress = overlayProgress(open, returnFocus) ?: return
     val close = remember { FocusRequester() }
-    Dialog(onDismissRequest, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    val dismiss = { if (open) onDismissRequest() }
+    Dialog(dismiss, properties = panelDialogProperties()) {
         val colors = LocalPaneColors.current
         val metrics = LocalPaneMetrics.current
-        Column(Modifier.fillMaxSize().onKeyEvent { event ->
-            if (event.type == KeyEventType.KeyDown && event.key == Key.Escape) {
-                onDismissRequest()
-                true
-            } else false
-        }) {
-            Spacer(Modifier.weight(1f).fillMaxWidth().focusProperties { canFocus = false }
-                .clickable(onClick = onDismissRequest))
+        val inset = metrics.inset.coerceIn(12.dp, 18.dp)
+        val radius = metrics.radius + 8.dp
+        Column(Modifier.fillMaxSize().overlayInput(open)
+            .drawBehind { drawRect(Color.Black.copy(alpha = .36f * progress.value)) }
+            .onKeyEvent { event ->
+                if (event.type == KeyEventType.KeyDown && event.key == Key.Escape) {
+                    dismiss()
+                    true
+                } else false
+            }) {
+            Spacer(Modifier.weight(1f).fillMaxWidth().clearAndSetSemantics {}
+                .focusProperties { canFocus = false }.clickable(onClick = dismiss))
             Column(Modifier.fillMaxWidth().heightIn(max = maxHeight)
-                .clip(RoundedCornerShape(topStart = metrics.radius, topEnd = metrics.radius))
-                .background(colors.surface).semantics { paneTitle = title }.padding(metrics.inset),
-                verticalArrangement = Arrangement.spacedBy(metrics.gap)) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    PaneText(title, Modifier.weight(1f).semantics { heading() }, weight = FontWeight.Bold, maxLines = 2)
-                    PaneButton(closeLabel, Modifier.focusRequester(close),
-                        style = PaneButtonStyle.Quiet, onClick = onDismissRequest)
+                .graphicsLayer { translationY = (1f - progress.value) * size.height }
+                .clip(RoundedCornerShape(topStart = radius, topEnd = radius))
+                .background(colors.surface).semantics { paneTitle = title }) {
+                Box(Modifier.padding(start = inset, end = inset / 2, top = 10.dp, bottom = 10.dp)) {
+                    PanelHeading(title, closeLabel, close, dismiss)
                 }
-                Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(metrics.gap), content = content)
+                PaneSeparator()
+                Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState())
+                    .padding(inset), verticalArrangement = Arrangement.spacedBy(metrics.gap), content = content)
             }
         }
-        LaunchedEffect(Unit) { close.requestFocus() }
+        LaunchedEffect(open) { if (open) close.requestFocus() }
     }
 }
 
@@ -398,17 +403,15 @@ fun PaneChoiceCards(
             val current = index == selected
             val enabled = index !in disabled
             val source = remember { MutableInteractionSource() }
-            val color = if (current) colors.accent else colors.line
+            val progress = selectionProgress(current)
+            val color = lerp(colors.line, colors.accent, progress)
             Row(Modifier.fillMaxWidth().border(1.dp, color, RoundedCornerShape(metrics.radius))
                 .controlFrame(source, enabled, current)
                 .moveInGroup(active, focus, index, vertical = true, select = onSelect)
                 .selectable(current, source, null, enabled, Role.RadioButton) { onSelect(index) }
                 .padding(metrics.gap + 4.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(metrics.gap)) {
-                Box(Modifier.size(16.dp).border(1.dp, if (current) colors.accent else colors.muted, CircleShape),
-                    contentAlignment = Alignment.Center) {
-                    if (current) Spacer(Modifier.size(8.dp).background(colors.accent, CircleShape))
-                }
+                RadioIndicator(progress)
                 Column(Modifier.weight(1f)) {
                     PaneText(label, weight = FontWeight.Medium)
                     descriptions[index]?.let { PaneText(it, color = colors.muted, size = metrics.caption) }
@@ -435,21 +438,29 @@ fun PaneProgressButton(
     val source = remember { MutableInteractionSource() }
     val clickable = !busy && enabled
     val shape = RoundedCornerShape(LocalPaneMetrics.current.radius)
+    val amount = progress?.coerceIn(0f, 1f) ?: 0f
+    val shown = if (paneReduceMotion() || !busy) amount else animateFloatAsState(amount, tween(PaneMotion.Hover)).value
     Column(modifier.alpha(if (enabled || busy) 1f else .45f)
         .clip(shape).background(if (busy) colors.surface else colors.accent)
+        .drawBehind {
+            if (busy && progress != null) {
+                val width = size.width * shown
+                val x = if (layoutDirection == LayoutDirection.Rtl) size.width - width else 0f
+                drawRect(colors.tint, Offset(x, 0f), Size(width, size.height))
+                drawRect(colors.accent, Offset(x, size.height - 3.dp.toPx()), Size(width, 3.dp.toPx()))
+            }
+        }
         .border(1.dp, if (busy) colors.line else colors.accent, shape)
-        .controlFrame(source, enabled = true)
+        .then(if (clickable) Modifier.controlFrame(source) else Modifier)
         .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
         .clickable(source, LocalIndication.current, enabled = clickable, role = Role.Button, onClick = onClick)
-        .heightIn(min = LocalPaneMetrics.current.controlHeight)
+        .heightIn(min = LocalPaneMetrics.current.controlHeight + 4.dp)
         .padding(horizontal = 12.dp, vertical = gap), horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)) {
         if (!busy) PaneText(label, color = colors.onAccent, weight = FontWeight.Medium)
         else if (progress == null) PaneSpinner(busyLabel, size = 16.dp)
         else {
-            val value = progress.coerceIn(0f, 1f)
-            PaneText("$busyLabel " + (value * 100).toInt() + "%")
-            PaneProgress(value, Modifier.width(128.dp))
+            PaneText("$busyLabel " + (amount * 100).toInt() + "%")
         }
     }
 }
@@ -580,12 +591,10 @@ fun PaneShare(
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(gap),
                         verticalArrangement = Arrangement.spacedBy(gap)) {
                         pending.forEach { email ->
-                            PaneButton("$email ×", Modifier.semantics {
-                                contentDescription = t("移除 $email", "Remove $email")
-                            }, enabled = !busy, style = PaneButtonStyle.Secondary) {
+                            PaneChip(email, enabled = !busy, removeLabel = t("移除 $email", "Remove $email"), onRemove = {
                                 pending = pending - email
                                 failure = null
-                            }
+                            })
                         }
                     }
                 }
@@ -621,17 +630,21 @@ fun PaneShare(
                             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap),
                                 verticalArrangement = Arrangement.spacedBy(gap)) {
                                 PaneText(member.email, Modifier.widthIn(min = 118.dp).align(Alignment.CenterVertically))
-                                if (member.locked || index < 0 || onRoleChange == null) {
-                                    PaneBadge(member.role, Modifier.align(Alignment.CenterVertically))
-                                } else {
-                                    PaneSelect(roles, index, Modifier.width(124.dp).semantics {
-                                        contentDescription = member.email
-                                    }, enabled = !busy) { onRoleChange(member, roles[it]) }
-                                }
-                                if (!member.locked && onRemove != null) {
-                                    PaneButton(t("移除", "Remove"), Modifier.semantics {
-                                        contentDescription = t("移除", "Remove") + " " + member.email
-                                    }, enabled = !busy, style = PaneButtonStyle.Danger) { onRemove(member) }
+                                // Keep the role and removal action together when the email needs its own line.
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(gap),
+                                    verticalArrangement = Arrangement.spacedBy(gap)) {
+                                    if (member.locked || index < 0 || onRoleChange == null) {
+                                        PaneBadge(member.role, Modifier.align(Alignment.CenterVertically))
+                                    } else {
+                                        PaneSelect(roles, index, Modifier.width(124.dp).semantics {
+                                            contentDescription = member.email
+                                        }, enabled = !busy) { onRoleChange(member, roles[it]) }
+                                    }
+                                    if (!member.locked && onRemove != null) {
+                                        PaneButton(t("移除", "Remove"), Modifier.semantics {
+                                            contentDescription = t("移除", "Remove") + " " + member.email
+                                        }, enabled = !busy, style = PaneButtonStyle.Danger) { onRemove(member) }
+                                    }
                                 }
                             }
                         }

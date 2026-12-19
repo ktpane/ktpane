@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.unit.dp
 import dev.ktpane.ui.*
 import kotlinx.coroutines.delay
@@ -83,33 +85,34 @@ fun PaneDialogExample(english: Boolean = false) {
     fun t(zh: String, en: String) = if (english) en else zh
     var open by remember { mutableStateOf(false) }
     var deleted by remember { mutableStateOf(false) }
+    val trigger = remember { FocusRequester() }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (deleted) {
             PaneText(t("草稿已移到回收站", "Draft moved to trash"))
-            PaneButton(t("恢复草稿", "Restore draft")) { deleted = false }
+            PaneButton(t("恢复草稿", "Restore draft"), Modifier.focusRequester(trigger)) { deleted = false }
         } else {
             PaneText(t("草稿 · 周末旅行计划", "Draft · Weekend plans"))
-            PaneButton(t("删除草稿", "Delete draft"), style = PaneButtonStyle.Danger) {
+            PaneButton(t("删除草稿", "Delete draft"), Modifier.focusRequester(trigger), style = PaneButtonStyle.Danger) {
                 open = true
             }
         }
     }
-    if (open) {
-        PaneDialog(
-            title = t("删除草稿？", "Delete draft?"),
-            onDismissRequest = { open = false },
-            actions = {
-                PaneButton(t("取消", "Cancel"), style = PaneButtonStyle.Secondary) {
-                    open = false
-                }
-                PaneButton(t("删除", "Delete"), style = PaneButtonStyle.Danger) {
-                    deleted = true
-                    open = false
-                }
+    PaneDialog(
+        open = open,
+        returnFocus = trigger,
+        title = t("删除草稿？", "Delete draft?"),
+        onDismissRequest = { open = false },
+        actions = {
+            PaneButton(t("取消", "Cancel"), style = PaneButtonStyle.Secondary) {
+                open = false
             }
-        ) {
-            PaneText(t("将「周末旅行计划」移到回收站。", "Move “Weekend plans” to the trash."))
+            PaneButton(t("删除", "Delete"), style = PaneButtonStyle.Danger) {
+                deleted = true
+                open = false
+            }
         }
+    ) {
+        PaneText(t("将「周末旅行计划」移到回收站。", "Move “Weekend plans” to the trash."))
     }
 }
 

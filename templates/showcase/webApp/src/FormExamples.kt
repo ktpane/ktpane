@@ -3,6 +3,7 @@ package dev.ktpane.app
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.ktpane.ui.*
@@ -44,7 +45,7 @@ fun PaneNotificationExample(english: Boolean = false) {
     fun t(zh: String, en: String) = if (english) en else zh
     val queue = remember { PaneNoticeQueue() }
     var result by remember { mutableStateOf("") }
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             PaneButton(t("归档","Archive")) {
                 result = t("已归档","Archived")
@@ -54,7 +55,14 @@ fun PaneNotificationExample(english: Boolean = false) {
                 queue.show(t("空间不足","No space left"), PaneNoticeKind.Error)
             }
         }
-        PaneText(result)
-        PaneNotification(queue, dismissLabel = t("关闭","Dismiss"))
+        val colors = LocalPaneColors.current
+        PaneText(result.ifEmpty { t("重复归档会合并为一条通知。", "Repeated archives share one notice.") },
+            color = if (result.isEmpty()) colors.muted else colors.accent)
+        Box(Modifier.fillMaxWidth().heightIn(min = 108.dp), contentAlignment = Alignment.Center) {
+            if (queue.hasPending) PaneNotification(queue, Modifier.fillMaxWidth(), dismissLabel = t("关闭","Dismiss"))
+            else PaneCard(Modifier.fillMaxWidth()) {
+                PaneText(t("没有待处理的通知", "No pending notices"), color = colors.muted)
+            }
+        }
     }
 }

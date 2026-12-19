@@ -9,6 +9,8 @@ import subprocess
 from build import DIST, HERE, ORDER, CAT, SRC, read_catalog
 from sections import NAV
 from comparison import REFERENCES
+from catalog_images import TONES, TILES, dimensions, name as sheet_name
+from previews import SHEET_ROWS
 
 
 class Page(HTMLParser):
@@ -17,6 +19,7 @@ class Page(HTMLParser):
         self.ids = set()
         self.links = []
         self.examples = []
+        self.cards = []
         self.nav = []
         self.in_nav = False
         self.feed(path.read_text())
@@ -35,6 +38,8 @@ class Page(HTMLParser):
             link = attrs.get("href", attrs.get("src"))
             if link and not urlsplit(link).scheme:
                 self.links.append(link)
+        if "data-sheet" in attrs:
+            self.cards.append((attrs["aria-label"], int(attrs["data-sheet"]), int(attrs["data-row"])))
         if "data-sample" in attrs:
             self.examples.append((attrs["data-component"], attrs["data-sample"]))
 
@@ -61,6 +66,24 @@ def check():
             row = next(x for x in entries if x["url"] == CAT[name]["url"])
             assert term in row["text"], (term, name)
     packaged = DIST / "showcase/composeResources/webapp.generated.resources/files"
+    assert (DIST / "showcase/boot.mjs").read_bytes() == (HERE / "wasm/boot.mjs").read_bytes()
+    for module in ("compose-ime.mjs", "ktpane.mjs"):
+        assert (DIST / "showcase" / module).read_bytes() == (HERE.parent / "runtime/web" / module).read_bytes(), module
+    assert (DIST / "showcase/boot.mjs").read_bytes() == (HERE / "wasm/boot.mjs").read_bytes()
+    assert pages["/components/"].cards == [
+        ("试用 " + n, *divmod(i, SHEET_ROWS)) for i, n in enumerate(ORDER)
+    ]
+    for tone in TONES:
+        for i in range(TILES):
+            file = sheet_name(i, tone) + ".webp"
+            image = (HERE / "assets/previews" / file).read_bytes()
+            assert dimensions(image) == (1280, 384 * SHEET_ROWS), file
+            assert (DIST / "assets/previews" / file).read_bytes() == image, file
+    bundled = HERE.parent / "examples/ime-lab/webApp/composeResources/files"
+    for suffix in ("", "-emoji", "-symbols"):
+        font = "noto" + (suffix or "-sc") + ".woff2"
+        for name in (font, f"OFL{suffix}.txt"):
+            assert (packaged / name).read_bytes() == (bundled / name).read_bytes(), name
     for file in SRC.glob("*Examples.kt"):
         assert (packaged / (file.name + ".txt")).read_bytes() == file.read_bytes(), file.name
     pages["/"].links.extend(item["url"] for item in entries)

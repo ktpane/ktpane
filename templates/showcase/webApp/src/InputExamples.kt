@@ -63,6 +63,7 @@ fun PaneMultiSelectExample(english: Boolean) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         PaneMultiSelect(labels, chosen, label = if (english) "Add tag" else "添加标签",
             searchPlaceholder = if (english) "Search tags" else "搜索标签",
+            removeLabel = { if (english) "Remove $it" else "移除$it" },
             emptyText = if (english) "No matching tags" else "无匹配标签") { chosen = it }
         PaneBadge(if (english) "${chosen.size} selected" else "已选 ${chosen.size} 个标签")
     }

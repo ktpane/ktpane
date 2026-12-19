@@ -37,18 +37,6 @@ $$("[data-confirm]").forEach((b) => (b.onclick = () => $("#confirm").showModal()
 $("#confirm").onclose = () => {
   if ($("#confirm").returnValue === "yes") notify("示例草稿已删除");
 };
-$$(".tabs,.mini-grid").forEach((group) =>
-  $$("button", group).forEach(
-    (b) =>
-      (b.onclick = () => {
-        $$("button", group).forEach((c) => c.setAttribute("aria-pressed", String(c === b)));
-      }),
-  ),
-);
-const navButton = $(".mini-scaffold button");
-if (navButton)
-  navButton.onclick = () =>
-    navButton.setAttribute("aria-expanded", navButton.getAttribute("aria-expanded") === "false");
 $$(".drag-pair").forEach((pair) => {
   const grip = $("button", pair);
   const adjust = (p) => {
@@ -75,7 +63,7 @@ $$(".drag-pair").forEach((pair) => {
     }
   };
 });
-$$(".mini input[type=range],.examples-wall input[type=range]").forEach(
+$$(".examples-wall input[type=range]").forEach(
   (input) =>
     (input.oninput = () => {
       const pct = input.value;
@@ -247,6 +235,28 @@ if ($("#wall")) {
   };
   $("[data-sync]").onclick = () => notify("备份已同步");
 }
-$$("[data-open-example]").forEach(button => {
-  button.onclick = () => $(".run-card", button.closest(".catalog-card")).click();
-});
+// The directory has no running WebGL contexts until the visitor opens a demo.
+// Share the same light/dark sheet within a group, and fetch only near the viewport.
+const previews = $$(".compose-card");
+if (previews.length) {
+  const active = new Set();
+  function updateImage(button) {
+    const tone = ["ink", "blue", "orange", "rose"].includes(root.dataset.tone) ? root.dataset.tone : "jade";
+    const img = $("img", button);
+    const src = "/assets/previews/" + tone + "-" + button.dataset.sheet + ".webp";
+    if (img.getAttribute("src") !== src) img.src = src;
+  }
+  const observer = new IntersectionObserver(entries => {
+    for (const { target, isIntersecting } of entries) {
+      if (isIntersecting) {
+        active.add(target);
+        updateImage(target);
+      } else active.delete(target);
+    }
+  }, { rootMargin: "600px 0px" });
+  for (const button of previews) {
+    button.onclick = () => $(".run-card", button.closest(".catalog-card")).click();
+    observer.observe(button);
+  }
+  window.addEventListener("palette", () => active.forEach(updateImage));
+}

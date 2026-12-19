@@ -101,7 +101,7 @@
     "examples": [
       {
         "title": "邀请多位协作者",
-        "note": "选择后浮层保持打开。按 Esc 返回，点击已选姓名旁的叉号即可移除该成员。",
+        "note": "按 Esc 退出选择。点击姓名会保留该成员，点击旁边的叉号才移除。也可以将焦点移到叉号上，按退格或删除键。",
         "code": "val people = listOf(\"林雨\", \"周晨\", \"郑舟\", \"王婷\")\nvar invited by remember { mutableStateOf(emptySet<Int>()) }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneMultiSelect(people, invited, label = \"添加成员\",\n        searchPlaceholder = \"搜索姓名\") { invited = it }\n    PaneBadge(\"已选 ${invited.size} 人\")\n}"
       },
       {
@@ -118,6 +118,7 @@
       "searchPlaceholder": "浮层内搜索框的提示。",
       "emptyText": "搜索结果为空时显示的文字。",
       "enabled": "是否允许展开选择列表或移除标签。",
+      "removeLabel": "根据标签文字生成移除操作的辅助名称，默认在标签前加「移除」。",
       "onSelectionChange": "每次添加或移除后返回完整的新下标集合。"
     },
     "related": [
@@ -157,7 +158,7 @@
   },
   "PaneInputOTP": {
     "title": "数字验证码",
-    "summary": "用一个可粘贴的输入框收集固定长度的数字码。",
+    "summary": "按位显示数字码，使用同一个输入框进行粘贴、选区替换和退格。",
     "advice": "请用虚构数字体验输入。组件保留前导零并过滤非数字字符，填满时通知调用方。应用负责验证输入结果，避免将验证码写入日志或长期保存。",
     "usage": "val code = remember { TextFieldState() }\nPaneInputOTP(code, length = 6)",
     "examples": [

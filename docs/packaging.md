@@ -15,7 +15,7 @@ python3 tests/packaging.py
 | 产物 | 用途 |
 | --- | --- |
 | `package/ktpane-<version>.crate` | Cargo 源码包。脚本从这个包解压源码并执行本机 Release 安装 |
-| `dist/ktpane-<version>-<host>.tar.gz` | 解压即可运行的 CLI、Apache-2.0 许可证、NOTICE 和字体许可 OFL.txt |
+| `dist/ktpane-<version>-<host>.tar.gz` | 解压即可运行的 CLI、Apache-2.0 许可证、NOTICE 和三份字体许可（`OFL.txt`、`OFL-emoji.txt`、`OFL-symbols.txt`） |
 | `dist/ktpane-<version>-<host>.tar.gz.sha256` | 在同一个目录校验压缩包的 SHA-256 |
 
 下面的命令在 macOS 上校验并解压到独立的临时目录。Linux 可以用 `sha256sum -c` 替换 `shasum -a 256 -c`。Windows 上的可执行文件名为 `ktpane.exe`。

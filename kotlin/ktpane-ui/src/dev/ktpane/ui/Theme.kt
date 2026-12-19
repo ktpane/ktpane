@@ -73,6 +73,7 @@ fun PaneTheme(
 ) {
     CompositionLocalProvider(
         LocalPaneColors provides colors,
+        LocalMotionPreference provides rememberMotionPreference(),
         LocalTextStyle provides LocalTextStyle.current.copy(
             color = colors.ink, fontSize = LocalPaneMetrics.current.body, lineHeight = LocalPaneMetrics.current.body * 1.5f
         ),

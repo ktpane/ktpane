@@ -29,7 +29,7 @@ fun PaneBumpChart(
     modifier: Modifier = Modifier,
     title: String = "",
     unit: String = "",
-    height: Dp = 210.dp,
+    height: Dp = Dp.Unspecified,
     loading: Boolean = false,
     error: String? = null,
     selected: Int? = null,
@@ -46,7 +46,7 @@ fun PaneCandlestickChart(
     modifier: Modifier = Modifier,
     title: String = "",
     unit: String = "",
-    height: Dp = 210.dp,
+    height: Dp = Dp.Unspecified,
     loading: Boolean = false,
     error: String? = null,
     selected: Int? = null,
@@ -63,7 +63,7 @@ fun PaneHexChart(
     modifier: Modifier = Modifier,
     title: String = "",
     unit: String = "",
-    height: Dp = 210.dp,
+    height: Dp = Dp.Unspecified,
     loading: Boolean = false,
     error: String? = null,
     selected: Int? = null,
@@ -81,7 +81,7 @@ fun PaneMirrorAreaChart(
     modifier: Modifier = Modifier,
     title: String = "",
     unit: String = "",
-    height: Dp = 210.dp,
+    height: Dp = Dp.Unspecified,
     loading: Boolean = false,
     error: String? = null,
     selected: Int? = null,
@@ -100,7 +100,7 @@ fun PanePolarAreaChart(
     modifier: Modifier = Modifier,
     title: String = "",
     unit: String = "",
-    height: Dp = 210.dp,
+    height: Dp = Dp.Unspecified,
     loading: Boolean = false,
     error: String? = null,
     selected: Int? = null,
@@ -117,7 +117,7 @@ fun PanePyramidChart(
     modifier: Modifier = Modifier,
     title: String = "",
     unit: String = "",
-    height: Dp = 210.dp,
+    height: Dp = Dp.Unspecified,
     loading: Boolean = false,
     error: String? = null,
     selected: Int? = null,
@@ -136,7 +136,7 @@ fun PaneRingChart(
     modifier: Modifier = Modifier,
     title: String = "",
     unit: String = "",
-    height: Dp = 210.dp,
+    height: Dp = Dp.Unspecified,
     loading: Boolean = false,
     error: String? = null,
     selected: Int? = null,
@@ -153,7 +153,7 @@ fun PaneSankeyChart(
     modifier: Modifier = Modifier,
     title: String = "",
     unit: String = "",
-    height: Dp = 210.dp,
+    height: Dp = Dp.Unspecified,
     loading: Boolean = false,
     error: String? = null,
     selected: Int? = null,
@@ -170,7 +170,7 @@ fun PaneTreemapChart(
     modifier: Modifier = Modifier,
     title: String = "",
     unit: String = "",
-    height: Dp = 210.dp,
+    height: Dp = Dp.Unspecified,
     loading: Boolean = false,
     error: String? = null,
     selected: Int? = null,
@@ -307,8 +307,8 @@ private fun Visual(
         val v = p.value
         return when {
             p.candle != null -> with(p.candle) {
-                t("开 ", "O ") + number(open) + t("  高 ", "  H ") + number(high) +
-                    t("  低 ", "  L ") + number(low) + t("  收 ", "  C ") + number(close)
+                t("开 ", "O ") + plotNumber(open) + t("  高 ", "  H ") + plotNumber(high) +
+                    t("  低 ", "  L ") + plotNumber(low) + t("  收 ", "  C ") + number(close)
             }
             spec.pair -> firstLabel + " " + number(v) + " · " + secondLabel + " " + number(p.second)
             v == null -> number(null)
@@ -331,8 +331,14 @@ private fun Visual(
         Key.MoveEnd -> data.lastIndex
         else -> null
     }
+    val legend = when (kind) {
+        VisualKind.Bump -> spec.groups
+        VisualKind.Ring, VisualKind.PolarArea, VisualKind.Hex, VisualKind.Treemap -> data.map { it.label }
+        VisualKind.MirrorArea, VisualKind.Pyramid -> listOf(firstLabel, secondLabel)
+        else -> emptyList()
+    }
     PlotContent(spec, data.size, modifier, title.ifBlank { t(kind.zh, kind.en) }, height, loading,
-        failure, message, selected, english, onSelect, ::name, ::read, ::step, spec::compact) { w, h, dp ->
+        failure, message, selected, english, onSelect, ::name, ::read, ::step, spec::compact, legend) { w, h, dp ->
         VisualLayout(spec, w, h, dp)
     }
 }
@@ -340,8 +346,7 @@ private fun Visual(
 private class PlotInk(
     scope: DrawScope, val colors: PaneColors, val measurer: TextMeasurer, val style: TextStyle, val active: Int,
 ) : DrawScope by scope {
-    fun ink(index: Int): Color = if (index == 0) colors.accent else
-        Color.hsl((index * 137f + 105f) % 360f, .57f, if (colors.surface.luminance() < .4f) .68f else .43f)
+    fun ink(index: Int): Color = colors.seriesColor(index)
     fun text(label: String, pos: Offset, width: Float, color: Color = colors.muted) {
         val result = measurer.measure(label, style.copy(color = color), overflow = TextOverflow.Ellipsis,
             maxLines = 1, constraints = Constraints(maxWidth = width.toInt().coerceAtLeast(1)))
@@ -420,8 +425,15 @@ private class VisualLayout(
                 else {
                     val p = Offset(x(t), y(value))
                     val from = previousPoint
+                    val path = from?.let {
+                        val mid = (it.x + p.x) / 2
+                        Path().apply {
+                            moveTo(it.x, it.y)
+                            cubicTo(mid, it.y, mid, p.y, p.x, p.y)
+                        }
+                    }
                     mark(index, { (p - it).getDistance() }) {
-                        if (from != null) drawLine(ink(group), from, p, 2.4f * dp)
+                        if (path != null) drawPath(path, ink(group), style = Stroke(2.4f * dp))
                         drawCircle(ink(group), 4 * dp, p)
                         if (index == active) drawCircle(colors.ink, 6 * dp, p, style = Stroke(1.5f * dp))
                     }
@@ -724,9 +736,11 @@ private data class PlotScene(
 ) {
     val x = samples.map { it.x }
     val rules = layers.filterIsInstance<PlotLayer.Rule>().map { it.y }
-    val y = samples.flatMap { listOfNotNull(it.y, it.low, it.high) } + rules
     val hasInterval = layers.any { it is PlotLayer.Interval }
     val hasReadings = layers.any { it is PlotLayer.Line || it is PlotLayer.Points }
+    val y = samples.flatMap { sample ->
+        listOfNotNull(sample.y?.takeIf { hasReadings }, sample.low?.takeIf { hasInterval }, sample.high?.takeIf { hasInterval })
+    } + rules
     fun invalid(english: Boolean): String? {
         fun t(zh: String, en: String) = if (english) en else zh
         fun invalidDomain(d: PanePlotDomain?, numbers: List<Double>) = d != null &&
@@ -750,7 +764,7 @@ fun PanePlot(
     modifier: Modifier = Modifier,
     title: String = "",
     unit: String = "",
-    height: Dp = 210.dp,
+    height: Dp = Dp.Unspecified,
     loading: Boolean = false,
     error: String? = null,
     selected: Int? = null,
@@ -778,7 +792,7 @@ fun PanePlot(
         val x = plotNumber(p.x) + if (xUnit.isBlank()) "" else " $xUnit"
         val suffix = if (unit.isBlank()) "" else " $unit"
         val y = p.y?.let { plotNumber(it) + suffix } ?: t("缺失", "Missing")
-        val bounds = if (p.low != null && p.high != null)
+        val bounds = if (scene.hasInterval && p.low != null && p.high != null)
             " · [" + plotNumber(p.low) + ", " + plotNumber(p.high) + "]" + suffix else ""
         return "X $x · Y $y" + bounds
     }

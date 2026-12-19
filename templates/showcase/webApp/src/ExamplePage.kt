@@ -90,7 +90,12 @@ private suspend fun loadSample(item: Control): Sample {
     val end = file.indexOf("\n}", start)
     check(end > start)
     val imports = file.lineSequence().filter { it.startsWith("import ") }.joinToString("\n")
-    return Sample(imports, file.substring(start, end + 2))
+    val body = file.substring(start, end + 2)
+    if ("CoastalCover(" !in body) return Sample(imports, body)
+    val cover = file.indexOf("@Composable\nprivate fun CoastalCover(")
+    val coverEnd = file.indexOf("\n}", cover)
+    check(cover >= 0 && coverEnd > cover)
+    return Sample(imports, body + "\n\n" + file.substring(cover, coverEnd + 2))
 }
 
 @Composable

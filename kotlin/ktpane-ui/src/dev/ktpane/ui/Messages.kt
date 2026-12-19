@@ -3,6 +3,7 @@ package dev.ktpane.ui
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -20,6 +21,9 @@ import androidx.compose.ui.focus.*
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
@@ -73,8 +77,11 @@ fun PaneBubble(
     val metrics = LocalPaneMetrics.current
     Box(modifier.fillMaxWidth(), contentAlignment = if (outgoing) Alignment.TopEnd else Alignment.TopStart) {
         SelectionContainer {
-            Box(Modifier.widthIn(max = 480.dp).background(if (outgoing) colors.tint else colors.canvas,
-                RoundedCornerShape(metrics.radius + 6.dp))
+            val radius = metrics.radius + 6.dp
+            val corners = RoundedCornerShape(
+                topStart = if (outgoing) radius else 3.dp, topEnd = if (outgoing) 3.dp else radius,
+                bottomStart = radius, bottomEnd = radius)
+            Box(Modifier.widthIn(max = 480.dp).background(if (outgoing) colors.tint else colors.canvas, corners)
                 .padding(horizontal = metrics.gap + 6.dp, vertical = metrics.gap + 2.dp)) {
                 PaneText(text, color = colors.ink, maxLines = maxLines)
             }
@@ -122,9 +129,11 @@ fun <T> PaneMessageScroller(
     val scope = rememberCoroutineScope()
     val source = remember { MutableInteractionSource() }
     val tail = if (items.isNotEmpty()) key(items.last()) else null
-    suspend fun last() {
+    val reduce = paneReduceMotion()
+    suspend fun last(animate: Boolean = false) {
         if (items.isEmpty()) return
-        state.scrollToItem(items.lastIndex)
+        if (animate && !reduce) state.animateScrollToItem(items.lastIndex)
+        else state.scrollToItem(items.lastIndex)
         // The last bubble may itself be taller than the viewport.
         val finalItem = state.layoutInfo.visibleItemsInfo.lastOrNull()
         if (finalItem?.index == items.lastIndex) state.scrollBy(finalItem.size.toFloat())
@@ -152,7 +161,7 @@ fun <T> PaneMessageScroller(
                 }.focusable(interactionSource = source).padding(6.dp), spacing = metrics.gap,
                 state = state, content = content)
             PaneButton(latestLabel, Modifier.align(Alignment.End), enabled = state.canScrollForward,
-                style = PaneButtonStyle.Secondary) { scope.launch { last() } }
+                style = PaneButtonStyle.Secondary) { scope.launch { last(animate = true) } }
         }
     }
 }
@@ -185,7 +194,11 @@ fun PanePrompt(
             lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 2, maxHeightInLines = 5),
             cursorBrush = SolidColor(colors.accent),
             modifier = Modifier.fillMaxWidth().border(1.dp, if (count > maxLength) colors.danger else colors.line, shape)
-                .controlFrame(source, enabled).semantics { contentDescription = placeholder }
+                .controlFrame(source, enabled).pointerHoverIcon(PointerIcon.Text)
+                .semantics {
+                    contentDescription = placeholder
+                    if (count > maxLength) error("$count / $maxLength")
+                }
                 .onFocusChanged { if (!it.isFocused) held = false }
                 .onPreviewKeyEvent { event ->
                     if (event.key != Key.Enter && event.key != Key.NumPadEnter) return@onPreviewKeyEvent false
@@ -297,9 +310,11 @@ fun PaneTrace(
                     color = if (step.failed) colors.danger else colors.muted, size = metrics.caption)
                 PaneText(if (open) "−" else "+", color = colors.muted)
             }
-            if (open) SelectionContainer {
-                PaneText(step.detail, Modifier.padding(start = 26.dp, end = 8.dp, bottom = 8.dp),
-                    color = colors.muted)
+            DisclosureBody(open) {
+                SelectionContainer {
+                    PaneText(step.detail, Modifier.padding(start = 26.dp, end = 8.dp, bottom = 8.dp),
+                        color = colors.muted)
+                }
             }
         }
     }
@@ -333,12 +348,14 @@ fun PaneCitations(
             }
         }
         selected?.let { sources.getOrNull(it) }?.let { source ->
-            PaneCard(Modifier.fillMaxWidth(), padding = 12.dp) {
-                PaneText(source.title, weight = FontWeight.Medium)
-                if (source.location.isNotEmpty()) PaneText(source.location,
-                    color = colors.muted, size = metrics.caption)
-                SelectionContainer {
-                    PaneText(source.excerpt, Modifier.padding(top = metrics.gap))
+            key(source) {
+                PaneCard(Modifier.fillMaxWidth().overlayEntrance(), padding = 12.dp) {
+                    PaneText(source.title, weight = FontWeight.Medium)
+                    if (source.location.isNotEmpty()) PaneText(source.location,
+                        color = colors.muted, size = metrics.caption)
+                    SelectionContainer {
+                        PaneText(source.excerpt, Modifier.padding(top = metrics.gap))
+                    }
                 }
             }
         }
@@ -376,12 +393,17 @@ fun PaneRating(
             onChange(next.coerceIn(0, max))
             true
         }.focusable(enabled, source)) {
+        val reduced = paneReduceMotion()
         for (n in 1..max) {
+            val starSource = remember { MutableInteractionSource() }
+            val hovered by starSource.collectIsHoveredAsState()
+            val lift = selectionProgress(hovered && enabled && !reduced)
             Box(Modifier.weight(1f).height(38.dp).focusProperties { canFocus = false }
                 .semantics { contentDescription = "$label $n" }
-                .clickable(enabled = enabled, role = Role.Button) { onChange(n) }
+                .pointerHoverIcon(if (enabled) PointerIcon.Hand else PointerIcon.Default)
+                .clickable(starSource, null, enabled, role = Role.Button) { onChange(n) }
                 .padding(2.dp), contentAlignment = Alignment.Center) {
-                Canvas(Modifier.size(26.dp)) {
+                Canvas(Modifier.size(26.dp).graphicsLayer { scaleX = 1f + .12f * lift; scaleY = scaleX }) {
                     val star = Path()
                     for (i in 0 until 10) {
                         val a = i * PI / 5 - PI / 2
@@ -392,7 +414,8 @@ fun PaneRating(
                     }
                     star.close()
                     if (n <= value) drawPath(star, colors.accent)
-                    else drawPath(star, colors.muted, style = Stroke(1.4.dp.toPx()))
+                    else drawPath(star, if (hovered && enabled) colors.accent else colors.muted,
+                        style = Stroke(1.4.dp.toPx()))
                 }
             }
         }
