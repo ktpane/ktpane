@@ -1,6 +1,6 @@
 # KtPane
 
-English · [简体中文](README.zh-CN.md)
+English · [简体中文](README.zh-CN.md) · [Website](https://ktpane.aporia.top/) · [Live components](https://ktpane.aporia.top/components/)
 
 Build desktop apps in Kotlin. [Compose Multiplatform](https://www.jetbrains.com/compose-multiplatform/) renders the UI with Kotlin/Wasm and Skiko inside the system WebView. [Tauri 2](https://v2.tauri.app/) owns the native window and exposes desktop operations through a Kotlin SDK. The Rust CLI runs the Kotlin Toolchain and Cargo builds. Kotlin modules and dependencies live in YAML, with no Gradle setup.
 

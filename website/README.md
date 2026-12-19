@@ -1,15 +1,65 @@
 # KtPane 官网
 
+[正式站](https://ktpane.aporia.top/) · [组件目录](https://ktpane.aporia.top/components/) · [Showcase](https://ktpane.aporia.top/showcase/) · [发布与回滚](#发布与回滚)
+
+## 本地运行
+
 在仓库根目录执行以下命令。使用 Python 3.11+、支持 Wasm GC 的 Node.js 和项目的 Kotlin Toolchain。首次运行会准备工具链与依赖。
 
 ```sh
-python3 website/wasm/build.py
-python3 website/build.py
-python3 website/check.py
-npx wrangler@4.156.0 pages dev target/website --ip 127.0.0.1 --port 60605
+python3 -B website/deploy.py build
+python3 -B website/deploy.py dev --port 60605
 ```
 
 打开 [本地首页](http://127.0.0.1:60605/)。预览服务仅绑定回环地址，整个站点由静态文件组成，无需 Cloudflare 账号、Tauri 宿主或线上部署。
+
+## 发布与回滚
+
+Cloudflare Pages 项目 `ktpane` 使用 [Direct Upload](https://developers.cloudflare.com/pages/get-started/direct-upload/)。仅上传 `target/website/` 内通过检查的站点。项目没有连接 GitHub，推送仓库不会发布网站。**预览链接和正式站均可公开访问**，包括 Showcase 展示的 Kotlin 示例。发布前检查工作区内尚未提交的改动。
+
+本地安装 Playwright CLI 及 Chromium。脚本默认通过 npx 运行 Wrangler 4.156.0。可用 `KTPANE_WRANGLER` 和 `PLAYWRIGHT_CLI` 指定本机的可执行文件。如果使用 Codex 的 Playwright 包装脚本，运行 `export PLAYWRIGHT_CLI="$HOME/.codex/skills/playwright/scripts/playwright_cli.sh"`。首次登录或授权过期时用以下命令授权。
+
+```sh
+npx --yes wrangler@4.156.0 login --scopes account:read user:read pages:write zone:read
+```
+
+### 更新官网
+
+按顺序执行。运行 `preview` 后先打开输出的版本链接，检查本次改动。确认后运行 `production`。
+
+```sh
+python3 -B website/deploy.py doctor
+python3 -B website/deploy.py build
+python3 -B website/deploy.py preview
+python3 -B website/deploy.py production
+```
+
+1. `doctor` 检查工具、Cloudflare 账号、`aporia.top` 的归属、项目类型和生产分支。
+2. `build` 编译 Wasm，在空目录生成页面，检查链接、SEO、文件清单、体积、许可及示例源码。成功后才替换上一次构建。
+3. `preview` 上传到 `preview` 分支，在版本专属网址上核对文件、响应头、跳转、404 和浏览器交互。通过后在 `target/ktpane-deploy/preview.json` 记录地址与 SHA-256。
+4. `production` 只接受与已验收预览完全相同的构建，上传到 `main`，再检查版本网址、[Pages 默认地址](https://ktpane.pages.dev/)和正式域名。若上传后验收失败，先检查历史与线上版本，线上内容可能已更新。
+
+单独复验以当前 `target/website/` 为基准。默认检查正式站，也可以传入指定的 Pages 预览地址，或在另一个终端运行本地检查。
+
+```sh
+python3 -B website/deploy.py history
+python3 -B website/deploy.py verify
+python3 -B website/deploy.py verify --all-pages
+python3 -B website/deploy.py verify --url http://127.0.0.1:60605
+```
+
+`--all-pages` 会逐一比对站点地图中所有页面的 HTML 与响应头，可发现 CDN 对特定示例代码的改写。常规验收只抽查代表性页面与资源，再运行浏览器交互测试。
+
+### 域名与缓存
+
+- [自定义域](https://developers.cloudflare.com/pages/configuration/custom-domains/) `ktpane.aporia.top` 已在 Pages 激活。代理 CNAME `ktpane` 指向 `ktpane.pages.dev`，保留原有通配符记录。后续发布不需要改 DNS。
+- `website/headers.py` 生成 `_headers`。HTML、JS、CSS、Wasm 和搜索索引每次复用前重新验证，字体与目录缩略图的浏览器缓存为 300 秒。Showcase 支持同源嵌入，单独页面设为 `noindex`。
+- 为防止默认浏览器 TTL 延长静态文件缓存，Cloudflare [Cache Rules](https://developers.cloudflare.com/cache/how-to/cache-rules/settings/#browser-ttl) 中有一条专用规则。缓存资格为「符合缓存条件」，浏览器 TTL 选「接受源服务器 TTL」。匹配表达式为 `(http.host eq "ktpane.aporia.top" and http.request.uri.path.extension in {"css" "js" "png" "svg" "webp" "woff2" "txt"})`。
+- 正式域名的 [robots.txt](https://ktpane.aporia.top/robots.txt) 保留 Cloudflare [托管的爬虫策略](https://developers.cloudflare.com/bots/additional-configurations/managed-robots-txt/)，其后是站点自己的规则和 [sitemap.xml](https://ktpane.aporia.top/sitemap.xml)。
+
+### 恢复上一版
+
+先运行 `history`，在 Cloudflare 控制台进入 Workers 和 Pages → ktpane → 部署，找到要恢复的成功生产部署，在操作菜单选择回滚并核对版本。只有仍然存在的[生产部署可以回滚](https://developers.cloudflare.com/pages/configuration/rollbacks/)。首次上线没有更早的生产版本。恢复后用对应版本的本地产物运行 `verify`，并复查本次出问题的页面。
 
 ## 八个栏目
 

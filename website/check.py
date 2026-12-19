@@ -69,7 +69,6 @@ def check():
     assert (DIST / "showcase/boot.mjs").read_bytes() == (HERE / "wasm/boot.mjs").read_bytes()
     for module in ("compose-ime.mjs", "ktpane.mjs"):
         assert (DIST / "showcase" / module).read_bytes() == (HERE.parent / "runtime/web" / module).read_bytes(), module
-    assert (DIST / "showcase/boot.mjs").read_bytes() == (HERE / "wasm/boot.mjs").read_bytes()
     assert pages["/components/"].cards == [
         ("试用 " + n, *divmod(i, SHEET_ROWS)) for i, n in enumerate(ORDER)
     ]

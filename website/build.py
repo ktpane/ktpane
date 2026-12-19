@@ -3,6 +3,7 @@
 from pathlib import Path
 from html import escape as esc
 import json
+import os
 import re
 import shutil
 from functools import cache
@@ -11,10 +12,12 @@ from icons import icon as i, tool, LOGO, sprite
 from sections import NAV, sidebar, build_chapters
 from previews import palettes, sample, wall
 from comparison import aliases, reference
+import headers
+import seo
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
-DIST = ROOT / "target/website"
+DIST = Path(os.environ.get("KTPANE_SITE_OUTPUT") or ROOT / "target/website").resolve()
 SHOWCASE = ROOT / "target/website-wasm/showcase"
 SRC = ROOT / "templates/showcase/webApp/src"
 LIBRARY = ROOT / "kotlin/ktpane-ui/src/dev/ktpane/ui"
@@ -117,9 +120,7 @@ def url(n):
     return CAT[n]["url"]
 
 
-def render(
-    route, title, main, section="", desc="用 Kotlin、Compose Multiplatform 和 Tauri 构建桌面应用。"
-):
+def render(route, title, main, section, desc):
     dest = DIST / route.lstrip("/")
     dest.mkdir(exist_ok=True, parents=True)
     links = "".join(
@@ -128,8 +129,8 @@ def render(
     )
     doc = f'''<!doctype html><html lang="zh-CN" data-mode="light" data-tone="jade">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{esc(title)} · KtPane</title><meta name="description" content="{esc(desc)}">
-<link rel="icon" href="/assets/logo.svg"><link rel="stylesheet" href="/assets/base.css">
+{seo.metadata(route, title, desc)}
+<link rel="stylesheet" href="/assets/base.css">
 <link rel="stylesheet" href="/assets/samples.css"><link rel="stylesheet" href="/assets/minis.css"><link rel="stylesheet" href="/assets/docs.css">
 <script>try{{for(const k of ['mode','tone']){{let v=localStorage.getItem('ktpane-'+k);if(v)document.documentElement.dataset[k]=v}}}}catch{{}}</script>
 <script defer src="/assets/site.js"></script><script defer src="/assets/samples.js"></script>
@@ -273,7 +274,12 @@ def highlight(source):
             if x[:1].isdigit()
             else "kw"
         )
-        return f'<span class="{kind}">{esc(x)}</span>'
+        text = esc(x)
+        if kind == "lit":
+            # Keep the reserved example addresses as code. Otherwise Cloudflare
+            # injects a link and a decoder script into the Kotlin block.
+            text = text.replace("@example.com", "<span>@</span>example.com")
+        return f'<span class="{kind}">{text}</span>'
 
     return "".join(paint(x) if idx % 2 else esc(x) for idx, x in enumerate(re.split(tokens, source)))
 
@@ -480,26 +486,27 @@ def main():
     chapters = guides.pages() | experiments.pages(CAT, live, codebox)
     chapters["/docs/component-map/"] = reference(CAT)
     build_chapters(render, chapters, entries)
-    (DIST / "_redirects").write_text("/examples/ /templates/ 301\n")
     (DIST / "assets/search.json").write_text(json.dumps(entries, ensure_ascii=False))
-    (DIST / "assets/logo.svg").write_text(
-        LOGO.replace('class="logo"', 'xmlns="http://www.w3.org/2000/svg"').replace(
-            "var(--accent)", "#078463"
-        )
-    )
-    render("/", "用 Kotlin 构建桌面应用", hero())
-    render("/components/", "组件目录", directory(), "components")
-    for idx, n in enumerate(ORDER):
-        render(url(n), n + " " + CAT[n]["title"], detail(n, idx), "components", CAT[n]["summary"])
     render(
-        "/examples/",
-        "应用模板",
-        '<meta http-equiv="refresh" content="0;url=/templates/"><p class="wide"><a href="/templates/">浏览四套应用模板</a></p>',
-        "templates",
+        "/",
+        "用 Kotlin 构建桌面应用",
+        hero(),
+        "",
+        "KtPane 让你用 Kotlin 和 Compose Multiplatform Web/Wasm 编写桌面界面，以 Tauri 驱动原生窗口。在线体验组件、布局和应用模板。",
     )
-    (DIST / "404.html").write_text(
-        '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>页面未找到 · KtPane</title><h1>404 · 页面未找到</h1><a href="/">回到 KtPane</a></html>'
+    render(
+        "/components/",
+        "组件目录",
+        directory(),
+        "components",
+        f"浏览 KtPane UI 的 {len(ORDER)} 个桌面组件，运行 Compose Wasm 示例，查看 Kotlin 用法和参数。",
     )
+    for idx, n in enumerate(ORDER):
+        desc = f"{CAT[n]['summary']}在线试用 {n}，查看 Kotlin 示例与 API 参数。"
+        render(url(n), n + " " + CAT[n]["title"], detail(n, idx), "components", desc)
+    routes = {"/", "/components/", *chapters} | {url(n) for n in ORDER}
+    seo.write_site_files(DIST, routes)
+    headers.write_headers(DIST)
     print(f"Generated {len(ORDER)} component references in {DIST}")
 
 

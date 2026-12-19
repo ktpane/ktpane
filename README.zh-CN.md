@@ -1,6 +1,6 @@
 # KtPane
 
-[English](README.md) · 简体中文
+[English](README.md) · 简体中文 · [官网](https://ktpane.aporia.top/) · [组件目录](https://ktpane.aporia.top/components/)
 
 KtPane 让你用 Kotlin 开发桌面应用。[Tauri 2](https://v2.tauri.app/) 管理原生窗口和系统 WebView，[Compose Multiplatform](https://www.jetbrains.com/compose-multiplatform/) 通过 Kotlin/Wasm 和 Skiko 绘制界面。应用从 Kotlin SDK 调用桌面功能。Rust CLI 负责调度 Kotlin Toolchain 和 Cargo，Kotlin 模块和依赖用 YAML 声明，无需配置 Gradle。
 
