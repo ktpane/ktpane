@@ -42,9 +42,20 @@ fn main() {
             _ => path,
         };
         assert!(
-            files.insert(name, path).is_none(),
+            files.insert(name.to_owned(), path).is_none(),
             "duplicate asset: {name}"
         );
+        // The showcase reads the same Kotlin files it compiles as Compose resources.
+        if let Some(file) = path
+            .strip_prefix("templates/showcase/webApp/src/")
+            .filter(|file| !file.contains('/') && file.ends_with("Examples.kt"))
+        {
+            let resource = format!("templates/showcase/webApp/composeResources/files/{file}.txt");
+            assert!(
+                files.insert(resource, path).is_none(),
+                "duplicate showcase resource for {path}"
+            );
+        }
     }
 
     let mut code = String::from("&[\n");

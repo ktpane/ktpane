@@ -4,7 +4,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.*
 
 /** Colors shared by controls, desktop panels, and custom application content. */
 @Immutable
@@ -34,6 +34,36 @@ val DarkPaneColors = PaneColors(
 
 val LocalPaneColors = staticCompositionLocalOf { LightPaneColors }
 
+/** Adjustable tokens for geometry and type. Values apply to descendants in the same composition. */
+@Immutable
+data class PaneMetrics(
+    val body: TextUnit = 14.sp,
+    val title: TextUnit = 22.sp,
+    val caption: TextUnit = 12.sp,
+    val code: TextUnit = 13.sp,
+    val gap: Dp = 8.dp,
+    val radius: Dp = 8.dp,
+    val controlHeight: Dp = 36.dp,
+    val inset: Dp = 20.dp,
+) {
+    init {
+        require(listOf(body, title, caption, code).all { it.isSp && it.value > 0 })
+        require(gap >= 0.dp && radius >= 0.dp && controlHeight >= 28.dp && inset >= 0.dp)
+    }
+}
+
+val CompactPaneMetrics = PaneMetrics(gap = 5.dp, radius = 6.dp, controlHeight = 32.dp, inset = 12.dp)
+val LocalPaneMetrics = staticCompositionLocalOf { PaneMetrics() }
+
+@Composable
+fun PaneStyle(metrics: PaneMetrics, content: @Composable () -> Unit) {
+    CompositionLocalProvider(
+        LocalPaneMetrics provides metrics,
+        LocalTextStyle provides LocalTextStyle.current.copy(fontSize = metrics.body, lineHeight = metrics.body * 1.5f),
+        content = content
+    )
+}
+
 /** Preserves the app's font family, including local fonts on offline Wasm builds. */
 @Composable
 fun PaneTheme(
@@ -44,7 +74,7 @@ fun PaneTheme(
     CompositionLocalProvider(
         LocalPaneColors provides colors,
         LocalTextStyle provides LocalTextStyle.current.copy(
-            color = colors.ink, fontSize = 14.sp, lineHeight = 21.sp
+            color = colors.ink, fontSize = LocalPaneMetrics.current.body, lineHeight = LocalPaneMetrics.current.body * 1.5f
         ),
         content = content
     )

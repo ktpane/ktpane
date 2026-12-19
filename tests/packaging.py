@@ -119,6 +119,7 @@ def install(source, temp, host):
         "runtime/web/local.mjs",
         FONT + "scratch.txt",
         "kotlin/ktpane-sdk/tests/Scratch.kt",
+        "templates/showcase/webApp/src/ScratchExamples.kt",
     ):
         (source / path).write_bytes(CANARY)
 
@@ -204,6 +205,15 @@ def verify_templates(cli, source, included, temp):
                     check(acl == json.loads(actual), "unexpected editor permissions")
                 else:
                     check(actual == data, f"incorrect {template} asset: {name}")
+        if template == "showcase":
+            for source in (app / "webApp/src").glob("*Examples.kt"):
+                filename = source.name
+                resource = f"webApp/composeResources/files/{filename}.txt"
+                expected.add(resource)
+                check(
+                    (app / resource).read_bytes() == (app / "webApp/src" / filename).read_bytes(),
+                    f"showcase resource differs from compiled source: {filename}",
+                )
         files = {p.relative_to(app).as_posix() for p in app.rglob("*") if p.is_file()}
         check(files == expected, f"unexpected {template} file list: {files ^ expected}")
         check(os.access(app / "kotlin", os.X_OK), "wrapper must be executable")

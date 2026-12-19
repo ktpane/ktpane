@@ -27,7 +27,7 @@ fun PaneText(
     text: String,
     modifier: Modifier = Modifier,
     color: Color = LocalPaneColors.current.ink,
-    size: TextUnit = 14.sp,
+    size: TextUnit = LocalPaneMetrics.current.body,
     weight: FontWeight = FontWeight.Normal,
     maxLines: Int = Int.MAX_VALUE,
 ) {
@@ -42,11 +42,11 @@ fun PaneText(
 @Composable
 fun PaneCard(
     modifier: Modifier = Modifier,
-    padding: Dp = 20.dp,
+    padding: Dp = LocalPaneMetrics.current.inset,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = LocalPaneColors.current
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(LocalPaneMetrics.current.radius + 4.dp)
     Column(modifier.clip(shape).background(colors.surface)
         .border(1.dp, colors.line, shape).padding(padding), content = content)
 }
@@ -78,14 +78,14 @@ fun PaneButton(
         style == PaneButtonStyle.Secondary -> colors.surface
         else -> Color.Transparent
     }
-    val shape = RoundedCornerShape(8.dp)
+    val shape = RoundedCornerShape(LocalPaneMetrics.current.radius)
     val outline = when {
         focused && enabled -> Modifier.border(2.dp, if (filled) colors.ink else colors.accent, shape)
         style == PaneButtonStyle.Secondary -> Modifier.border(1.dp, colors.line, shape)
         else -> Modifier
     }
     Box(
-        modifier.defaultMinSize(minWidth = 36.dp, minHeight = 36.dp)
+        modifier.defaultMinSize(minWidth = 36.dp, minHeight = LocalPaneMetrics.current.controlHeight)
             .alpha(when {
                 !enabled -> .45f
                 pressed -> .74f
@@ -95,7 +95,7 @@ fun PaneButton(
             .clip(shape).background(fill).then(outline)
             .pointerHoverIcon(if (enabled) PointerIcon.Hand else PointerIcon.Default)
             .clickable(source, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 13.dp, vertical = 7.dp),
+            .padding(horizontal = 13.dp, vertical = (LocalPaneMetrics.current.gap - 1.dp).coerceAtLeast(0.dp)),
         contentAlignment = Alignment.Center
     ) {
         PaneText(text, color = foreground, weight = FontWeight.Medium, maxLines = 1)
@@ -148,20 +148,20 @@ fun PaneTextField(
 }
 
 @Composable
-private fun Modifier.fieldStyle(source: InteractionSource, enabled: Boolean, label: String): Modifier {
+internal fun Modifier.fieldStyle(source: InteractionSource, enabled: Boolean, label: String): Modifier {
     val colors = LocalPaneColors.current
-    val shape = RoundedCornerShape(8.dp)
+    val shape = RoundedCornerShape(LocalPaneMetrics.current.radius)
     val focused by source.collectIsFocusedAsState()
-    return defaultMinSize(minHeight = 36.dp)
+    return defaultMinSize(minHeight = LocalPaneMetrics.current.controlHeight)
         .semantics { if (label.isNotEmpty()) contentDescription = label }
         .alpha(if (enabled) 1f else .5f)
         .background(colors.surface, shape)
         .border(1.dp, if (focused) colors.accent else colors.line, shape)
-        .padding(horizontal = 12.dp, vertical = 7.dp)
+        .padding(horizontal = 12.dp, vertical = (LocalPaneMetrics.current.gap - 1.dp).coerceAtLeast(0.dp))
 }
 
 @Composable
-private fun FieldContents(empty: Boolean, placeholder: String, input: @Composable () -> Unit) {
+internal fun FieldContents(empty: Boolean, placeholder: String, input: @Composable () -> Unit) {
     Box(contentAlignment = Alignment.CenterStart) {
         if (empty) PaneText(placeholder, color = LocalPaneColors.current.muted, maxLines = 1)
         input()

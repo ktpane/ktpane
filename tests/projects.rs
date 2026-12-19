@@ -1,4 +1,5 @@
 use std::{
+    collections::BTreeMap,
     fs,
     path::Path,
     process::{Command, Output},
@@ -222,6 +223,56 @@ fn editor_comes_with_document_access_and_desktop_is_restricted() {
         let entry = fs::read_to_string(app.join("webApp/src/App.kt")).unwrap();
         assert!(!entry.contains("__KTPANE_"));
     }
+}
+
+#[test]
+fn showcase_pairs_each_preview_with_its_compiled_kotlin_source() {
+    let dir = tempdir().unwrap();
+    success(cli(
+        dir.path(),
+        &["new", "gallery", "--template", "showcase"],
+    ));
+    let web = dir.path().join("gallery/webApp");
+    assert!(web.join("src/ExamplePage.kt").is_file());
+    let mut examples = BTreeMap::new();
+    for entry in fs::read_dir(web.join("src")).unwrap() {
+        let file = entry.unwrap().file_name().into_string().unwrap();
+        let Some(group) = file.strip_suffix("Examples.kt") else {
+            continue;
+        };
+        let source = fs::read_to_string(web.join("src").join(&file)).unwrap();
+        let resource = fs::read(web.join(format!("composeResources/files/{file}.txt"))).unwrap();
+        assert_eq!(resource, source.as_bytes(), "wrong resource for {file}");
+        for line in source.lines() {
+            if let Some((name, _)) = line
+                .strip_prefix("fun ")
+                .and_then(|s| s.split_once("Example("))
+            {
+                assert!(
+                    examples.insert(name.to_owned(), group.to_owned()).is_none(),
+                    "duplicate example for {name}"
+                );
+            }
+        }
+    }
+    assert_eq!(examples.len(), 159);
+
+    let catalog = fs::read_to_string(web.join("src/App.kt")).unwrap();
+    for entry in catalog.split("Control(\"").skip(1) {
+        let mut fields = entry.split('"');
+        let name = fields.next().unwrap();
+        let group = fields.nth(1).unwrap();
+        assert_eq!(
+            examples.remove(name).as_deref(),
+            Some(group),
+            "wrong source for {name}"
+        );
+        assert!(
+            entry.contains(&format!("{name}Example(it)")),
+            "wrong preview for {name}"
+        );
+    }
+    assert!(examples.is_empty(), "uncatalogued examples: {examples:?}");
 }
 
 #[test]

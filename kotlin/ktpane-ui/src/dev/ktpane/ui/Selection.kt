@@ -32,7 +32,7 @@ internal fun Modifier.controlFrame(
     val colors = LocalPaneColors.current
     val hovered by source.collectIsHoveredAsState()
     val focused by source.collectIsFocusedAsState()
-    val shape = RoundedCornerShape(8.dp)
+    val shape = RoundedCornerShape(LocalPaneMetrics.current.radius)
     val fill = when {
         selected -> colors.tint
         hovered && enabled -> colors.accent.copy(alpha = .08f)
@@ -56,7 +56,7 @@ fun PaneCheckbox(
     val source = remember { MutableInteractionSource() }
     Row(modifier.controlFrame(source, enabled)
         .toggleable(checked, source, null, enabled, Role.Checkbox, onCheckedChange)
-        .padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        .padding(LocalPaneMetrics.current.gap), verticalAlignment = Alignment.CenterVertically) {
         val shape = RoundedCornerShape(5.dp)
         Canvas(Modifier.size(18.dp).background(if (checked) colors.accent else colors.surface, shape)
             .border(1.dp, if (checked) colors.accent else colors.muted, shape)) {
@@ -82,7 +82,7 @@ fun PaneSwitch(
     val source = remember { MutableInteractionSource() }
     Row(modifier.controlFrame(source, enabled)
         .toggleable(checked, source, null, enabled, Role.Switch, onCheckedChange)
-        .padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        .padding(LocalPaneMetrics.current.gap), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(36.dp, 20.dp)
             .background(if (checked) colors.accent else colors.muted, CircleShape)
             .padding(3.dp), contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart) {
@@ -141,7 +141,7 @@ private fun ChoiceRow(
                 .selectable(active, source, null, role = if (tabs) Role.Tab else Role.RadioButton) {
                     onSelect(index)
                 }
-                .padding(horizontal = if (tabs) 12.dp else 8.dp, vertical = 8.dp),
+                .padding(horizontal = if (tabs) 12.dp else 8.dp, vertical = LocalPaneMetrics.current.gap),
                 verticalAlignment = Alignment.CenterVertically) {
                 if (!tabs) {
                     Box(Modifier.size(16.dp).border(1.dp, if (active) colors.accent else colors.muted, CircleShape),

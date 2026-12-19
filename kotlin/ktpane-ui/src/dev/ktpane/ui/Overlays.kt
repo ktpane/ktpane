@@ -36,7 +36,7 @@ private class NextToAnchor(private val gap: Int) : PopupPositionProvider {
 }
 
 @Composable
-private fun nextToAnchor(): PopupPositionProvider {
+internal fun nextToAnchor(): PopupPositionProvider {
     val gap = with(LocalDensity.current) { 6.dp.roundToPx() }
     return remember(gap) { NextToAnchor(gap) }
 }
@@ -63,7 +63,7 @@ fun PaneSelect(
     Box(modifier.onSizeChanged { width = it.width }) {
         val colors = LocalPaneColors.current
         val source = remember { MutableInteractionSource() }
-        val shape = RoundedCornerShape(8.dp)
+        val shape = RoundedCornerShape(LocalPaneMetrics.current.radius)
         Row(Modifier.fillMaxWidth().focusRequester(trigger)
             .semantics { stateDescription = options[selected] }
             .onPreviewKeyEvent {
@@ -75,7 +75,7 @@ fun PaneSelect(
             .background(colors.surface, shape).border(1.dp, colors.line, shape)
             .controlFrame(source, enabled)
             .clickable(source, indication = null, enabled = enabled, role = Role.DropdownList) { expanded = true }
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = 12.dp, vertical = LocalPaneMetrics.current.gap),
             verticalAlignment = Alignment.CenterVertically) {
             PaneText(options[selected], Modifier.weight(1f), maxLines = 1)
             Canvas(Modifier.size(11.dp, 7.dp)) {
@@ -134,7 +134,7 @@ fun PaneTooltip(
         if (show) Popup(nextToAnchor()) {
             val colors = LocalPaneColors.current
             Box(Modifier.widthIn(max = 300.dp).background(colors.ink, RoundedCornerShape(7.dp))
-                .padding(horizontal = 12.dp, vertical = 7.dp)) {
+                .padding(horizontal = 12.dp, vertical = (LocalPaneMetrics.current.gap - 1.dp).coerceAtLeast(0.dp))) {
                 PaneText(text, color = colors.surface, size = 13.sp)
             }
         }

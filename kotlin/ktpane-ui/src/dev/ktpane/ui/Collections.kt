@@ -64,9 +64,9 @@ fun PaneListItem(
     val source = remember { MutableInteractionSource() }
     Column(modifier.fillMaxWidth().controlFrame(source, selected = selected)
         .selectable(selected, source, null, role = Role.Button, onClick = onClick)
-        .padding(horizontal = 14.dp, vertical = 10.dp)) {
+        .padding(horizontal = 14.dp, vertical = LocalPaneMetrics.current.gap + 2.dp)) {
         PaneText(label, color = if (selected) colors.accent else colors.ink, weight = FontWeight.Medium, maxLines = 1)
-        if (description != null) PaneText(description, color = colors.muted, size = 12.sp, maxLines = 1)
+        if (description != null) PaneText(description, color = colors.muted, size = LocalPaneMetrics.current.caption, maxLines = 1)
     }
 }
 
@@ -86,6 +86,6 @@ fun PaneBadge(text: String, modifier: Modifier = Modifier) {
     val colors = LocalPaneColors.current
     Box(modifier.background(colors.tint, CircleShape).padding(horizontal = 10.dp, vertical = 4.dp),
         contentAlignment = Alignment.Center) {
-        PaneText(text, color = colors.accent, size = 12.sp, weight = FontWeight.Medium, maxLines = 1)
+        PaneText(text, color = colors.accent, size = LocalPaneMetrics.current.caption, weight = FontWeight.Medium, maxLines = 1)
     }
 }

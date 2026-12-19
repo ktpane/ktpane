@@ -1,0 +1,256 @@
+package dev.ktpane.ui
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.*
+import androidx.compose.ui.input.key.*
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.*
+import androidx.compose.ui.window.*
+
+/** A focusable anchored surface. Keep edited values outside it if they should survive dismissal. */
+@Composable
+fun PanePopover(
+    label: String,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    width: Dp = 280.dp,
+    content: @Composable ColumnScope.(() -> Unit) -> Unit,
+) {
+    require(width > 0.dp)
+    ActionPopup(label, modifier, enabled, width, padding = LocalPaneMetrics.current.gap * 2) { _, close ->
+        val focus = remember { FocusRequester() }
+        Column(Modifier.fillMaxWidth().focusRequester(focus).focusable(),
+            verticalArrangement = Arrangement.spacedBy(LocalPaneMetrics.current.gap)) {
+            content(close)
+        }
+        LaunchedEffect(Unit) { focus.requestFocus() }
+    }
+}
+
+// The first or last entry is focused according to the arrow used to open the menu.
+@Composable
+internal fun ActionPopup(
+    label: String, modifier: Modifier, enabled: Boolean, width: Dp, padding: Dp,
+    content: @Composable (Boolean, () -> Unit) -> Unit,
+) {
+    var open by remember(enabled) { mutableStateOf(false) }
+    var fromEnd by remember { mutableStateOf(false) }
+    val trigger = remember { FocusRequester() }
+    fun close() {
+        if (open) {
+            open = false
+            trigger.requestFocus()
+        }
+    }
+    Box {
+        PaneButton(label, modifier.focusRequester(trigger).onPreviewKeyEvent { event ->
+            if (enabled && event.type == KeyEventType.KeyDown &&
+                (event.key == Key.DirectionUp || event.key == Key.DirectionDown)) {
+                fromEnd = event.key == Key.DirectionUp
+                open = true
+                true
+            } else false
+        }, enabled = enabled, style = PaneButtonStyle.Secondary) {
+            fromEnd = false
+            open = true
+        }
+        if (open) {
+            Popup(nextToAnchor(), onDismissRequest = ::close, properties = PopupProperties(focusable = true)) {
+                PaneCard(Modifier.width(width).heightIn(max = 320.dp).onKeyEvent { event ->
+                    if (event.type == KeyEventType.KeyDown && event.key == Key.Escape) {
+                        close()
+                        true
+                    } else false
+                }, padding = padding) {
+                    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                        content(fromEnd, ::close)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Action indices always refer to options. Shortcut labels are hints, not registrations. */
+@Composable
+fun PaneMenu(
+    label: String,
+    options: List<String>,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    disabled: Set<Int> = emptySet(),
+    groups: Map<Int, String> = emptyMap(),
+    shortcuts: Map<Int, String> = emptyMap(),
+    danger: Set<Int> = emptySet(),
+    onSelect: (Int) -> Unit,
+) {
+    val active = options.indices.filterNot { it in disabled }
+    ActionPopup(label, modifier, enabled && active.isNotEmpty(), 252.dp, LocalPaneMetrics.current.gap) { fromEnd, close ->
+        val colors = LocalPaneColors.current
+        val focus = remember(options.size) { List(options.size) { FocusRequester() } }
+        LaunchedEffect(active) {
+            focus[if (fromEnd) active.last() else active.first()].requestFocus()
+        }
+        options.forEachIndexed { index, text ->
+            groups[index]?.let { title ->
+                if (index > 0) Spacer(Modifier.fillMaxWidth().height(1.dp).background(colors.line))
+                PaneText(title, Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    color = colors.muted, size = LocalPaneMetrics.current.caption, weight = FontWeight.Medium)
+            }
+            val source = remember { MutableInteractionSource() }
+            val available = index !in disabled
+            Row(Modifier.fillMaxWidth().controlFrame(source, enabled = available)
+                .focusRequester(focus[index])
+                .onPreviewKeyEvent { event ->
+                    if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                    val position = active.indexOf(index)
+                    val target = when (event.key) {
+                        Key.DirectionDown -> active[(position + 1) % active.size]
+                        Key.DirectionUp -> active[(position + active.size - 1) % active.size]
+                        Key.MoveHome -> active.first()
+                        Key.MoveEnd -> active.last()
+                        Key.Tab -> {
+                            close()
+                            return@onPreviewKeyEvent true
+                        }
+                        else -> return@onPreviewKeyEvent false
+                    }
+                    focus[target].requestFocus()
+                    true
+                }
+                .clickable(source, indication = null, enabled = available, role = Role.Button) {
+                    close()
+                    onSelect(index)
+                }.padding(horizontal = 10.dp, vertical = LocalPaneMetrics.current.gap),
+                verticalAlignment = Alignment.CenterVertically) {
+                PaneText(text, Modifier.weight(1f),
+                    color = if (index in danger) colors.danger else colors.ink, maxLines = 1)
+                shortcuts[index]?.let {
+                    PaneText(it, Modifier.widthIn(max = 96.dp).padding(start = 8.dp),
+                        color = colors.muted, size = LocalPaneMetrics.current.caption, maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
+/** Use an external open state to connect an application shortcut without binding a global key here. */
+@Composable
+fun PaneCommand(
+    label: String,
+    commands: List<String>,
+    modifier: Modifier = Modifier,
+    placeholder: String = "搜索命令",
+    emptyText: String = "没有匹配的命令",
+    open: Boolean? = null,
+    onOpenChange: (Boolean) -> Unit = {},
+    onSelect: (Int) -> Unit,
+) {
+    var local by remember { mutableStateOf(false) }
+    val trigger = remember { FocusRequester() }
+    fun change(next: Boolean) {
+        if (open == null) local = next
+        if (!next) trigger.requestFocus()
+        onOpenChange(next)
+    }
+    PaneButton(label, modifier.focusRequester(trigger), style = PaneButtonStyle.Secondary) { change(true) }
+    if (!(open ?: local)) return
+
+    val query = remember { TextFieldState() }
+    val input = remember { FocusRequester() }
+    val search = query.text.toString().trim()
+    val matches = remember(commands, search) {
+        val words = search.split(' ').filter { it.isNotEmpty() }
+        commands.indices.filter { index -> words.all { commands[index].contains(it, ignoreCase = true) } }
+    }
+    var current by remember(matches) { mutableIntStateOf(0) }
+    val scroll = rememberLazyListState()
+    fun run(index: Int) {
+        if (query.composition == null) {
+            change(false)
+            onSelect(index)
+        }
+    }
+    Dialog(
+        onDismissRequest = { if (query.composition == null) change(false) },
+        properties = DialogProperties(dismissOnBackPress = false, usePlatformDefaultWidth = false)
+    ) {
+        PaneCard(Modifier.padding(10.dp).widthIn(max = 480.dp).fillMaxWidth().heightIn(max = 344.dp)
+            .onKeyEvent { event ->
+                if (event.type == KeyEventType.KeyDown && event.key == Key.Escape && query.composition == null) {
+                    change(false)
+                    true
+                } else false
+            }, padding = 12.dp) {
+            PaneTextField(query, Modifier.fillMaxWidth().focusRequester(input).onPreviewKeyEvent { event ->
+                // Arrow and Enter belong to the platform candidate window during composition.
+                if (event.type != KeyEventType.KeyDown || query.composition != null || matches.isEmpty()) {
+                    return@onPreviewKeyEvent false
+                }
+                when (event.key) {
+                    Key.DirectionUp -> current = (current + matches.size - 1) % matches.size
+                    Key.DirectionDown -> current = (current + 1) % matches.size
+                    Key.Enter, Key.NumPadEnter -> run(matches[current])
+                    else -> return@onPreviewKeyEvent false
+                }
+                true
+            }, placeholder = placeholder)
+            Spacer(Modifier.height(LocalPaneMetrics.current.gap))
+            if (matches.isEmpty()) {
+                PaneText(emptyText, Modifier.padding(8.dp), color = LocalPaneColors.current.muted)
+            } else {
+                PaneList(matches, key = { it }, state = scroll,
+                    modifier = Modifier.fillMaxWidth().weight(1f, fill = false)) { index ->
+                    PaneListItem(commands[index], matches[current] == index) { run(index) }
+                }
+            }
+            LaunchedEffect(Unit) { input.requestFocus() }
+            LaunchedEffect(matches, current) {
+                if (matches.isNotEmpty()) {
+                    val info = scroll.layoutInfo
+                    val item = info.visibleItemsInfo.find { it.index == current }
+                    if (item == null || item.offset < 0 || item.offset + item.size > info.viewportEndOffset) {
+                        scroll.scrollToItem(current)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** The caller owns validation. A non-blank error replaces the helper until it is resolved. */
+@Composable
+fun PaneFormField(
+    label: String,
+    state: TextFieldState,
+    modifier: Modifier = Modifier,
+    placeholder: String = "",
+    helper: String? = null,
+    error: String? = null,
+    required: Boolean = false,
+    enabled: Boolean = true,
+) {
+    val colors = LocalPaneColors.current
+    val caption = if (required) "$label *" else label
+    val problem = error?.takeIf { it.isNotBlank() }
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(LocalPaneMetrics.current.gap * .625f)) {
+        PaneText(caption, color = if (enabled) colors.ink else colors.muted, weight = FontWeight.Medium)
+        PaneTextField(state, Modifier.fillMaxWidth().semantics {
+            if (problem != null) this.error(problem)
+        }, placeholder = placeholder, label = caption, enabled = enabled)
+        if (problem != null) {
+            PaneText(problem, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                color = colors.danger, size = LocalPaneMetrics.current.caption)
+        } else if (!helper.isNullOrBlank()) {
+            PaneText(helper, color = colors.muted, size = LocalPaneMetrics.current.caption)
+        }
+    }
+}
