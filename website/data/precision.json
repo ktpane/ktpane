@@ -1,0 +1,323 @@
+{
+  "PaneBarPicker": {
+    "title": "柱状选择器",
+    "summary": "在一组离散读数中比较柱高，再点选或拖动到具体一项。",
+    "advice": "适合少量有顺序的整数读数。左右键逐项调整，Home 和 End 定位首尾。分段柱高展示相对大小，选中后以顶部的准确值为准。",
+    "usage": "val visits = listOf(8, 12, 15, 7, 20, 17, 9)\nvar i by remember { mutableIntStateOf(2) }\nPaneBarPicker(visits, i) { i = it }",
+    "examples": [
+      {
+        "title": "按星期选择",
+        "note": "标签和读数保持一致的排列顺序，阅读选中项时无需记住下标。",
+        "code": "val days = listOf(\"周一\", \"周二\", \"周三\", \"周四\", \"周五\")\nvar day by remember { mutableIntStateOf(0) }\nPaneBarPicker(listOf(4, 2, 7, 1, 5), day, labels = days, label = \"到场人数\") {\n    day = it\n}"
+      },
+      {
+        "title": "同时比较两份样本",
+        "note": "上下两个选择器共用同一个下标。任意一处调整时，另一处也会选中同一位置。",
+        "code": "val morning = listOf(4, 2, 0, 3, 9)\nval evening = listOf(3, 6, 4, 8, 3)\nvar i by remember { mutableIntStateOf(1) }\nColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {\n    PaneBarPicker(morning, i, label = \"上午\") { i = it }\n    PaneBarPicker(evening, i, label = \"下午\") { i = it }\n}"
+      }
+    ],
+    "params": {
+      "values": "按显示顺序提供的非空非负整数列表。",
+      "selected": "选中项在原始列表中的有效下标，从 0 开始。",
+      "modifier": "控制整个组件的尺寸、间距或位置。",
+      "labels": "每项的阅读标签，非空时长度必须与 values 一致。",
+      "label": "用于标识读数的辅助功能标签。",
+      "enabled": "关闭后保留显示，禁止交互。",
+      "onSelect": "回传选中的原始下标。"
+    },
+    "related": [
+      "PaneRangeMeter",
+      "PaneDayGrid"
+    ]
+  },
+  "PaneRangeMeter": {
+    "title": "刻度调节器",
+    "summary": "在整数范围内拖动指示线，查看随读数升高的刻度。",
+    "advice": "选择一个包含至少两个整数的范围。方向键每次改变一格，Home 与 End 跳到两端。刻度辅助判断位置，精确值显示在上方。",
+    "usage": "var value by remember { mutableIntStateOf(48) }\nPaneRangeMeter(value, 0..100, label = \"强度\") { value = it }",
+    "examples": [
+      {
+        "title": "以零为基准",
+        "note": "允许负数和正数，归零后指示线回到中间。",
+        "code": "var balance by remember { mutableIntStateOf(-20) }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneRangeMeter(balance, -50..50, label = \"左右平衡\") { balance = it }\n    PaneButton(\"归零\") { balance = 0 }\n}"
+      },
+      {
+        "title": "调整标题字号",
+        "note": "用整数刻度直接设定预览标题的 sp 值。缩窄区域可以观察大字号换行。",
+        "code": "var size by remember { mutableIntStateOf(24) }\nColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {\n    PaneRangeMeter(size, 14..42, label = \"字号\") { size = it }\n    PaneText(\"山间的第一场雪\", size = size.sp)\n}"
+      }
+    ],
+    "params": {
+      "value": "当前整数，须位于 range 内。",
+      "range": "包含上下限的整数区间，上限必须大于下限。",
+      "modifier": "控制整个组件的尺寸、间距或位置。",
+      "label": "显示在值前的名称，也是辅助功能标签。",
+      "enabled": "关闭后保留显示，禁止交互。",
+      "onChange": "回传当前刻度值。"
+    },
+    "related": [
+      "PaneSlider",
+      "PaneBarPicker"
+    ]
+  },
+  "PaneCurrencyInput": {
+    "title": "金额输入",
+    "summary": "保留原始输入，将合法的非负十进制金额解析为 Long 类型的整数最小单位。",
+    "advice": "用英文句点分隔小数，保留整数部分，不接受千位分隔符、负号和超出精度的数字。选择币种只改变标识。组词期间暂缓通知，空白、格式错误和溢出返回 null。",
+    "usage": "val input = remember { TextFieldState(\"12.50\") }\nvar minor by remember { mutableStateOf<Long?>(null) }\nColumn {\n    PaneCurrencyInput(input, \"CNY\") { minor = it }\n    PaneText(minor?.let { \"$it 分\" } ?: \"等待有效金额\")\n}",
+    "examples": [
+      {
+        "title": "不设小数位",
+        "note": "使用整数单位输入。输入小数会触发校验提示，正文仍可继续修改。",
+        "code": "val input = remember { TextFieldState(\"1800\") }\nvar total by remember { mutableStateOf<Long?>(null) }\nColumn {\n    PaneCurrencyInput(input, \"JPY\", digits = 0) { total = it }\n    PaneText(total?.let { \"已录入 $it\" } ?: \"请使用整数\")\n}"
+      },
+      {
+        "title": "切换币种标签",
+        "note": "本地表单只更新币种标签。试着输入 0.10，再切换币种查看原始金额。",
+        "code": "val state = remember { TextFieldState(\"0.10\") }\nvar code by remember { mutableStateOf(\"USD\") }\nvar minor by remember { mutableStateOf<Long?>(null) }\nColumn {\n    PaneCurrencyInput(state, code, currencies = listOf(\"USD\", \"EUR\"),\n        onCurrencyChange = { code = it }) { minor = it }\n    PaneText(minor?.let { \"$code \" + PaneMoney.format(it) } ?: \"无效金额\")\n}"
+      }
+    ],
+    "params": {
+      "state": "调用方管理的 TextFieldState，保留原始输入、光标与组词。",
+      "currency": "当前币种标识，须位于 currencies 中。",
+      "modifier": "控制整个组件的尺寸、间距或位置。",
+      "digits": "小数位数，允许 0–6，默认 2。",
+      "currencies": "只有一种时显示固定标签，多种时提供下拉选择。",
+      "onCurrencyChange": "选择币种后回传标识，由应用更新 currency。",
+      "enabled": "关闭后保留显示，禁止交互。",
+      "invalidText": "非空输入无法解析时的提示文案。",
+      "onValueChange": "初始显示和有效数值或币种变化时回传整数最小单位。无效或清空时回传 null。"
+    },
+    "related": [
+      "PaneExchange",
+      "PaneTextField"
+    ]
+  },
+  "PaneExchange": {
+    "title": "金额换算",
+    "summary": "将输入金额按给定的整数比例换算，交换方向时使用倒数比例。",
+    "advice": "比例与币种由调用方提供。此页只演示静态比例，没有联网报价。两侧共用同一小数位数。换算使用整数最小单位，结果四舍五入，超出 Long 范围时显示错误。",
+    "usage": "val amount = remember { TextFieldState(\"12.50\") }\nvar reverse by remember { mutableStateOf(false) }\nPaneExchange(amount, \"A\", \"B\", 3, 2, reverse) { reverse = it }",
+    "examples": [
+      {
+        "title": "最小单位舍入",
+        "note": "固定比例为二分之一。输入 0.01 时结果四舍五入为 0.01，交换方向后按两倍换算。",
+        "code": "val amount = remember { TextFieldState(\"0.01\") }\nvar reverse by remember { mutableStateOf(false) }\nPaneExchange(amount, \"甲\", \"乙\", 1, 2, reverse, swapLabel = \"反向演示\") {\n    reverse = it\n}"
+      },
+      {
+        "title": "固定积分兑换",
+        "note": "以整数演示两种积分单位，开关可控制是否允许编辑和反转方向。",
+        "code": "val points = remember { TextFieldState(\"120\") }\nvar reversed by remember { mutableStateOf(false) }\nvar edit by remember { mutableStateOf(true) }\nColumn {\n    PaneSwitch(edit, \"允许修改\") { edit = it }\n    PaneExchange(points, \"橙点\", \"绿点\", 5, 3, reversed,\n        digits = 0, enabled = edit) { reversed = it }\n}"
+      }
+    ],
+    "params": {
+      "state": "源金额的编辑状态。交换方向时保留其原始数额。",
+      "from": "正向输入的单位或币种标识。",
+      "to": "正向换算的目标标识。",
+      "numerator": "正整数比例的分子。",
+      "denominator": "正整数比例的分母。",
+      "reversed": "是否反向显示两种单位并交换分子和分母。",
+      "modifier": "控制整个组件的尺寸、间距或位置。",
+      "digits": "双方统一使用的 0–6 位小数精度。",
+      "enabled": "关闭后保留显示，禁止交互。",
+      "swapLabel": "交换按钮的文字。",
+      "invalidText": "格式或范围错误提示。",
+      "onReversedChange": "点击交换按钮时回传新的方向。"
+    },
+    "related": [
+      "PaneCurrencyInput",
+      "PaneSwitch"
+    ]
+  },
+  "PaneDayGrid": {
+    "title": "每日活动格",
+    "summary": "将连续多天的记录按周排成点阵，通过圆点大小比较每日活动量。",
+    "advice": "每列表示一周，周一在顶部。上下键移动一天，左右键移动七天，Home 和 End 到达首尾。点选当天可查看数值，空白位置不会改变选择。无记录的日子可填零，保持日期连续。",
+    "usage": "val counts = List(56) { it * 7 % 13 }\nvar day by remember { mutableIntStateOf(20) }\nPaneDayGrid(counts, day) { day = it }",
+    "examples": [
+      {
+        "title": "对齐月份起点",
+        "note": "利用 PaneDate 取得首日是星期几。2028 年 2 月含 29 天，首列会自动留出月初之前的空格。",
+        "code": "val first = PaneDate(2028, 2, 1)\nval counts = List(first.daysInMonth) { (it + 4) % 8 }\nval labels = counts.indices.map { first.copy(day = it + 1).toString() }\nvar i by remember { mutableIntStateOf(10) }\nPaneDayGrid(counts, i, firstWeekday = first.dayOfWeek,\n    labels = labels, label = \"提交次数\") { i = it }"
+      },
+      {
+        "title": "选取空白日",
+        "note": "所有数值都为零时仍可定位日期，点按钮为当前日期补记一次。",
+        "code": "var counts by remember { mutableStateOf(List(70) { 0 }) }\nvar i by remember { mutableIntStateOf(0) }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneDayGrid(counts, i) { i = it }\n    PaneButton(\"当前日期加一\") {\n        counts = counts.mapIndexed { day, n -> if (day == i) n + 1 else n }\n    }\n}"
+      }
+    ],
+    "params": {
+      "values": "按显示顺序提供的非空非负整数列表。",
+      "selected": "选中项在原始列表中的有效下标，从 0 开始。",
+      "modifier": "控制整个组件的尺寸、间距或位置。",
+      "labels": "每项的阅读标签，非空时长度必须与 values 一致。",
+      "label": "用于标识读数的辅助功能标签。",
+      "enabled": "关闭后保留显示，禁止交互。",
+      "onSelect": "回传选中的原始下标。",
+      "firstWeekday": "第一条记录对应的星期，周一为 1，周日为 7。"
+    },
+    "related": [
+      "PaneCalendar",
+      "PaneBarPicker"
+    ]
+  },
+  "PaneXYPad": {
+    "title": "二维坐标板",
+    "summary": "点击或拖动交点，同时设置水平方向与垂直方向的两个参数。",
+    "advice": "坐标从左上角开始，向右增加 X，向下增加 Y。按方向键每次调整当前轴的 1%，超出范围时停在边缘。把两个值放在父层可以在其他控件中同步调整。",
+    "usage": "var x by remember { mutableFloatStateOf(.3f) }\nvar y by remember { mutableFloatStateOf(.6f) }\nPaneXYPad(x, y) { a, b ->\n    x = a\n    y = b\n}",
+    "examples": [
+      {
+        "title": "锁定水平位置",
+        "note": "只写回纵坐标，观察指示点沿固定垂直线移动。",
+        "code": "var y by remember { mutableFloatStateOf(.35f) }\nPaneXYPad(.5f, y, label = \"仅纵向\") { _, next -> y = next }"
+      },
+      {
+        "title": "对齐四分网格",
+        "note": "拖动时把两个轴的连续值分别舍入到最近的四分之一。",
+        "code": "var x by remember { mutableFloatStateOf(.5f) }\nvar y by remember { mutableFloatStateOf(.5f) }\nfun snap(v: Float) = (v * 4 + .5f).toInt() / 4f\nPaneXYPad(x, y) { a, b ->\n    x = snap(a)\n    y = snap(b)\n}"
+      }
+    ],
+    "params": {
+      "x": "归一化横坐标，范围 0–1。",
+      "y": "归一化纵坐标，范围 0–1。",
+      "modifier": "控制整个组件的尺寸、间距或位置。",
+      "label": "用于标识读数的辅助功能标签。",
+      "enabled": "关闭后保留显示，禁止交互。",
+      "onChange": "依次回传水平、垂直两个 Float 坐标。"
+    },
+    "related": [
+      "PaneSlider",
+      "PaneRangeMeter"
+    ]
+  },
+  "PaneEmojiPicker": {
+    "title": "表情选择器",
+    "summary": "从应用提供的表情集合中按名称、符号或类别查找。",
+    "advice": "用 PaneEmoji(glyph, name, group) 保留文本名称和可选分类。Tab 聚焦按钮，回车选择。模板字体为子集，部分 emoji 可能缺字或以单色显示，请保留名称帮助识别。",
+    "usage": "val items = listOf(PaneEmoji(\"😊\", \"微笑\"), PaneEmoji(\"☀️\", \"晴天\"))\nvar chosen by remember { mutableStateOf<String?>(null) }\nPaneEmojiPicker(items, chosen) { chosen = it }",
+    "examples": [
+      {
+        "title": "按分类检索",
+        "note": "先选择天气再输入关键词。清空搜索可恢复当前分类下的全部符号。",
+        "code": "val items = listOf(\n    PaneEmoji(\"☀️\", \"晴天\", \"天气\"), PaneEmoji(\"☔\", \"下雨\", \"天气\"),\n    PaneEmoji(\"🌲\", \"树木\", \"自然\"), PaneEmoji(\"🌸\", \"樱花\", \"自然\")\n)\nvar value by remember { mutableStateOf<String?>(null) }\nPaneEmojiPicker(items, value, emptyText = \"换个词试试\") { value = it }"
+      },
+      {
+        "title": "添加消息反应",
+        "note": "同一符号再次选中时取消反应。下方显示应用提供的文字名称。",
+        "code": "val items = listOf(PaneEmoji(\"👍\", \"赞同\"), PaneEmoji(\"❤️\", \"喜欢\"))\nvar active by remember { mutableStateOf<String?>(null) }\nColumn {\n    PaneEmojiPicker(items, active) { active = if (it == active) null else it }\n    PaneText(items.find { it.glyph == active }?.name ?: \"没有反应\")\n}"
+      }
+    ],
+    "params": {
+      "items": "表情条目，glyph 须互不重复。",
+      "selected": "当前表情的完整符号字符串，null 表示未选。",
+      "modifier": "控制整个组件的尺寸、间距或位置。",
+      "placeholder": "搜索框提示。",
+      "allLabel": "不限分类的标签。",
+      "emptyText": "过滤后没有结果时的提示。",
+      "onSelect": "选中时回传完整的 glyph 字符串，可包含多个 Unicode 标量。"
+    },
+    "related": [
+      "PaneBubble",
+      "PaneGrid"
+    ]
+  },
+  "PaneModelPicker": {
+    "title": "模型选择器",
+    "summary": "按名称和提供方过滤本地模型列表，保存常用选项并切换当前模型。",
+    "advice": "示例仅使用虚构条目，不发起模型调用。用 PaneModel(id, name, provider, detail) 定义稳定标识和可读名称。搜索对名称、标识、提供方生效，切换筛选不会删除当前选择。",
+    "usage": "val models = listOf(PaneModel(\"oak\", \"Oak\", \"Forest\"),\n    PaneModel(\"reef\", \"Reef\", \"Ocean\"))\nvar id by remember { mutableStateOf(\"oak\") }\nvar saved by remember { mutableStateOf(emptySet<String>()) }\nPaneModelPicker(models, id, saved, { saved = it }) { id = it }",
+    "examples": [
+      {
+        "title": "仅保留一个常用项",
+        "note": "每次新增收藏时只保留本次新增的标识。取消后收藏页显示空态。",
+        "code": "val models = listOf(PaneModel(\"a\", \"Alpha\", \"North\"), PaneModel(\"b\", \"Beta\", \"North\"))\nvar id by remember { mutableStateOf<String?>(null) }\nvar saved by remember { mutableStateOf(setOf(\"a\")) }\nPaneModelPicker(models, id, saved, { saved = it - saved },\n    emptyText = \"当前筛选下没有模型\") { id = it }"
+      },
+      {
+        "title": "区分同名模型",
+        "note": "显示名相同但提供方不同，选中后使用唯一 ID 识别目标。",
+        "code": "val models = listOf(PaneModel(\"a-fast\", \"Fast\", \"A\", \"短文本\"),\n    PaneModel(\"b-fast\", \"Fast\", \"B\", \"长文本\"))\nvar chosen by remember { mutableStateOf(\"a-fast\") }\nvar saved by remember { mutableStateOf(emptySet<String>()) }\nColumn {\n    PaneModelPicker(models, chosen, saved, { saved = it }) { chosen = it }\n    PaneText(\"选中的 ID · $chosen\")\n}"
+      }
+    ],
+    "params": {
+      "models": "模型清单，每项的 id 须唯一。",
+      "selected": "当前选中模型 ID，可为空。",
+      "favorites": "已收藏的 ID 集合。",
+      "onFavoritesChange": "切换收藏时回传新集合。",
+      "modifier": "控制整个组件的尺寸、间距或位置。",
+      "placeholder": "搜索框提示。",
+      "allLabel": "全部提供方的标签。",
+      "favoriteLabel": "收藏标签和复选框文案。",
+      "emptyText": "没有匹配项时的提示。",
+      "onSelect": "选择模型后回传完整标识。"
+    },
+    "related": [
+      "PaneUsage",
+      "PaneCombobox"
+    ]
+  },
+  "PaneUsage": {
+    "title": "用量指示器",
+    "summary": "显示已用比例，展开核对准确数值、上限和说明。",
+    "advice": "提供同一单位的整数值，点击用量区或聚焦后按回车展开。超过上限时进度条停在末端，百分比和原始用量保留超出部分。示例数据来自本地状态。",
+    "usage": "var open by remember { mutableStateOf(false) }\nPaneUsage(640L, 1000L, open, label = \"空间用量\") { open = it }",
+    "examples": [
+      {
+        "title": "查看超出量",
+        "note": "已用超过限额。展开后查看具体数值和单位。",
+        "code": "var expanded by remember { mutableStateOf(true) }\nPaneUsage(106L, 100L, expanded, detail = \"超过 6 MB\",\n    label = \"项目存储\") { expanded = it }"
+      },
+      {
+        "title": "切换配额",
+        "note": "保持已用量不变，在两种样本额度间切换，比较上限对进度的影响。",
+        "code": "var large by remember { mutableStateOf(false) }\nvar open by remember { mutableStateOf(true) }\nColumn {\n    PaneSwitch(large, \"使用大配额\") { large = it }\n    PaneUsage(3000L, if (large) 8000L else 4000L, open,\n        label = \"上下文\", detail = \"单位为 token\") { open = it }\n}"
+      }
+    ],
+    "params": {
+      "used": "非负整数已用量，可以超过上限。",
+      "limit": "正整数额度，须与已用量同单位。",
+      "expanded": "是否展开准确读数与说明。",
+      "modifier": "控制整个组件的尺寸、间距或位置。",
+      "label": "用量名称。",
+      "detail": "可选的单位或补充说明。",
+      "onExpandedChange": "回传新的展开状态。"
+    },
+    "related": [
+      "PaneProgress",
+      "PaneModelPicker"
+    ]
+  },
+  "PaneDateTimePicker": {
+    "title": "日期时间选择器",
+    "summary": "在同一组受控状态里选择公历日期和 24 小时制时间。",
+    "advice": "日期和时分分开调整，任何一项变化都会携带另一项的当前值。组件不处理时区、夏令时或时间戳转换。日期用方向键和回车确认，时间可用加减按钮或方向键微调。",
+    "usage": "var date by remember { mutableStateOf(PaneDate(2028, 2, 29)) }\nvar time by remember { mutableStateOf(PaneTime(10, 0)) }\nPaneDateTimePicker(date, time) { day, at ->\n    date = day\n    time = at\n}",
+    "examples": [
+      {
+        "title": "限定可约日期",
+        "note": "只允许在十天内选择，时间以半小时为间隔。",
+        "code": "var day by remember { mutableStateOf(PaneDate(2027, 6, 5)) }\nvar at by remember { mutableStateOf(PaneTime(9, 30)) }\nPaneDateTimePicker(day, at, minuteStep = 30,\n    minDate = PaneDate(2027, 6, 1), maxDate = PaneDate(2027, 6, 10)) { d, t ->\n    day = d\n    at = t\n}"
+      },
+      {
+        "title": "确认后保留日程",
+        "note": "切换确认开关，同时锁定日期和时间。恢复编辑不重置已选值。",
+        "code": "var day by remember { mutableStateOf(PaneDate(2027, 12, 31)) }\nvar at by remember { mutableStateOf(PaneTime(18, 0)) }\nvar locked by remember { mutableStateOf(false) }\nColumn {\n    PaneSwitch(locked, \"确认日程\") { locked = it }\n    PaneDateTimePicker(day, at, enabled = !locked) { d, t ->\n        day = d\n        at = t\n    }\n}"
+      }
+    ],
+    "params": {
+      "date": "当前公历日期，须在给定范围内。",
+      "time": "当前本地时分，分钟须对齐 minuteStep。",
+      "modifier": "控制整个组件的尺寸、间距或位置。",
+      "minuteStep": "可整除 60 的步长，范围 1–30。",
+      "minDate": "最早可选日期，含当天。",
+      "maxDate": "最晚可选日期，含当天。",
+      "enabled": "关闭后保留显示，禁止交互。",
+      "weekdays": "周一到周日依次排列的七个列标题。",
+      "onChange": "回传完整的日期和时间，调用方同时保存两项。"
+    },
+    "related": [
+      "PaneDatePicker",
+      "PaneTimePicker"
+    ]
+  }
+}

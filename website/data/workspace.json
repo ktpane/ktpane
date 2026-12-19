@@ -1,0 +1,263 @@
+{
+  "PaneContextMenu": {
+    "title": "右键菜单",
+    "summary": "在文件或列表行旁打开快捷操作，支持鼠标和键盘。",
+    "advice": "用菜单包裹要操作的对象。右键从指针位置打开，键盘用户可先聚焦对象再按 Shift+F10。禁用不适用的命令，删除等不可逆操作应先确认。",
+    "usage": "var pinned by remember { mutableStateOf(false) }\nPaneContextMenu(listOf(if (pinned) \"取消置顶\" else \"置顶\"), { pinned = !pinned }) {\n    PaneCard { PaneText(if (pinned) \"已置顶 · 周报\" else \"周报\") }\n}",
+    "examples": [
+      {
+        "title": "禁止移除最后一份记录",
+        "note": "只有一份记录时禁用移除命令。右键创建副本，再打开菜单检查可用状态。",
+        "code": "var count by remember { mutableIntStateOf(1) }\nPaneContextMenu(listOf(\"创建副本\", \"移除副本\"), onSelect = { i ->\n    count += if (i == 0) 1 else -1\n}, disabled = if (count == 1) setOf(1) else emptySet()) {\n    PaneCard { PaneText(\"文稿 · 共 $count 份\") }\n}"
+      },
+      {
+        "title": "给文件更换分类",
+        "note": "用 Tab 聚焦文件，按 Shift+F10 打开菜单。使用上下键切换分类，回车应用或按 Esc 取消。",
+        "code": "val folders = listOf(\"收件箱\", \"进行中\", \"已归档\")\nvar folder by remember { mutableIntStateOf(0) }\nPaneContextMenu(folders, { folder = it }, disabled = setOf(folder)) {\n    PaneCard { PaneText(folders[folder] + \" / 合同草稿\") }\n}"
+      }
+    ],
+    "params": {
+      "options": "快捷命令名称列表。列表为空或全部禁用时无法打开。",
+      "onSelect": "激活命令后返回它在原列表中的下标，从 0 开始。",
+      "modifier": "作用于接收鼠标和键盘的目标区域。",
+      "disabled": "不可用命令的下标集合，上下键会跳过这些项目。",
+      "content": "允许右键操作的目标，例如文档卡片或文件行。"
+    },
+    "related": [
+      "PaneMenubar",
+      "PaneMenu"
+    ]
+  },
+  "PaneMenubar": {
+    "title": "菜单栏",
+    "summary": "将桌面命令按主题放入横向菜单栏，支持跨菜单导航。",
+    "advice": "按文件、编辑和视图等主题组织常用命令。菜单标题支持左右键切换，上下键可以从首项或末项进入。命令列表为空时保留标题并禁用该菜单。",
+    "usage": "val menus = listOf(\"文件\" to listOf(\"新建\", \"打开\"), \"编辑\" to listOf(\"撤销\"))\nvar last by remember { mutableStateOf(\"尚未选择\") }\nColumn {\n    PaneMenubar(menus) { i, j -> last = menus[i].second[j] }\n    PaneText(last)\n}",
+    "examples": [
+      {
+        "title": "用视图菜单调整字号",
+        "note": "分别在视图和格式菜单里调整字号。菜单展开后用左右键直接换到另一组命令。",
+        "code": "var size by remember { mutableIntStateOf(16) }\nval menus = listOf(\"视图\" to listOf(\"放大\", \"缩小\"), \"格式\" to listOf(\"恢复字号\"))\nColumn {\n    PaneMenubar(menus) { menu, item ->\n        size = if (menu == 1) 16 else (size + if (item == 0) 2 else -2).coerceIn(12, 32)\n    }\n    PaneText(\"工作区预览\", size = size.sp)\n}"
+      },
+      {
+        "title": "暂时停用编辑菜单",
+        "note": "锁定时将编辑菜单的列表设为空。解锁后恢复命令，按 Esc 可关闭菜单并将焦点交还标题。",
+        "code": "var locked by remember { mutableStateOf(true) }\nvar saved by remember { mutableStateOf(false) }\nColumn {\n    PaneSwitch(locked, \"锁定编辑\") { locked = it }\n    val edit = if (locked) emptyList() else listOf(\"保存\")\n    PaneMenubar(listOf(\"文件\" to listOf(\"新建\"), \"编辑\" to edit)) { menu, _ ->\n        saved = menu == 1\n    }\n    PaneText(if (saved) \"已保存\" else \"新建草稿\")\n}"
+      }
+    ],
+    "params": {
+      "menus": "标题和命令列表组成的有序配对。空命令列表对应的菜单标题会禁用。",
+      "modifier": "控制菜单栏尺寸。宽度不足时支持横向滚动。",
+      "onAction": "返回菜单下标与命令下标，二者均从 0 开始。"
+    },
+    "related": [
+      "PaneContextMenu",
+      "PaneToolbar"
+    ]
+  },
+  "PaneHoverCard": {
+    "title": "悬停卡片",
+    "summary": "悬停或聚焦文字时预览附加信息，保留当前工作位置。",
+    "advice": "用来查看成员资料、最近修改或文档摘要。保持内容简短，移开鼠标后允许短暂过渡。需要表单输入或明确提交的交互可放入锚点浮层。",
+    "usage": "PaneHoverCard(\"阿宁\") {\n    PaneText(\"文档团队 · 编辑\")\n    PaneBadge(\"在线\")\n}",
+    "examples": [
+      {
+        "title": "预览文件摘要",
+        "note": "为文件名称设置较短的等待时间。聚焦或悬停后可查看摘要，按 Esc 收起。",
+        "code": "PaneHoverCard(\"六月周报.md\", delayMillis = 180, width = 230.dp) {\n    PaneText(\"已完成 8 项需求\")\n    PaneSeparator(Modifier.padding(vertical = 8.dp))\n    PaneText(\"最后更新 · 周五 16:20\")\n}"
+      },
+      {
+        "title": "切换成员的可用状态",
+        "note": "卡片使用外层成员状态。先切换请假状态，再悬停或聚焦查看新的协作信息。",
+        "code": "var away by remember { mutableStateOf(false) }\nColumn {\n    PaneCheckbox(away, \"成员正在休假\") { away = it }\n    PaneHoverCard(\"陈安\") {\n        PaneText(\"设计团队\")\n        PaneBadge(if (away) \"休假中\" else \"可以联系\")\n    }\n}"
+      }
+    ],
+    "params": {
+      "label": "触发预览的可见名称。",
+      "modifier": "调整触发按钮的位置与尺寸。",
+      "delayMillis": "鼠标停留或键盘聚焦后的等待毫秒数，必须非负，默认 300。",
+      "width": "卡片目标宽度，必须大于 0 dp，默认 260 dp。",
+      "content": "在 ColumnScope 中排列预览内容，适合展示无需操作的信息。"
+    },
+    "related": [
+      "PaneTooltip",
+      "PanePopover"
+    ]
+  },
+  "PaneCollapsible": {
+    "title": "折叠区",
+    "summary": "将少用的设置收在单个标题下，按需展开查看或修改。",
+    "advice": "常用选项保留在主界面，次要选项集中放到折叠区。收起后内容会离开组合，将需要保留的编辑值放到外层，避免重新展开时丢失输入。",
+    "usage": "var open by remember { mutableStateOf(false) }\nPaneCollapsible(\"详细信息\", open, { open = it }) {\n    PaneText(\"文件大小 · 12 MB\")\n}",
+    "examples": [
+      {
+        "title": "保留导出选项",
+        "note": "勾选附加内容后收起折叠区。主界面仍显示导出范围，重新展开后保留原有选项。",
+        "code": "var open by remember { mutableStateOf(true) }\nvar include by remember { mutableStateOf(false) }\nColumn {\n    PaneCollapsible(\"高级选项\", open, { open = it }) {\n        PaneCheckbox(include, \"附带阅读批注\") { include = it }\n    }\n    PaneText(if (include) \"导出正文和批注\" else \"仅导出正文\")\n}"
+      },
+      {
+        "title": "从外部显示诊断信息",
+        "note": "外部按钮与标题共用展开状态，用户可以通过两种方式查看或隐藏详情。",
+        "code": "var open by remember { mutableStateOf(false) }\nColumn {\n    PaneButton(\"查看失败原因\", enabled = !open) { open = true }\n    PaneCollapsible(\"同步详情\", open, { open = it }) {\n        PaneText(\"网络连接已断开，稍后可以重试。\")\n    }\n}"
+      }
+    ],
+    "params": {
+      "title": "始终显示的可聚焦标题。",
+      "expanded": "当前是否显示正文，收起时会移除正文内容。",
+      "onExpandedChange": "点击标题或按键激活时返回新的展开状态。",
+      "modifier": "控制折叠区整体布局。",
+      "content": "展开时在 ColumnScope 中绘制的正文。"
+    },
+    "related": [
+      "PaneAccordion",
+      "PaneInspector"
+    ]
+  },
+  "PaneScrollArea": {
+    "title": "滚动区域",
+    "summary": "在固定高度内纵向滚动内容，支持拖动滑块和键盘翻页。",
+    "advice": "适合有限数量的活动记录和属性选项。为容器设置明确高度，让滚轮和键盘在当前区域内移动。数千条记录等长列表可使用按需加载可见项的列表。",
+    "usage": "PaneScrollArea(height = 148.dp) {\n    repeat(18) { PaneText(\"活动记录 \" + (it + 1)) }\n}",
+    "examples": [
+      {
+        "title": "显示当前位置",
+        "note": "复用同一份滚动状态，让位置读数跟随滚轮、拖动和键盘操作。单位是像素。",
+        "code": "val scroll = rememberScrollState()\nColumn {\n    PaneScrollArea(height = 130.dp, state = scroll) {\n        repeat(20) { PaneText(\"版本 \" + (20 - it)) }\n    }\n    PaneText(\"已滚动 \" + scroll.value + \" px\")\n}"
+      },
+      {
+        "title": "切换面板高度",
+        "note": "切换视口尺寸后检查滑块长度。聚焦滚动区域，按 Page Up 和 Page Down 按页移动。",
+        "code": "var compact by remember { mutableStateOf(false) }\nColumn {\n    PaneSwitch(compact, \"紧凑高度\") { compact = it }\n    PaneScrollArea(height = if (compact) 100.dp else 185.dp) {\n        repeat(12) { PaneText(\"六月 \" + (it + 1) + \" 日 · 备份完成\") }\n    }\n}"
+      }
+    ],
+    "params": {
+      "modifier": "控制容器的外部布局，默认占满可用宽度。",
+      "height": "视口高度，必须是大于 0 的有限 dp 值。",
+      "state": "Compose 滚动状态。省略时通过 rememberScrollState 自动维护。",
+      "content": "在 ColumnScope 内依次排布纵向滚动的内容。"
+    },
+    "related": [
+      "PaneList",
+      "PaneSidebar"
+    ]
+  },
+  "PaneSidebar": {
+    "title": "侧边导航",
+    "summary": "用竖向列表切换工作区栏目，同时显示未读数或状态。",
+    "advice": "保持栏目次序稳定，根据选中下标切换正文。只给确实需要注意的栏目添加简短标记。窄窗口可以把相同的栏目和选中状态传给紧凑导航栏。",
+    "usage": "var index by remember { mutableIntStateOf(0) }\nPaneSidebar(listOf(\"收件箱\", \"草稿\", \"归档\"), index, title = \"邮箱\") {\n    index = it\n}",
+    "examples": [
+      {
+        "title": "同步已读状态",
+        "note": "选择收件箱后可以清除未读标记。草稿与归档没有未读数，因此不传对应的徽标。",
+        "code": "var index by remember { mutableIntStateOf(0) }\nvar unread by remember { mutableStateOf(true) }\nColumn {\n    PaneSidebar(listOf(\"收件箱\", \"草稿\", \"归档\"), index,\n        badges = if (unread) mapOf(0 to \"8\") else emptyMap()) { index = it }\n    PaneButton(\"标为已读\", enabled = index == 0 && unread) { unread = false }\n}"
+      },
+      {
+        "title": "联动工作区正文",
+        "note": "点击栏目或使用上下键切换选择，右侧标题与当前栏目使用同一份状态。",
+        "code": "val pages = listOf(\"概览\", \"任务\", \"成员\")\nvar index by remember { mutableIntStateOf(0) }\nRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {\n    PaneSidebar(pages, index, Modifier.width(120.dp), title = \"项目\") { index = it }\n    PaneText(pages[index] + \"详情\")\n}"
+      }
+    ],
+    "params": {
+      "items": "从上至下排列的栏目名称。",
+      "selected": "当前栏目下标，从 0 开始。列表非空时必须是有效下标。",
+      "modifier": "控制导航区域布局，默认宽 210 dp。",
+      "title": "显示在栏目上方的分区标题，留空时隐藏。",
+      "badges": "按栏目下标指定的徽标文字，例如未读数量。",
+      "onSelect": "点击或通过上下键、Home、End 切换栏目时返回新下标。"
+    },
+    "related": [
+      "PaneNavRail",
+      "PaneBadge"
+    ]
+  },
+  "PaneNavRail": {
+    "title": "紧凑导航栏",
+    "summary": "用符号与可选的短标签在窄工作区中切换主要模块。",
+    "advice": "选择可辨认的简短符号，在新用户熟悉之前保留标签。切换紧凑和完整导航时复用选中状态，确保工作区只改变布局，当前模块保持不变。",
+    "usage": "var section by remember { mutableIntStateOf(0) }\nPaneNavRail(listOf(\"项目\", \"通知\", \"成员\"), section) { section = it }",
+    "examples": [
+      {
+        "title": "按需隐藏标签",
+        "note": "为各个模块提供不同的文字符号。隐藏标签后仍然可以用方向键切换模块。",
+        "code": "val items = listOf(\"文稿\", \"任务\", \"成员\")\nvar section by remember { mutableIntStateOf(0) }\nvar labels by remember { mutableStateOf(true) }\nRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {\n    PaneNavRail(items, section, symbols = listOf(\"D\", \"T\", \"M\"),\n        showLabels = labels) { section = it }\n    Column {\n        PaneCheckbox(labels, \"显示名称\") { labels = it }\n        PaneText(items[section])\n    }\n}"
+      },
+      {
+        "title": "复用两种导航的选择",
+        "note": "在完整侧边导航和紧凑导航间切换，共用同一组栏目和下标。",
+        "code": "val entries = listOf(\"主页\", \"文档\", \"设置\")\nvar current by remember { mutableIntStateOf(1) }\nvar compact by remember { mutableStateOf(true) }\nColumn {\n    PaneSwitch(compact, \"紧凑目录\") { compact = it }\n    if (compact) PaneNavRail(entries, current) { current = it }\n    else PaneSidebar(entries, current) { current = it }\n}"
+      }
+    ],
+    "params": {
+      "items": "主要模块名称，建议使用简短且易区分的名称。",
+      "selected": "当前选中的模块下标，非空列表须传入有效下标。",
+      "modifier": "控制栏宽和位置。显示标签时默认宽 84 dp，隐藏时默认宽 54 dp。",
+      "symbols": "与名称一一对应的短文字符号。未提供的项目使用名称首字符。",
+      "showLabels": "是否在符号下方显示模块名称。",
+      "onSelect": "返回点击或键盘选中的模块下标，从 0 开始。"
+    },
+    "related": [
+      "PaneSidebar",
+      "PaneTabs"
+    ]
+  },
+  "PaneInspector": {
+    "title": "属性面板",
+    "summary": "在非模态面板中查看和修改当前选中对象的属性。",
+    "advice": "把正在编辑的对象作为标题，切换对象后同步面板内容。需要关闭和重新打开面板时，将属性值保存在对象或外层状态中，避免丢失已经完成的编辑。",
+    "usage": "var locked by remember { mutableStateOf(false) }\nPaneInspector(\"封面图层\") {\n    PaneSwitch(locked, \"锁定\") { locked = it }\n}",
+    "examples": [
+      {
+        "title": "关闭后保留属性",
+        "note": "编辑属性再关闭面板。点击重新打开后，面板继续使用先前的状态。",
+        "code": "var visible by remember { mutableStateOf(true) }\nvar pinned by remember { mutableStateOf(false) }\nif (visible) {\n    PaneInspector(\"笔记属性\", onClose = { visible = false }) {\n        PaneCheckbox(pinned, \"置顶\") { pinned = it }\n    }\n} else PaneButton(\"重新打开\") { visible = true }"
+      },
+      {
+        "title": "分别编辑不同图层",
+        "note": "两个图层各自拥有独立的锁定状态。切换选中图层时标题与属性同时改变。",
+        "code": "val layers = listOf(\"底图\", \"文字\")\nvar current by remember { mutableIntStateOf(0) }\nvar locked by remember { mutableStateOf(setOf(0)) }\nColumn {\n    PaneTabs(layers, current) { current = it }\n    PaneInspector(layers[current]) {\n        PaneSwitch(current in locked, \"锁定图层\") {\n            locked = if (it) locked + current else locked - current\n        }\n    }\n}"
+      }
+    ],
+    "params": {
+      "title": "当前对象或属性分区的标题。",
+      "modifier": "控制面板布局。默认目标宽度为 320 dp。",
+      "onClose": "关闭按钮或面板内未被处理的 Esc 触发此回调。传 null 时隐藏按钮。",
+      "closeLabel": "关闭按钮文字，默认显示关闭。",
+      "content": "在 ColumnScope 中排列当前对象的属性控件。"
+    },
+    "related": [
+      "PaneCollapsible",
+      "PaneSidebar"
+    ]
+  },
+  "PaneDocumentTabs": {
+    "title": "文档标签页",
+    "summary": "按文档标识切换标签、标记未保存状态并接收关闭请求。",
+    "advice": "为每份文档分配稳定的 ID，即使同名也能区分。收到关闭请求后先检查 dirty 状态，必要时请求确认。移除标签时让选中状态指向仍然打开的文档。",
+    "usage": "var docs by remember { mutableStateOf(listOf(PaneDocument(\"a\", \"周报\"))) }\nif (docs.isEmpty()) PaneButton(\"重新打开\") { docs = listOf(PaneDocument(\"a\", \"周报\")) }\nelse PaneDocumentTabs(docs, \"a\", onSelect = {}) { docs = emptyList() }",
+    "examples": [
+      {
+        "title": "切换同名文档",
+        "note": "两个文件标题相同，使用完整路径作为 ID。点击关闭或按 Delete 后保留当前仍然有效的选择。",
+        "code": "val initial = listOf(\"工作/计划\", \"个人/计划\").map { PaneDocument(it, \"计划\") }\nvar docs by remember { mutableStateOf(initial) }\nvar selected by remember { mutableStateOf(initial.first().id) }\nColumn {\n    PaneDocumentTabs(docs, selected, { selected = it }) { id ->\n        docs = docs.filterNot { it.id == id }\n        if (selected == id) selected = docs.firstOrNull()?.id ?: \"\"\n    }\n    PaneText(selected.ifEmpty { \"文档均已关闭\" })\n}"
+      },
+      {
+        "title": "阻止误关未保存文稿",
+        "note": "未保存的标签带圆点。收到关闭请求时先提示保存，模拟保存后再点关闭即可移除标签。",
+        "code": "var dirty by remember { mutableStateOf(true) }\nvar open by remember { mutableStateOf(true) }\nvar warn by remember { mutableStateOf(false) }\nif (open) Column {\n    val draft = PaneDocument(\"draft\", \"草稿\", dirty)\n    PaneDocumentTabs(listOf(draft), draft.id, onSelect = {}) {\n        if (dirty) warn = true else open = false\n    }\n    if (warn && dirty) PaneText(\"请先保存草稿\")\n    PaneButton(\"模拟保存\", enabled = dirty) { dirty = false }\n} else PaneText(\"文稿已关闭\")"
+      }
+    ],
+    "params": {
+      "documents": "文档列表。每个 PaneDocument 包含唯一 id、可见 title 和标记未保存的 dirty。",
+      "selected": "当前文档的 ID。传入 null 表示没有选中项。",
+      "onSelect": "点击标签或使用左右键、Home、End 切换时返回文档 ID。",
+      "modifier": "控制标签栏尺寸。空间不足时横向滚动。",
+      "english": "设为 true 时采用英文的关闭与未保存辅助说明。",
+      "onClose": "点击关闭或在标签上按 Delete 时返回请求关闭的文档 ID。组件不会自行删除文档。"
+    },
+    "related": [
+      "PaneTabs",
+      "PaneDialog"
+    ]
+  }
+}

@@ -12,10 +12,32 @@ ktpane dev
 
 需要对比浏览器和系统 WebView 时，可以退出桌面窗口后运行 `ktpane preview`。在演示应用里完成几项操作即可了解布局和状态的关系。
 
+- 默认打开「组件目录」。搜索 `text`，从网格或列表点进示例。在 `PaneTextField` 中试试输入中文、超长提示和禁用状态，点「下一个」体验 `PaneTextArea` 的多行编辑和选区。「重置示例」只恢复当前示例。返回目录后仍保留过滤条件和浏览位置。
+- 每个示例都附有 Kotlin 函数。宽窗口下可并排对照，布局示例和窄窗口下向下滚动查看。「显示导入」展开文件导入项，「复制代码」包含导入项和当前函数。若 WebView 不允许写入剪贴板，可选中文字自行复制。
+- `AdaptivePane` 和 `PaneScaffold` 都提供宽度预设。「全宽」跟随窗口尺寸。宽于窗口的预设可以横向滚动。在 `PaneScaffold` 中编辑标题、拖动分隔条，再切换宽度观察内容和栏宽。
 - 在「交互控件」里输入中英文名称，展开配色菜单，按方向键选择后按 Enter。试着切换间距、置顶、实时预览、主题和语言。停留在「重置」按钮上可以看到提示。
-- 在「组件目录」内搜索 `text`，在网格和列表之间切换。拖窄窗口，网格随可用宽度调整列数。
 - 在「分栏」里编辑文本，拖动分隔条，观察两栏换行。选区、草稿和分隔比例由相应状态对象持有。
 - 如果要试真实的文件读写，使用 `ktpane new notes --template editor`。该模板注册了文稿权限。保存旧快照的同时可以继续编辑，较新的内容仍标记为未保存。
+
+![PaneSelect 示例，左侧选择图片格式和背景，右侧查看对应的 Kotlin 函数](ui-example.png)
+
+159 个综合示例分组放在生成工程的 `webApp/src/*Examples.kt` 中。CLI 创建工程时会将这些文件的副本放入 `webApp/composeResources/files/` 供离线显示。修改生成工程中的示例函数后，如需同步代码面板，请把对应的 `.kt` 文件复制到该目录并加上 `.txt` 后缀。保留独立的 `@Composable` 行、`fun 组件名Example(` 声明和顶格结束的右花括号。
+
+## 按场景查找组件
+
+运行[本地文档站](../website/README.md)，从 `/components/` 进入详情。还可以打开 `/docs/component-map/`，用 PanelUI Web 或 shadcn/ui 中的名称查找对应的 Kotlin 示例。对照表按常见用途匹配，实际参数以对应详情页为准。
+
+| 要解决的问题 | 可先试用 | 需要由应用决定的部分 |
+| --- | --- | --- |
+| 侧栏、列表、编辑和详情如何共存 | `PaneScaffold`、`PaneMasterDetail`、`PaneMultiSplit`、`PaneWorkbench` | 断点、草稿、选中项、跨会话的分栏比例 |
+| 如何定位命令和切换文稿 | `PaneCommand`、`PaneMenubar`、`PaneDocumentTabs`、`PaneTree` | 快捷键冲突、未保存文稿确认、历史记录 |
+| 如何处理输入和提交 | `PaneAutoTextArea`、`PaneFormField`、`PaneForm`、`PaneTagInput` | 校验规则、实际保存动作、失败提示 |
+| 如何管理列表和表格 | `PaneSelectionMode`、`PaneSortable`、`PaneTable`、`PaneDataTable` | 稳定标识、筛选、排序和数据存储 |
+| 如何做可交互的工作区 | `PaneCanvas`、`PaneFlow`、`PaneLaneBoard`、`PaneInspector` | 节点、连线、拖动结果的保存和撤销 |
+| 如何查看指标与趋势 | `PaneKpi`、`PaneLiveLineChart`、`PaneSankeyChart`、`PanePlot` | 指标单位、数据更新、缺失值语义 |
+| 如何处理消息、邀请和通知 | `PaneMessageScroller`、`PanePrompt`、`PaneShare`、`PaneNotification` | 消息协议、实际邀请、访问控制和操作回调 |
+
+目录展示的文件、邀请、消息及实时数据都来自本地示例。打开 `/sdk/` 可查看实际操作需要的 Tauri 权限。`PaneNativeSelect` 嵌入系统 HTML 选择框，其他选择控件由 Compose 渲染。系统输入法候选窗位置需要在目标 WebView 上验证。
 
 ## 从一个控件开始
 

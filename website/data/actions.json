@@ -1,0 +1,160 @@
+{
+  "PanePopover": {
+    "title": "锚点浮层",
+    "summary": "在触发按钮旁展开临时面板，完成操作后返回原处。",
+    "advice": "适合调整显示选项或填写很短的表单。需要取消时，把临时编辑值放在浮层内，确认后再写回页面状态。按 Esc 或点击外部即可放弃未应用的修改。",
+    "usage": "PanePopover(\"查看权限\") { close ->\n    PaneText(\"团队成员可编辑\")\n    PaneButton(\"知道了\") { close() }\n}",
+    "examples": [
+      {
+        "title": "暂存筛选条件",
+        "note": "每次展开都从当前筛选条件开始。点击应用才刷新结果，直接关闭会保留上一次的设置。",
+        "code": "var onlyMine by remember { mutableStateOf(false) }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PanePopover(\"选择范围\", width = 220.dp) { close ->\n        var draft by remember { mutableStateOf(onlyMine) }\n        PaneSwitch(draft, \"只显示我的项目\") { draft = it }\n        PaneButton(\"应用\") {\n            onlyMine = draft\n            close()\n        }\n    }\n    PaneBadge(if (onlyMine) \"我的项目\" else \"所有项目\")\n}"
+      },
+      {
+        "title": "在原处修改标题",
+        "note": "浮层内部可以使用输入组件。按 Tab 将焦点移入编辑框，输入完整标题并确认后再关闭。",
+        "code": "var title by remember { mutableStateOf(\"旅行手记\") }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneText(title)\n    PanePopover(\"修改标题\") { close ->\n        val draft = remember { TextFieldState(title) }\n        PaneTextField(draft, Modifier.fillMaxWidth(), placeholder = \"标题\")\n        PaneButton(\"保存\", enabled = draft.composition == null && draft.text.isNotBlank()) {\n            title = draft.text.toString().trim()\n            close()\n        }\n    }\n}"
+      }
+    ],
+    "params": {
+      "label": "触发按钮上显示的文字。",
+      "modifier": "控制触发按钮的尺寸与位置。",
+      "enabled": "是否允许打开。设为 false 时也会关闭已经展开的面板。",
+      "width": "面板的目标宽度，必须大于 0 dp。默认 280 dp，实际宽度受窗口限制。",
+      "content": "在 ColumnScope 中排布内容。调用传入的 close 函数关闭浮层并将焦点交还按钮。"
+    },
+    "related": [
+      "PaneMenu",
+      "PaneDialog"
+    ]
+  },
+  "PaneMenu": {
+    "title": "操作菜单",
+    "summary": "把一组操作收进菜单，支持分组、禁用和危险操作标记。",
+    "advice": "把常用操作放在前面，破坏性操作单独分组。被禁用的选项会保留位置，键盘导航会跳过它们。快捷键文字只做提示，组合键由应用另行注册。",
+    "usage": "var action by remember { mutableStateOf(\"未选择\") }\nval choices = listOf(\"复制\", \"移动\", \"归档\")\nColumn {\n    PaneMenu(\"选择操作\", choices) { action = choices[it] }\n    PaneText(action)\n}",
+    "examples": [
+      {
+        "title": "根据选择数量启用操作",
+        "note": "多选文件后再开放批量操作。按上下方向键跳过禁用项，Home 和 End 分别到达首尾可用项。",
+        "code": "var selected by remember { mutableStateOf(false) }\nvar result by remember { mutableStateOf(\"\") }\nval options = listOf(\"查看全部\", \"导出选中项\", \"归档选中项\")\nColumn {\n    PaneCheckbox(selected, \"选中本页文件\") { selected = it }\n    PaneMenu(\"文件操作\", options, groups = mapOf(0 to \"浏览\", 1 to \"批量操作\"),\n        disabled = if (selected) emptySet() else setOf(1, 2)) {\n        result = options[it]\n    }\n    if (result.isNotEmpty()) PaneText(\"已选择 · $result\")\n}"
+      },
+      {
+        "title": "隔开危险操作",
+        "note": "将移除操作单独显示在菜单底部。示例只修改内存里的收藏状态，移除后仍然可以再次收藏。",
+        "code": "var saved by remember { mutableStateOf(true) }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneBadge(if (saved) \"已收藏\" else \"未收藏\")\n    PaneMenu(\"管理收藏\", listOf(\"加入收藏\", \"移出收藏\"),\n        disabled = if (saved) setOf(0) else setOf(1),\n        groups = mapOf(0 to \"添加\", 1 to \"移除\"), danger = setOf(1)) { index ->\n        saved = index == 0\n    }\n}"
+      }
+    ],
+    "params": {
+      "label": "用于打开菜单的按钮文字。",
+      "options": "按展示顺序排列的操作名称。空列表或全部禁用时无法展开。",
+      "modifier": "控制触发按钮的尺寸与位置。",
+      "enabled": "控制整个菜单是否可用。",
+      "disabled": "不可执行的选项下标集合，下标从 0 开始。",
+      "groups": "下标与组标题的映射，标题插入在相应操作之前。",
+      "shortcuts": "在对应操作右侧展示的快捷键说明，不会自动绑定按键。",
+      "danger": "以危险色显示的选项下标集合，是否二次确认由调用方决定。",
+      "onSelect": "执行操作后传入其在 options 中的下标，组标题不占下标。"
+    },
+    "related": [
+      "PanePopover",
+      "PaneCommand"
+    ]
+  },
+  "PaneCommand": {
+    "title": "命令面板",
+    "summary": "输入关键词筛选命令，用方向键定位并按回车执行。",
+    "advice": "命令名应包含动作和对象，方便按多个关键词查找。把全局快捷键注册在应用中，并在离开工作区时注销。中文组词期间方向键和回车留给输入法。",
+    "usage": "val commands = listOf(\"新建笔记\", \"打开最近文件\", \"导出笔记\")\nvar last by remember { mutableStateOf(\"尚未选择\") }\nColumn {\n    PaneCommand(\"查找命令\", commands) { last = commands[it] }\n    PaneText(last)\n}",
+    "examples": [
+      {
+        "title": "在文档之间跳转",
+        "note": "搜索框按空格分割关键词，顺序可以不同。输入「周报 设计」后，回调仍会返回原始列表里的位置。",
+        "code": "val documents = listOf(\"设计组 周报\", \"研发组 周报\", \"设计组 评审纪要\")\nvar current by remember { mutableIntStateOf(0) }\nColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {\n    PaneCommand(\"切换文档\", documents, placeholder = \"查找项目或文档名\",\n        emptyText = \"未找到文档\") { current = it }\n    PaneText(\"正在阅读 · ${documents[current]}\")\n}"
+      },
+      {
+        "title": "绑定工作区快捷键",
+        "note": "在引入 KtPane SDK 的应用中，让按钮和 Ctrl 或 ⌘ 加 K 共用一个展开状态。快捷键只作用于当前页面，示例卸载时自动解绑。",
+        "code": "var open by remember { mutableStateOf(false) }\nvar dense by remember { mutableStateOf(false) }\nDisposableEffect(Unit) {\n    val remove = dev.ktpane.sdk.KtPane.shortcuts.register(\"k\") { open = true }\n    onDispose { remove() }\n}\nColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {\n    PaneCommand(\"调整间距\", listOf(\"紧凑\", \"宽松\"),\n        open = open, onOpenChange = { open = it }) { dense = it == 0 }\n    PaneCard(padding = if (dense) 8.dp else 24.dp) { PaneText(\"会议纪要\") }\n}"
+      }
+    ],
+    "params": {
+      "label": "用于打开命令面板的按钮文字。",
+      "commands": "供搜索和执行的命令名称列表。",
+      "modifier": "控制触发按钮的尺寸与位置。",
+      "placeholder": "搜索框为空时显示的提示。",
+      "emptyText": "命令为空或没有匹配结果时显示的文字。",
+      "open": "传入布尔值时由页面控制开合。默认 null，由组件自行维护。",
+      "onOpenChange": "请求打开或关闭面板时通知调用方。受控时应同步更新 open。",
+      "onSelect": "确认命令时返回其在原始 commands 中的下标，关闭面板时不会执行。"
+    },
+    "related": [
+      "PaneMenu",
+      "PaneTextField"
+    ]
+  },
+  "PaneFormField": {
+    "title": "表单字段",
+    "summary": "为单行输入框配上可见标签、必填标记和校验提示。",
+    "advice": "把校验规则留在表单里。用户输入时显示格式提示，尝试提交后再标出需要修正的字段。中文输入尚未选词时，暂缓提交并避免打断组词。",
+    "usage": "val title = remember { TextFieldState() }\nPaneFormField(\"标题\", title, placeholder = \"输入文件名\",\n    helper = \"会显示在文档列表中\", required = true)",
+    "examples": [
+      {
+        "title": "提交时检查必填项",
+        "note": "required 只负责必填标记。尝试提交后才检查空值，填写有效内容后恢复帮助文字。",
+        "code": "val name = remember { TextFieldState() }\nvar checked by remember { mutableStateOf(false) }\nval ready = name.composition == null\nColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {\n    PaneFormField(\"团队名称\", name, required = true, helper = \"使用公开显示的名称\",\n        error = if (checked && ready && name.text.isBlank()) \"请填写团队名称\" else null)\n    PaneButton(\"检查名称\", enabled = ready) { checked = true }\n    if (checked && ready && name.text.isNotBlank()) PaneBadge(\"名称已填写\")\n}"
+      },
+      {
+        "title": "可选的寄送地址",
+        "note": "开关决定地址能否编辑和是否必填。临时关闭邮寄不会丢弃已输入的地址。",
+        "code": "var delivery by remember { mutableStateOf(false) }\nval address = remember { TextFieldState() }\nColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {\n    PaneSwitch(delivery, \"邮寄纸质发票\") { delivery = it }\n    PaneFormField(\"寄送地址\", address, enabled = delivery, required = delivery,\n        helper = if (delivery) \"请写明门牌号\" else \"仅开具电子发票\")\n}"
+      }
+    ],
+    "params": {
+      "label": "输入框上方始终可见的字段名，也会用作辅助功能标签。",
+      "state": "由调用方保留的 TextFieldState，包含文本、选区与输入法组合状态。",
+      "modifier": "作用于包含标签、输入框及提示的整列。",
+      "placeholder": "没有输入内容时显示的占位文字。",
+      "helper": "可选的辅助说明，出现错误时暂时隐藏。",
+      "error": "表单提供的校验信息。非空时显示为危险色，并向辅助功能报告错误。",
+      "required": "是否在标签后加星号。具体校验和提交规则由调用方实现。",
+      "enabled": "是否允许用户编辑。禁用后仍保留已有内容。"
+    },
+    "related": [
+      "PaneTextField",
+      "PaneDialog"
+    ]
+  },
+  "PaneDataTable": {
+    "title": "数据表格",
+    "summary": "筛选本地记录、点击列标题排序，按稳定的键选中行。",
+    "advice": "用唯一标识保存选择。数值列传入原始数值的比较器，避免按文字排列。列表和列定义应在数据变化时整体替换，避免每次重组都重新排序。",
+    "usage": "val rows = listOf(\"草稿\", \"评审\", \"发布\")\nval cols = remember { listOf(PaneColumn<String>(\"阶段\") { it }) }\nvar stage by remember { mutableStateOf(rows.first()) }\nPaneDataTable(rows, cols, key = { it }, selectedKey = stage) {\n    stage = it\n}",
+    "examples": [
+      {
+        "title": "按文件数量排序",
+        "note": "PaneColumn 的文本函数控制显示，比较器负责按数量排序。点击同一表头切换升降序，选中项仍然跟随项目名。",
+        "code": "val rows = listOf(\"设计\" to 18, \"测试\" to 6, \"开发\" to 105)\nval cols = remember {\n    listOf(\n        PaneColumn<Pair<String, Int>>(\"项目\") { it.first },\n        PaneColumn<Pair<String, Int>>(\"文件数\", compareBy { it.second }) {\n            \"${it.second} 份\"\n        }\n    )\n}\nvar project by remember { mutableStateOf(\"设计\") }\nPaneDataTable(rows, cols, key = { it.first }, selectedKey = project) { project = it.first }"
+      },
+      {
+        "title": "查找团队联系人",
+        "note": "姓名与团队都能参与搜索。聚焦表体后用上下键移动，按回车或空格确认，清空搜索词可回到完整列表。",
+        "code": "val rows = listOf(\"林雨\" to \"设计组\", \"李明\" to \"研发组\", \"周晨\" to \"设计组\")\nval cols = remember {\n    listOf(PaneColumn<Pair<String, String>>(\"姓名\") { it.first },\n        PaneColumn<Pair<String, String>>(\"团队\") { it.second })\n}\nvar selected by remember { mutableStateOf(rows.first()) }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneText(\"收件人 · ${selected.first}\")\n    PaneDataTable(rows, cols, key = { it }, selectedKey = selected,\n        searchPlaceholder = \"输入姓名或团队\", emptyText = \"没有匹配的联系人\") { selected = it }\n}"
+      }
+    ],
+    "params": {
+      "rows": "当前数据快照。组件在本地完成过滤与排序，按需绘制可见行。",
+      "columns": "至少一列。用 PaneColumn 指定标题、可选的比较器和单元格文字。",
+      "key": "每条记录唯一且稳定的键，避免使用排序后的下标。",
+      "modifier": "控制整个表格的尺寸。每列至少保留 124 dp，宽度不足时横向滚动。",
+      "selectedKey": "已选中记录的键。为 null 时不突出任何行。",
+      "searchPlaceholder": "筛选输入框的占位文字。默认对所有列的显示文字执行不区分大小写的包含匹配。",
+      "emptyText": "数据为空或筛选无匹配记录时显示的文字。",
+      "onSelect": "点击或按回车、空格选中时传入原始记录，由调用方更新选中键。"
+    },
+    "related": [
+      "PaneList",
+      "PaneTextField"
+    ]
+  }
+}

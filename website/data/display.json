@@ -1,0 +1,292 @@
+{
+  "PaneAvatar": {
+    "title": "头像",
+    "summary": "用姓名缩写或自定义内容显示圆形用户头像。",
+    "advice": "在评论或成员列表中，把完整姓名放到头像旁边，方便区分同姓用户。没有图片时直接传入姓名，自定义图案时也保留真实姓名供辅助功能读取。",
+    "usage": "PaneAvatar(\"林雨\")",
+    "examples": [
+      {
+        "title": "预览个人资料",
+        "note": "修改显示名称并观察缩写。英文姓名取首尾单词的首字母，中文单词取首字，清空后显示问号。",
+        "code": "val name = remember { TextFieldState(\"Jo Chen\") }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneAvatar(name.text.toString(), size = 52.dp)\n    PaneTextField(name, placeholder = \"显示名称\")\n}"
+      },
+      {
+        "title": "团队专属标识",
+        "note": "通过内容插槽绘制本地标记，保留圆形裁切。把小尺寸头像和团队名称放在同一行。",
+        "code": "Row(verticalAlignment = Alignment.CenterVertically,\n    horizontalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneAvatar(\"设计组\", size = 34.dp) {\n        PaneText(\"D\", color = LocalPaneColors.current.accent)\n    }\n    PaneText(\"设计组\")\n}"
+      }
+    ],
+    "params": {
+      "name": "用于生成默认缩写和辅助功能说明的姓名或组织名。",
+      "modifier": "用于设置头像位置和间距。",
+      "size": "头像直径，默认 40.dp，必须大于零。",
+      "content": "可选的 BoxScope 内容。传入后替换默认缩写，并受圆形边界裁切。"
+    },
+    "related": [
+      "PaneAvatarGroup",
+      "PaneTooltip"
+    ]
+  },
+  "PaneAvatarGroup": {
+    "title": "头像组",
+    "summary": "展示一组成员头像，成员较多时可展开和收起。",
+    "advice": "在共享文档标题旁优先展示最近活跃的成员。控制初始显示数量以预留操作区，展开后允许换行。人数较多时可另外提供可搜索的成员列表。",
+    "usage": "PaneAvatarGroup(listOf(\"林雨\", \"周明\", \"孙晨\", \"陈欣\"), maxVisible = 2)",
+    "examples": [
+      {
+        "title": "小组审阅人",
+        "note": "默认显示前三人，点击剩余人数可查看完整名单，悬停到单个头像上可读取姓名。",
+        "code": "val reviewers = listOf(\"许文\", \"苏阳\", \"叶安\", \"杜宇\", \"徐川\")\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneText(\"待审阅 · \" + reviewers.size + \" 人\")\n    PaneAvatarGroup(reviewers, maxVisible = 3, size = 32.dp)\n}"
+      },
+      {
+        "title": "切换在线成员",
+        "note": "切换筛选后重新传入可见成员。人数发生变化时，展开状态会恢复为折叠。",
+        "code": "var online by remember { mutableStateOf(false) }\nval people = listOf(\"Lin Yu\", \"Ali M\", \"Rose Chen\", \"Jo Xu\")\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneSwitch(online, \"仅显示在线成员\") { online = it }\n    PaneAvatarGroup(if (online) people.take(2) else people,\n        maxVisible = 2, collapseLabel = \"显示更少\",\n        expandLabel = \"显示全部项目成员\")\n}"
+      }
+    ],
+    "params": {
+      "names": "按显示顺序排列的姓名，空列表不显示头像。",
+      "modifier": "设置头像组的可用宽度和外边距。",
+      "maxVisible": "折叠时展示的最大人数，默认 4，必须为正整数。",
+      "size": "单个头像直径，默认 36.dp，必须大于零。",
+      "collapseLabel": "展开后的收起按钮文字，默认为“收起”。",
+      "expandLabel": "剩余人数按钮的辅助功能说明，默认为“展开成员”。"
+    },
+    "related": [
+      "PaneAvatar",
+      "PaneList"
+    ]
+  },
+  "PaneAspectRatio": {
+    "title": "宽高比容器",
+    "summary": "为封面、缩略图或预览区域保留固定宽高比。",
+    "advice": "在分栏布局中按可用宽度推算封面高度，避免同时指定相互冲突的固定宽高。容器负责尺寸和圆角裁切，图片的缩放方式由插槽内的内容决定。",
+    "usage": "PaneAspectRatio(16f / 9, Modifier.width(240.dp)) {\n    PaneText(\"视频封面\")\n}",
+    "examples": [
+      {
+        "title": "切换导出比例",
+        "note": "固定预览宽度，切换比例时由容器重新计算高度。适合裁剪设置和封面尺寸预览。",
+        "code": "var type by remember { mutableIntStateOf(0) }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneTabs(listOf(\"横版\", \"方形\"), type) { type = it }\n    PaneAspectRatio(if (type == 0) 16f / 9 else 1f, Modifier.width(180.dp)) {\n        PaneText(if (type == 0) \"1920 × 1080\" else \"1080 × 1080\")\n    }\n}"
+      },
+      {
+        "title": "右下角时长标记",
+        "note": "利用 BoxScope 的对齐能力，把时长放到缩略图角落，调整窗口宽度时保持相对位置。",
+        "code": "PaneAspectRatio(4f / 3, Modifier.width(224.dp)) {\n    Box(Modifier.fillMaxSize().background(LocalPaneColors.current.tint))\n    PaneText(\"海岸漫步\")\n    PaneBadge(\"03:18\", Modifier.align(Alignment.BottomEnd).padding(8.dp))\n}"
+      }
+    ],
+    "params": {
+      "ratio": "宽度除以高度的比值，必须是大于零的有限浮点数。",
+      "modifier": "设置宽度或高度等布局约束，至少为一个方向提供有限空间。",
+      "content": "绘制预览内容的 BoxScope 插槽，默认居中，可使用 Modifier.align 调整位置。"
+    },
+    "related": [
+      "PaneCarousel",
+      "PaneGrid"
+    ]
+  },
+  "PaneCarousel": {
+    "title": "轮播",
+    "summary": "用翻页按钮或键盘手动浏览一组卡片和预览内容。",
+    "advice": "只在有内容时显示轮播，并在数量减少时同步修正索引。焦点位于翻页栏时可用左右键、Home 和 End 导航。切页后仍需保留的数据应放在内容插槽外。",
+    "usage": "val pages = listOf(\"封面\", \"目录\", \"正文\")\nvar page by remember { mutableIntStateOf(0) }\nPaneCarousel(pages.size, page, { page = it }) { index ->\n    PaneText(pages[index])\n}",
+    "examples": [
+      {
+        "title": "循环浏览推荐专题",
+        "note": "启用循环后，第一页可回到末页，末页可前往第一页。组件始终由用户主动翻页。",
+        "code": "val topics = listOf(\"山中徒步\", \"湖畔营地\", \"沿海公路\")\nvar index by remember { mutableIntStateOf(0) }\nPaneCarousel(topics.size, index, { index = it }, loop = true) { i ->\n    PaneAspectRatio(3f, Modifier.width(280.dp)) {\n        PaneText(topics[i], size = LocalPaneMetrics.current.title)\n    }\n}"
+      },
+      {
+        "title": "对照修订版本",
+        "note": "使用与任务一致的按钮文字。当前版本和上一版按时间排列，边界按钮自动禁用。",
+        "code": "val versions = listOf(\"初稿 · 820 字\", \"审阅稿 · 760 字\", \"终稿 · 795 字\")\nvar page by remember { mutableIntStateOf(2) }\nPaneCarousel(versions.size, page, { page = it },\n    previousLabel = \"较早版本\", nextLabel = \"较新版本\") { i ->\n    PaneBadge(versions[i])\n}"
+      }
+    ],
+    "params": {
+      "count": "总页数，必须为正整数。",
+      "current": "当前页的零基索引，必须位于 0 到 count - 1 之间。",
+      "onSelect": "请求切换到有效索引，由调用方更新 current。",
+      "modifier": "设置轮播整体的布局约束和外边距。",
+      "loop": "是否允许首尾循环，默认关闭。只有一页时两个按钮都禁用。",
+      "previousLabel": "上一页按钮文字，默认为“上一页”。",
+      "nextLabel": "下一页按钮文字，默认为“下一页”。",
+      "content": "以当前页索引为参数的 BoxScope 插槽。仅组合当前页的内容。"
+    },
+    "related": [
+      "PaneAspectRatio",
+      "PaneTabs"
+    ]
+  },
+  "PaneCodeBlock": {
+    "title": "代码块",
+    "summary": "显示可选取、滚动和复制的代码或命令行片段。",
+    "advice": "保留命令和配置的原始缩进。窄栏中可允许自动换行，复制时仍保留原文。剪贴板写入失败时会提示用户手动选择，语言标签只作说明。",
+    "usage": "PaneCodeBlock(\"val title = \\\"海岸漫步\\\"\")",
+    "examples": [
+      {
+        "title": "复制终端命令",
+        "note": "为短命令设置终端标签和复制反馈。点击按钮时才尝试写入系统剪贴板。",
+        "code": "PaneCodeBlock(\n    code = \"ktpane --help\",\n    language = \"Shell\",\n    copyLabel = \"复制命令\",\n    copiedLabel = \"命令已复制\",\n    failedLabel = \"请选中命令手动复制\"\n)"
+      },
+      {
+        "title": "切换长行阅读方式",
+        "note": "关掉换行后可横向滚动查看完整内容。开启换行后适合在较窄的属性检查器中阅读。",
+        "code": "var wrap by remember { mutableStateOf(true) }\nval line = \"PaneText(\\\"海岸漫步\\\", color = LocalPaneColors.current.accent, maxLines = 1)\"\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneSwitch(wrap, \"自动换行\") { wrap = it }\n    PaneCodeBlock(line, wrap = wrap)\n}"
+      }
+    ],
+    "params": {
+      "code": "要展示和复制的原始字符串，空字符串会禁用复制按钮。",
+      "modifier": "设置代码卡片的宽度和间距。",
+      "language": "顶部显示的语言或格式名称，默认 Kotlin。",
+      "wrap": "是否自动折行，默认关闭。较长内容在 260.dp 高度内纵向滚动。",
+      "copyLabel": "复制按钮的初始文字。",
+      "copiedLabel": "写入剪贴板成功后短暂显示的反馈文字。",
+      "failedLabel": "浏览器或 WebView 拒绝写入剪贴板时显示的手动复制提示。"
+    },
+    "related": [
+      "PaneKbd",
+      "PaneCard"
+    ]
+  },
+  "PaneKbd": {
+    "title": "快捷键提示",
+    "summary": "将按键组合显示为一组键帽，提示可用的快捷操作。",
+    "advice": "把按键提示放在命令名称旁，并根据平台显示实际注册的组合键。用可读文本说明特殊符号，便于辅助功能朗读。快捷键事件由应用层处理。",
+    "usage": "PaneKbd(listOf(\"Ctrl\", \"K\"))",
+    "examples": [
+      {
+        "title": "切换平台约定",
+        "note": "根据用户所选平台调整保存操作的主修饰键，避免同时展示两组快捷键。",
+        "code": "var os by remember { mutableIntStateOf(0) }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneTabs(listOf(\"macOS\", \"Windows\"), os) { os = it }\n    PaneText(\"保存文件\")\n    PaneKbd(listOf(if (os == 0) \"Command\" else \"Ctrl\", \"S\"))\n}"
+      },
+      {
+        "title": "列表导航说明",
+        "note": "用独立提示列出移动和选择方式，通过 label 给按键提供具体读法。",
+        "code": "Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneText(\"切换条目\")\n    PaneKbd(listOf(\"↑\", \"↓\"), label = \"向上或向下箭头\")\n    PaneText(\"打开当前条目\")\n    PaneKbd(listOf(\"Enter\"), label = \"回车键\")\n}"
+      }
+    ],
+    "params": {
+      "keys": "顺序排列的按键文字，每项渲染为一个键帽。",
+      "modifier": "设置按键组布局，空间不足时可换行。",
+      "label": "整组提示的辅助功能说明，默认用加号连接各键名。"
+    },
+    "related": [
+      "PaneCommand",
+      "PaneMenu"
+    ]
+  },
+  "PaneChip": {
+    "title": "筛选标签",
+    "summary": "以可切换的紧凑标签表示一个独立的筛选条件。",
+    "advice": "在列表上方用短标签组合常用筛选项，并同步展示筛选结果。把选择状态保存在页面中，清除条件时一起重置。禁用条件要保留可辨认的文字。",
+    "usage": "var active by remember { mutableStateOf(false) }\nPaneChip(\"只看未读\", active) { active = it }",
+    "examples": [
+      {
+        "title": "按类型筛选文档",
+        "note": "多个标签可同时选中。全部取消时恢复显示所有文档，标签选中时只展示符合类型的文件。",
+        "code": "val types = listOf(\"PDF\", \"TXT\", \"CSV\")\nval files = listOf(\"图纸.PDF\", \"日记.TXT\", \"明细.CSV\")\nvar selected by remember { mutableStateOf(emptySet<String>()) }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {\n        types.forEach { type ->\n            PaneChip(type, type in selected) { selected = if (it) selected + type else selected - type }\n        }\n    }\n    files.filter { selected.isEmpty() || it.substringAfterLast('.') in selected }\n        .forEach { PaneText(it) }\n}"
+      },
+      {
+        "title": "锁定共享视图",
+        "note": "在共享页面中锁定筛选条件。锁定期间标签保留已选状态，解除后可以继续修改。",
+        "code": "var locked by remember { mutableStateOf(true) }\nvar mine by remember { mutableStateOf(true) }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneSwitch(locked, \"锁定筛选\") { locked = it }\n    PaneChip(\"分配给我\", mine, enabled = !locked) { mine = it }\n}"
+      }
+    ],
+    "params": {
+      "label": "标签文字，建议简短，过长的文字会截断。",
+      "selected": "当前是否选中，由调用方持有。",
+      "modifier": "设置标签尺寸、间距和外部布局。",
+      "enabled": "是否允许点击或通过键盘更改状态，默认开启。",
+      "onSelectedChange": "把切换后的布尔值交给调用方。"
+    },
+    "related": [
+      "PaneMultiSelect",
+      "PaneToggleGroup"
+    ]
+  },
+  "PaneStat": {
+    "title": "指标卡",
+    "summary": "集中展示一个业务指标、变化幅度和对比依据。",
+    "advice": "为数值写清单位，并注明比较区间。耗时或错误率下降通常是好事，传入变化颜色前需要结合业务判断。缺少参照时省略变化幅度，避免把未知值显示为零。",
+    "usage": "PaneStat(\"本周新增订阅\", \"286 人\", change = \"+12%\",\n    favorable = true, detail = \"与上周相比\")",
+    "examples": [
+      {
+        "title": "观察耗时变化",
+        "note": "根据指标含义设置变化颜色。耗时缩短时使用正向颜色，并给出用户可读的对比文字。",
+        "code": "var optimized by remember { mutableStateOf(true) }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneSwitch(optimized, \"启用预加载\") { optimized = it }\n    PaneStat(\"启动耗时\", if (optimized) \"0.8 秒\" else \"1.6 秒\",\n        change = if (optimized) \"减少 0.4 秒\" else \"增加 0.4 秒\",\n        favorable = optimized, detail = \"相较于基准值 1.2 秒\")\n}"
+      },
+      {
+        "title": "显示统计范围",
+        "note": "切换存储空间统计范围。没有历史数据时只展示当前值和统计范围说明。",
+        "code": "var all by remember { mutableStateOf(false) }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneSwitch(all, \"包含归档\") { all = it }\n    PaneStat(\"空间占用\", if (all) \"42.6 GB\" else \"23.1 GB\",\n        detail = if (all) \"全部项目\" else \"仅活跃项目\")\n}"
+      }
+    ],
+    "params": {
+      "label": "指标名称。",
+      "value": "由业务层格式化的值，可包含数字、单位或缺失说明。",
+      "modifier": "设置卡片宽度、外边距等布局参数。",
+      "change": "可选的变化文字，空值或空白时隐藏。",
+      "favorable": "变化是否有利。true 使用强调色，false 使用警示色，null 使用中性色。",
+      "detail": "可选的补充说明，例如对比区间、统计范围或更新时间。"
+    },
+    "related": [
+      "PaneCard",
+      "PaneProgress"
+    ]
+  },
+  "PaneTimeline": {
+    "title": "时间线",
+    "summary": "按给定顺序展示事件记录，允许展开单条详情。",
+    "advice": "适合发布记录和短流程追踪。先在业务层安排事件顺序，并统一时间格式。如果插入或重排记录，记得同步更新展开索引，以免用户看到另一条记录的内容。",
+    "usage": "val events = listOf(PaneTimelineEntry(\"审核通过\", \"09:30\", \"可发布\"))\nvar open by remember { mutableStateOf<Int?>(null) }\nPaneTimeline(events, expanded = open) { open = it }",
+    "examples": [
+      {
+        "title": "查看发货进度",
+        "note": "默认展开最新进展。选择其他事件会收起原来的详情，再次选择当前事件可将其折叠。",
+        "code": "val events = listOf(\n    PaneTimelineEntry(\"正在派送\", \"今天 08:12\", \"包裹已交给配送员。\"),\n    PaneTimelineEntry(\"到达站点\", \"昨天 22:07\", \"海棠路配送站\"),\n    PaneTimelineEntry(\"商家发货\", \"周一 15:26\")\n)\nvar open by remember { mutableStateOf<Int?>(0) }\nPaneTimeline(events, expanded = open) { open = it }"
+      },
+      {
+        "title": "切换排序方式",
+        "note": "切换时间顺序时重置展开项。没有详情的节点会以静态信息展示。",
+        "code": "val events = listOf(\n    PaneTimelineEntry(\"导入成功\", \"10:20\"),\n    PaneTimelineEntry(\"校对完成\", \"10:35\", \"修正了两个文件名。\")\n)\nvar newest by remember { mutableStateOf(true) }\nvar open by remember(newest) { mutableStateOf<Int?>(null) }\nColumn {\n    PaneSwitch(newest, \"最新在前\") { newest = it }\n    PaneTimeline(if (newest) events.reversed() else events, expanded = open) { open = it }\n}"
+      }
+    ],
+    "params": {
+      "entries": "按原顺序显示的 PaneTimelineEntry 列表。每项传入标题、时间和可选详情，详情为 null 时不可展开。",
+      "modifier": "设置时间线容器的宽度和外边距。",
+      "expanded": "展开项的零基索引，默认 null 表示全部折叠。",
+      "onExpand": "请求展开时传入目标索引，收起时传入 null。"
+    },
+    "related": [
+      "PaneSteps",
+      "PaneListItem"
+    ]
+  },
+  "PaneSteps": {
+    "title": "步骤导航",
+    "summary": "用带序号的步骤引导用户在多阶段任务间切换。",
+    "advice": "把草稿和选择保存在步骤内容之外，来回切换时可以保留输入。先前的步骤仅按当前索引着色，若业务要求逐步校验，应由调用方在切换前判断是否放行。",
+    "usage": "val labels = listOf(\"选择\", \"配置\", \"确认\")\nvar step by remember { mutableIntStateOf(0) }\nPaneSteps(labels, step) { step = it }",
+    "examples": [
+      {
+        "title": "分步编辑文件名",
+        "note": "在切换步骤之前创建输入状态，预览后返回修改时可接着编辑。步骤获得焦点后支持左右键、Home 和 End。",
+        "code": "val name = remember { TextFieldState(\"旅行记录\") }\nvar step by remember { mutableIntStateOf(0) }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneSteps(listOf(\"命名\", \"预览\"), step) { step = it }\n    if (step == 0) PaneTextField(name, placeholder = \"文件名\")\n    else PaneText(name.text.toString().ifBlank { \"未命名\" } + \".pdf\")\n}"
+      },
+      {
+        "title": "确认导出范围",
+        "note": "先让用户确认导出内容，再进入预览步骤。未确认时尝试前进会显示具体提示。",
+        "code": "var ready by remember { mutableStateOf(false) }\nvar step by remember { mutableIntStateOf(0) }\nvar blocked by remember { mutableStateOf(false) }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneSteps(listOf(\"范围\", \"预览\"), step) { next ->\n        blocked = next == 1 && !ready\n        if (!blocked) step = next\n    }\n    if (step == 0) PaneCheckbox(ready, \"导出全部 12 篇\") { ready = it }\n    else PaneText(\"将导出 12 篇文章\")\n    if (blocked && !ready) PaneText(\"请先确认导出范围\", color = LocalPaneColors.current.danger)\n}"
+      }
+    ],
+    "params": {
+      "labels": "按流程顺序排列的非空步骤名称列表，宽度不足时换行。",
+      "current": "当前步骤的零基索引，必须是 labels 的有效索引。",
+      "modifier": "设置步骤导航区域的宽度和间距。",
+      "onSelect": "点击或按键导航时请求选择目标索引，调用方可先做校验再更新状态。"
+    },
+    "related": [
+      "PaneTabs",
+      "PaneFormField"
+    ]
+  }
+}

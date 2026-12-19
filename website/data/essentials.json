@@ -1,0 +1,362 @@
+{
+  "PaneButtonGroup": {
+    "title": "按钮组",
+    "summary": "把有关联的操作拼接成一排或一列命令按钮。",
+    "advice": "保存、发布和归档等同类命令适合成组排列。将最常用的命令设为主操作，方向键只移动焦点，回车或空格才会执行，降低键盘误触的风险。",
+    "usage": "var result by remember { mutableIntStateOf(0) }\nval actions = listOf(\"保存\", \"发布\")\nColumn {\n    PaneButtonGroup(actions, primary = 0) { result = it }\n    PaneText(actions[result])\n}",
+    "examples": [
+      {
+        "title": "导出格式",
+        "note": "用横向按钮组快速选择格式。表格缺少数据时暂时禁用 CSV，键盘导航会跳过它。",
+        "code": "var data by remember { mutableStateOf(false) }\nvar result by remember { mutableStateOf(\"尚未导出\") }\nval formats = listOf(\"PDF\", \"CSV\", \"HTML\")\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneSwitch(data, \"包含表格数据\") { data = it }\n    PaneButtonGroup(formats, disabled = if (data) emptySet() else setOf(1)) {\n        result = \"已选择 \" + formats[it]\n    }\n    PaneText(result)\n}"
+      },
+      {
+        "title": "窄栏阅读工具",
+        "note": "将按钮竖排以适应窄栏。上下键移动到目标命令，回车触发字号调整。",
+        "code": "var size by remember { mutableIntStateOf(16) }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneButtonGroup(listOf(\"放大\", \"还原\", \"缩小\"), vertical = true) {\n        size = when (it) {\n            0 -> (size + 2).coerceAtMost(30)\n            1 -> 16\n            else -> (size - 2).coerceAtLeast(12)\n        }\n    }\n    PaneText(\"湖畔书店\", size = size.sp)\n}"
+      }
+    ],
+    "params": {
+      "labels": "按显示顺序排列的按钮名称，空列表不显示按钮组。",
+      "modifier": "设置整组按钮的宽度、位置或外边距。",
+      "primary": "主按钮的零基索引，默认不突出任何按钮。",
+      "disabled": "禁用按钮的索引集合，默认所有命令均可用。",
+      "vertical": "是否纵向排列，默认横向排列且可水平滚动。",
+      "onClick": "点击或按键激活时返回原始列表中的按钮索引。"
+    },
+    "related": [
+      "PaneButton",
+      "PaneToolbar"
+    ]
+  },
+  "PaneInputGroup": {
+    "title": "带前后缀输入框",
+    "summary": "在单行输入区两端保留不参与编辑的固定文字。",
+    "advice": "适合金额、网址和文件后缀等格式固定的输入。只保存编辑区中的原始值，并在业务层校验。前后缀宜短，给窄栏中的光标、选区和中文输入留出空间。",
+    "usage": "val amount = remember { TextFieldState(\"240\") }\nPaneInputGroup(amount, prefix = \"¥\", suffix = \"元\", label = \"预算\")",
+    "examples": [
+      {
+        "title": "编辑文件名",
+        "note": "让用户只编辑不含扩展名的部分。输出结果由业务层拼接，复制输入框文字也不会带上扩展名。",
+        "code": "val name = remember { TextFieldState(\"旅行记录\") }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneInputGroup(name, suffix = \".pdf\", placeholder = \"文件名\")\n    PaneText(\"保存为 \" + name.text + \".pdf\")\n}"
+      },
+      {
+        "title": "锁定转账金额",
+        "note": "把单位和付款频率放在固定位置。关闭编辑后，金额仍然可以查看。",
+        "code": "val amount = remember { TextFieldState(\"128\") }\nvar editable by remember { mutableStateOf(true) }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneInputGroup(amount, prefix = \"CNY\", suffix = \"每月\",\n        label = \"订阅金额\", enabled = editable)\n    PaneSwitch(editable, \"允许修改金额\") { editable = it }\n}"
+      }
+    ],
+    "params": {
+      "state": "保存正文、选区和输入法组词状态的 TextFieldState。",
+      "modifier": "设置输入框宽度和外边距。",
+      "prefix": "输入区开头的固定文字，默认为空。",
+      "suffix": "输入区末尾的固定文字，默认为空。",
+      "placeholder": "正文为空时在编辑区显示的提示。",
+      "label": "辅助功能读取的字段名称，默认采用占位文字。",
+      "enabled": "是否允许编辑，默认开启。"
+    },
+    "related": [
+      "PaneLabel",
+      "PaneTextField"
+    ]
+  },
+  "PaneLabel": {
+    "title": "字段标签",
+    "summary": "显示字段名称和必填标记，激活后可聚焦关联控件。",
+    "advice": "为标签和输入框传入同一个焦点请求器，具体目标需保持挂载。在输入框上也设置可读的字段名。星号只提示必填，提交前需要单独校验输入内容。",
+    "usage": "val target = remember { FocusRequester() }\nval text = remember { TextFieldState() }\nColumn {\n    PaneLabel(\"姓名\", target = target)\n    PaneTextField(text, Modifier.focusRequester(target), label = \"姓名\")\n}",
+    "examples": [
+      {
+        "title": "必填项目名称",
+        "note": "点击文字即可回到输入框。未填写名称时，同时显示文字提示，确保必填信息清楚。",
+        "code": "val target = remember { FocusRequester() }\nval name = remember { TextFieldState() }\nColumn {\n    PaneLabel(\"项目名称\", target = target, required = true)\n    PaneTextField(name, Modifier.focusRequester(target), label = \"项目名称\")\n    if (name.text.isBlank()) PaneText(\"需要填写项目名称\", color = LocalPaneColors.current.danger)\n}"
+      },
+      {
+        "title": "锁定输入目标",
+        "note": "标签和正文共享启用状态。关闭编辑时，点击标签不会请求焦点。",
+        "code": "val target = remember { FocusRequester() }\nval id = remember { TextFieldState(\"studio\") }\nvar locked by remember { mutableStateOf(true) }\nColumn {\n    PaneSwitch(locked, \"锁定地址\") { locked = it }\n    PaneLabel(\"团队地址\", target = target, enabled = !locked)\n    PaneInputGroup(id, Modifier.focusRequester(target), suffix = \".example\",\n        label = \"团队地址\", enabled = !locked)\n}"
+      }
+    ],
+    "params": {
+      "text": "标签上显示的字段名称。",
+      "modifier": "调整标签的间距和布局位置。",
+      "target": "与目标控件的 Modifier.focusRequester 共享的请求器。省略时标签只展示文字。",
+      "required": "是否在名称后显示必填星号，默认关闭。",
+      "enabled": "是否允许通过标签请求焦点，默认开启。"
+    },
+    "related": [
+      "PaneInputGroup",
+      "PaneFormField"
+    ]
+  },
+  "PaneToggle": {
+    "title": "切换按钮",
+    "summary": "让单个操作按钮在按下和未按下之间持续切换。",
+    "advice": "适合置顶、收藏与格式工具。选中后可替换按钮文字，使状态变化在颜色以外也能辨认。切换锁定或只读模式时，保留当前选中值并禁用操作。",
+    "usage": "var saved by remember { mutableStateOf(false) }\nPaneToggle(\"收藏\", saved, pressedLabel = \"已收藏\") { saved = it }",
+    "examples": [
+      {
+        "title": "预览加粗效果",
+        "note": "让按钮状态和实际文字共用同一布尔值。切换后可直接观察选中状态和正文变化。",
+        "code": "var bold by remember { mutableStateOf(false) }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneToggle(\"加粗\", bold) { bold = it }\n    PaneText(\"海风与灯塔\", weight = if (bold) androidx.compose.ui.text.font.FontWeight.Bold\n        else androidx.compose.ui.text.font.FontWeight.Normal)\n}"
+      },
+      {
+        "title": "只读时锁定订阅",
+        "note": "切换权限时只影响按钮可操作性，先前的订阅偏好仍然保留。",
+        "code": "var subscribed by remember { mutableStateOf(true) }\nvar locked by remember { mutableStateOf(true) }\nColumn {\n    PaneSwitch(locked, \"只读\") { locked = it }\n    PaneToggle(\"订阅\", subscribed, pressedLabel = \"已订阅\", enabled = !locked) {\n        subscribed = it\n    }\n}"
+      }
+    ],
+    "params": {
+      "label": "按钮未按下时显示的文字。",
+      "pressed": "当前是否处于按下状态。",
+      "modifier": "调整按钮尺寸和间距。",
+      "pressedLabel": "按下后显示的文字，默认沿用 label。",
+      "enabled": "是否允许切换，默认开启。",
+      "onPressedChange": "传出新的布尔状态，由调用方更新 pressed。"
+    },
+    "related": [
+      "PaneToggleGroup",
+      "PaneChip"
+    ]
+  },
+  "PaneMarker": {
+    "title": "文字标记",
+    "summary": "在完整段落中标记所有互不重叠的匹配文字。",
+    "advice": "在线索检索或文档搜索中，用相同的查询值驱动输入框和正文标记。搜索按普通文字匹配，保留原文上下文。大文档宜分段展示，减少每次输入时需要扫描的文本。",
+    "usage": "PaneMarker(\"湖畔小路沿湖延伸。\", \"湖\")",
+    "examples": [
+      {
+        "title": "查找正文",
+        "note": "输入中文或清空查询，匹配样式随正文中的关键字同步更新。",
+        "code": "val query = remember { TextFieldState(\"海\") }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneSearchField(query)\n    PaneMarker(\"海风越过海堤，吹进海边的书店。\", query.text.toString())\n}"
+      },
+      {
+        "title": "核对大小写",
+        "note": "区分大小写后只标记拼写完全相同的词，适合浏览字段名和项目日志。",
+        "code": "var exact by remember { mutableStateOf(false) }\nColumn {\n    PaneSwitch(exact, \"区分大小写\") { exact = it }\n    PaneMarker(\"Status · status · STATUS\", \"status\", ignoreCase = !exact)\n}"
+      }
+    ],
+    "params": {
+      "text": "需要保留上下文的完整正文。",
+      "query": "普通文字查询，空字符串不标记任何内容。",
+      "modifier": "控制段落宽度、间距与位置。",
+      "ignoreCase": "是否忽略大小写，默认开启。"
+    },
+    "related": [
+      "PaneSearchField",
+      "PaneText"
+    ]
+  },
+  "PaneDirection": {
+    "title": "阅读方向",
+    "summary": "为局部内容指定从左向右或从右向左的阅读方向。",
+    "advice": "适合多语言界面的局部预览。将方向切换限制在目标容器内，让工具栏保持原有顺序。优先用开始和结束对齐，业务自绘的方向图标需自行判断是否镜像。",
+    "usage": "PaneDirection(rtl = true) {\n    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {\n        PaneBadge(\"A\")\n        PaneBadge(\"B\")\n    }\n}",
+    "examples": [
+      {
+        "title": "镜像消息头部",
+        "note": "切换头像和姓名的排列方向。外部开关不在作用域内，位置保持不变。",
+        "code": "var rtl by remember { mutableStateOf(false) }\nColumn {\n    PaneSwitch(rtl, \"从右向左\") { rtl = it }\n    PaneDirection(rtl) {\n        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,\n            horizontalArrangement = Arrangement.spacedBy(8.dp)) {\n            PaneAvatar(\"Lin Yu\")\n            PaneText(\"Lin Yu\")\n        }\n    }\n}"
+      },
+      {
+        "title": "保留固定顺序的编号",
+        "note": "外层使用右到左布局，内部编号区域重新指定左到右顺序，让分段编号仍按既定顺序显示。",
+        "code": "PaneDirection(true) {\n    Column(Modifier.fillMaxWidth()) {\n        PaneText(\"订单编号\")\n        PaneDirection(false) {\n            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {\n                PaneBadge(\"KT\")\n                PaneBadge(\"205\")\n                PaneBadge(\"04\")\n            }\n        }\n    }\n}"
+      }
+    ],
+    "params": {
+      "rtl": "true 设置从右向左，false 设置从左向右。",
+      "content": "接收局部布局和文字方向的子树。组件不会翻译其中的文字。"
+    },
+    "related": [
+      "PaneButtonGroup",
+      "PaneAvatar"
+    ]
+  },
+  "PaneAlertDialog": {
+    "title": "确认对话框",
+    "summary": "在丢弃、覆盖等操作前给出明确的确认与取消选择。",
+    "advice": "让标题点明目标，正文说明后果。危险动作使用明确的动词，取消和 Esc 一律走放弃操作的分支。为触发按钮设置焦点请求器，关窗后可继续键盘操作。",
+    "usage": "var step by remember { mutableIntStateOf(0) }\nPaneButton(if (step == 2) \"已覆盖\" else \"覆盖\") { step = 1 }\nPaneAlertDialog(step == 1, \"覆盖文件？\", \"将替换旧版本。\", { step = 0 }) {\n    step = 2\n}",
+    "examples": [
+      {
+        "title": "丢弃修改",
+        "note": "关闭时返回原触发按钮。仅在确认分支清除修改状态，按 Esc 或取消时保留原值。",
+        "code": "val trigger = remember { FocusRequester() }\nvar open by remember { mutableStateOf(false) }\nvar dirty by remember { mutableStateOf(true) }\nPaneButton(if (dirty) \"关闭文档\" else \"重新修改\", Modifier.focusRequester(trigger)) {\n    if (dirty) open = true else dirty = true\n}\nPaneAlertDialog(open, \"丢弃修改？\", \"此版本尚未保存。\", { open = false },\n    confirmLabel = \"丢弃\", destructive = true, returnFocus = trigger) {\n    dirty = false\n    open = false\n}"
+      },
+      {
+        "title": "限制批量归档",
+        "note": "如果没有选中文档则保留提示并禁用确认按钮。选中后确认会清除示例中的选中状态。",
+        "code": "var selected by remember { mutableStateOf(false) }\nvar open by remember { mutableStateOf(false) }\nColumn {\n    PaneCheckbox(selected, \"选中文档\") { selected = it }\n    PaneButton(\"归档\") { open = true }\n    PaneAlertDialog(open, \"归档所选文档\",\n        if (selected) \"文档将移到归档区。\" else \"请先选择文档。\", { open = false },\n        confirmLabel = \"归档\", confirmEnabled = selected) {\n        selected = false\n        open = false\n    }\n}"
+      }
+    ],
+    "params": {
+      "open": "对话框是否可见。将组件保留在组合中，关闭后才能执行焦点恢复。",
+      "title": "对话框标题，用于提示当前操作。",
+      "message": "说明目标、影响和可恢复性的正文。",
+      "onDismissRequest": "取消、按 Esc 或请求关闭时调用，通常设置 open 为 false。",
+      "confirmLabel": "确认按钮文字，默认“确认”。",
+      "cancelLabel": "取消按钮文字，默认“取消”。",
+      "destructive": "是否将确认文字显示为危险操作颜色，默认关闭。",
+      "confirmEnabled": "是否允许确认，默认开启。",
+      "returnFocus": "可选的触发按钮焦点请求器，关闭后目标需仍挂载。",
+      "onConfirm": "确认后调用，业务方执行操作并更新 open。"
+    },
+    "related": [
+      "PaneDialog",
+      "PaneButton"
+    ]
+  },
+  "PaneNavigationMenu": {
+    "title": "分组导航菜单",
+    "summary": "按栏目展开页面列表，支持键盘在各层之间导航。",
+    "advice": "适用于设置页或多区工作台。将实际页面索引保存在外层，用当前路径标识所在位置。展开栏目只展示候选页面，选择具体目标后再更新正文和历史记录。",
+    "usage": "val groups = listOf(PaneNavigationSection(\"设置\", listOf(\"账号\", \"外观\")))\nvar page by remember { mutableIntStateOf(0) }\nColumn {\n    PaneNavigationMenu(groups, current = 0 to page) { _, i -> page = i }\n    PaneText(groups[0].destinations[page])\n}",
+    "examples": [
+      {
+        "title": "双栏目的地",
+        "note": "左右键在栏目之间移动，向下键进入目的地。按 Esc 收起或回车选择，下方显示当前路径。",
+        "code": "val sections = listOf(\n    PaneNavigationSection(\"项目\", listOf(\"概览\", \"成员\")),\n    PaneNavigationSection(\"偏好\", listOf(\"外观\", \"语言\"))\n)\nvar current by remember { mutableStateOf(0 to 0) }\nColumn {\n    PaneNavigationMenu(sections, current = current) { group, i -> current = group to i }\n    val group = sections[current.first]\n    PaneText(group.label + \" / \" + group.destinations[current.second])\n}"
+      },
+      {
+        "title": "按权限开放入口",
+        "note": "无权限时传入空目的地列表，栏目保留名称并禁用。开启权限后可进入管理页面。",
+        "code": "var admin by remember { mutableStateOf(false) }\nvar last by remember { mutableStateOf(\"尚未访问\") }\nval groups = listOf(\n    PaneNavigationSection(\"帮助\", listOf(\"指南\", \"反馈\")),\n    PaneNavigationSection(\"管理\", if (admin) listOf(\"成员\") else emptyList())\n)\nColumn {\n    PaneSwitch(admin, \"管理权限\") { admin = it }\n    PaneNavigationMenu(groups) { group, i -> last = groups[group].destinations[i] }\n    PaneText(\"上一次访问 · \" + last)\n}"
+      }
+    ],
+    "params": {
+      "sections": "PaneNavigationSection 列表。每项包含栏目名称和目的地名称列表，空栏目不可展开。",
+      "modifier": "设置菜单整体的布局和间距。",
+      "current": "当前栏目与目的地的零基索引对，默认无选中页面。",
+      "onNavigate": "选择目的地时返回栏目索引与栏目内索引。"
+    },
+    "related": [
+      "PaneMenu",
+      "PaneBreadcrumb"
+    ]
+  },
+  "PaneSheet": {
+    "title": "底部面板",
+    "summary": "在窗口底部展示可滚动的临时面板和关闭操作。",
+    "advice": "适合短表单或局部操作，例如导出设置。面板外保存需要保留的值，临时选择可放在面板内。遮罩、关闭按钮和 Esc 共享关闭回调，只有确认时才应用草稿。",
+    "usage": "var open by remember { mutableStateOf(false) }\nPaneButton(\"查看说明\") { open = true }\nPaneSheet(open, \"导出说明\", { open = false }) {\n    PaneText(\"PDF 将保留页面布局。\")\n}",
+    "examples": [
+      {
+        "title": "确认后再应用",
+        "note": "每次打开时从已保存值创建草稿，按应用才保存。按 Esc 直接关闭时再次打开仍是上次确认的值。",
+        "code": "var open by remember { mutableStateOf(false) }\nvar format by remember { mutableIntStateOf(0) }\nval formats = listOf(\"PDF\", \"HTML\")\nPaneButton(\"格式 · \" + formats[format]) { open = true }\nPaneSheet(open, \"导出格式\", { open = false }) {\n    var draft by remember { mutableIntStateOf(format) }\n    PaneTabs(formats, draft) { draft = it }\n    PaneButton(\"应用\") {\n        format = draft\n        open = false\n    }\n}"
+      },
+      {
+        "title": "浏览长记录",
+        "note": "限制面板高度让记录区域独立滚动。标题保留在顶部，关闭后焦点回到原来的按钮。",
+        "code": "val trigger = remember { FocusRequester() }\nvar open by remember { mutableStateOf(false) }\nPaneButton(\"查看批次\", Modifier.focusRequester(trigger)) { open = true }\nPaneSheet(open, \"已完成批次\", { open = false }, maxHeight = 240.dp,\n    returnFocus = trigger) {\n    repeat(12) { i -> PaneText(\"第 \" + (i + 1) + \" 批 · 已完成\") }\n}"
+      }
+    ],
+    "params": {
+      "open": "是否显示面板，若需要恢复焦点，应始终保留组件调用。",
+      "title": "面板顶栏的标题及辅助功能名称。",
+      "onDismissRequest": "点击关闭按钮、遮罩或按 Esc 时调用，由外部收起面板。",
+      "maxHeight": "面板最大高度，默认 420.dp，必须大于零。",
+      "closeLabel": "顶部关闭按钮文字，默认“关闭”。",
+      "returnFocus": "可选的触发按钮焦点请求器，关闭后目标应保持挂载。",
+      "content": "可滚动的 ColumnScope 正文，适合普通内容和短表单。"
+    },
+    "related": [
+      "PaneDrawer",
+      "PaneDialog"
+    ]
+  },
+  "PaneChoiceCards": {
+    "title": "单选卡片",
+    "summary": "用带说明的选项卡片进行单选，支持跳过禁用项。",
+    "advice": "方案间的差异需要额外说明时，把最影响决策的内容放在各项下方。整张卡可以点击，上下键切换选择。如果某个方案暂不可用，请在说明中给出原因。",
+    "usage": "var choice by remember { mutableStateOf<Int?>(null) }\nPaneChoiceCards(listOf(\"本机\", \"云端\"), choice) { choice = it }",
+    "examples": [
+      {
+        "title": "选择备份方式",
+        "note": "为选项补充结果说明，并明确不可用的原因。按上下键会绕过没有权限的目标。",
+        "code": "var index by remember { mutableIntStateOf(0) }\nPaneChoiceCards(listOf(\"本机\", \"共享盘\", \"云端\"), index,\n    descriptions = mapOf(0 to \"离线可用\", 1 to \"需要团队权限\", 2 to \"跨设备同步\"),\n    disabled = setOf(1)) { index = it }"
+      },
+      {
+        "title": "选择配送方式",
+        "note": "从空选择开始。点选卡片后展示对应费用，重选按钮可以恢复未选状态。",
+        "code": "var selected by remember { mutableStateOf<Int?>(null) }\nval cost = listOf(\"免费\", \"12 元\")\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneChoiceCards(listOf(\"门店自取\", \"快递配送\"), selected,\n        descriptions = mapOf(0 to \"当天领取\", 1 to \"预计两天送达\")) { selected = it }\n    PaneText(selected?.let { \"费用 · \" + cost[it] } ?: \"请选择配送方式\")\n    PaneButton(\"重选\", enabled = selected != null) { selected = null }\n}"
+      }
+    ],
+    "params": {
+      "options": "按显示顺序排列的选项名称。",
+      "selected": "当前选项的零基索引，null 表示尚未选择。",
+      "modifier": "设置整组卡片的外边距和尺寸。",
+      "descriptions": "由选项索引映射到附加说明的可选字典。",
+      "disabled": "不可选择的索引集合，键盘导航会跳过这些项。",
+      "onSelect": "点击卡片或按键切换后传出新的选项索引。"
+    },
+    "related": [
+      "PaneRadioGroup",
+      "PaneCard"
+    ]
+  },
+  "PaneProgressButton": {
+    "title": "进度按钮",
+    "summary": "将提交操作与等待或百分比进度合并到同一个按钮。",
+    "advice": "在点击后立即设置忙碌状态，防止重复发起任务。未知进度显示等待提示，能统计工作量时传入完成比例。成功、失败或取消后都要恢复按钮，并在附近提示结果。",
+    "usage": "var busy by remember { mutableStateOf(false) }\nColumn {\n    PaneProgressButton(\"同步\", busy) { busy = true }\n    if (busy) PaneButton(\"结束\") { busy = false }\n}",
+    "examples": [
+      {
+        "title": "模拟批量导出",
+        "note": "按完成数量更新比例。任务运行时按钮无法再次触发，完成后仍可重新开始。",
+        "code": "var done by remember { mutableIntStateOf(0) }\nval busy = done in 1..4\nLaunchedEffect(done) {\n    if (busy) {\n        delay(400)\n        done++\n    }\n}\nPaneProgressButton(\"导出\", busy, progress = done / 5f) { done = 1 }"
+      },
+      {
+        "title": "手动结束等待",
+        "note": "在没有可靠进度的情况下只展示等待指示。允许用户用另一个按钮结束模拟任务。",
+        "code": "var pending by remember { mutableStateOf(false) }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneProgressButton(\"开始同步\", pending, busyLabel = \"等待连接\") { pending = true }\n    PaneButton(\"取消同步\", enabled = pending, style = PaneButtonStyle.Secondary) {\n        pending = false\n    }\n}"
+      }
+    ],
+    "params": {
+      "label": "空闲时显示的操作名称。",
+      "busy": "任务是否正在执行，执行期间阻止重复点击。",
+      "modifier": "设置按钮宽度、间距和位置。",
+      "busyLabel": "执行期间的状态文字，默认“处理中”。",
+      "progress": "可选的有限浮点数，按 0 到 1 限制显示。null 表示未知进度。",
+      "enabled": "空闲时是否允许开始任务，默认开启。",
+      "onClick": "业务方启动任务并更新 busy 和 progress 的回调。"
+    },
+    "related": [
+      "PaneSpinner",
+      "PaneProgress"
+    ]
+  },
+  "PaneShare": {
+    "title": "共享权限",
+    "summary": "按邮箱批量邀请成员，调整访问角色并复制共享链接。",
+    "advice": "可内嵌在详情页或放入弹窗。回车先把地址加入待邀请列表，提交前会校验常见邮箱格式并忽略大小写查重。实际授权和邮件发送由业务层负责，示例只更新本地列表。",
+    "usage": "var members by remember { mutableStateOf(emptyList<PaneShareMember>()) }\nPaneShare(\"https://example.com/notes\", members) { emails, role ->\n    members = members + emails.map { PaneShareMember(it, role) }\n    null\n}",
+    "examples": [
+      {
+        "title": "管理文档访问权限",
+        "note": "所有者锁定，其他成员可调整角色或移除。将多个地址用逗号分隔后添加，再选择它们共用的角色。",
+        "code": "var members by remember { mutableStateOf(listOf(\n    PaneShareMember(\"owner@example.com\", \"所有者\", locked = true),\n    PaneShareMember(\"lin@example.com\", \"可查看\")\n)) }\nPaneShare(\"https://example.com/brief\", members,\n    onRoleChange = { who, role ->\n        members = members.map { if (it == who) it.copy(role = role) else it }\n    }, onRemove = { members = members - it }\n) { batch, role ->\n    members = members + batch.map { PaneShareMember(it, role) }\n    null\n}"
+      },
+      {
+        "title": "保留失败的邀请",
+        "note": "模拟服务拒绝邀请。返回错误文字后待邀请地址仍可编辑，关闭开关可重试。复制受限时会显示可供选择的链接。",
+        "code": "var fail by remember { mutableStateOf(true) }\nvar people by remember { mutableStateOf(emptyList<PaneShareMember>()) }\nColumn {\n    PaneSwitch(fail, \"模拟失败\") { fail = it }\n    PaneShare(\"https://example.com/board\", people, roles = listOf(\"读者\", \"作者\")) { emails, role ->\n        delay(300)\n        if (fail) \"未能添加成员，请关闭开关再试。\" else {\n            people = people + emails.map { PaneShareMember(it, role) }\n            null\n        }\n    }\n}"
+      }
+    ],
+    "params": {
+      "link": "点击复制时写入剪贴板的链接。空白链接禁用复制，切换链接时清除地址草稿。",
+      "members": "由外部持有的 PaneShareMember 列表。每项传入唯一邮箱、角色和可选的 locked，锁定后不可改角色或移除。",
+      "modifier": "设置共享面板的宽度和外边距。",
+      "english": "切换内置提示与默认角色名称，默认使用中文。",
+      "roles": "可分配角色的名称列表，必须非空、没有空白项且互不重复。默认提供查看和编辑两种权限。",
+      "onRoleChange": "可选回调，传出成员及目标角色。未提供时只显示原角色。",
+      "onRemove": "可选的成员移除回调。未提供时隐藏移除操作。",
+      "onInvite": "挂起回调，接收去重校验后的邮箱列表和角色。成功时更新成员并返回 null，失败时返回错误文字，保留地址以便重试。"
+    },
+    "related": [
+      "PaneDialog",
+      "PaneSelect"
+    ]
+  }
+}

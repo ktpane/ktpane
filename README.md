@@ -37,7 +37,7 @@ Use a new or empty destination for each project. Choose a name like `my-app` wit
 | `ktpane new hello --template minimal` | Change the window title. This is the default template. |
 | `ktpane new studio --template desktop` | Drag a pane divider, resize the window, change the theme and edit a live preview. |
 | `ktpane new notes --template editor` | Edit a note, use Open or Save As, and try closing with unsaved edits. The template enables `documents`. |
-| `ktpane new gallery --template showcase` | Browse the controls, switch between a list and an adaptive grid, and try multilingual input in split view. |
+| `ktpane new gallery --template showcase` | Explore 159 components in the [UI catalog](website/README.md), try different states and layouts, and view or copy each Kotlin example. |
 
 ![The showcase component catalog with search, a grid of controls and a list toggle](docs/ui-library.png)
 

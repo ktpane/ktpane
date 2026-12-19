@@ -1,0 +1,249 @@
+{
+  "PaneSlider": {
+    "title": "滑杆",
+    "summary": "拖动滑块连续调整数值，也可以按指定档位移动。",
+    "advice": "在滑杆旁显示当前值和单位，方便用户核对结果。档位数量较少时可以设置中间刻度，要求精确录入整数时也可以配合步进器使用。",
+    "usage": "var volume by remember { mutableFloatStateOf(0.5f) }\nPaneSlider(volume, label = \"音量\") { volume = it }",
+    "examples": [
+      {
+        "title": "分档调整亮度",
+        "note": "范围为 0 至 100，四个中间刻度将它分为五段。左右键按每档 20 移动，Home 和 End 跳到两端。",
+        "code": "var brightness by remember { mutableFloatStateOf(60f) }\nColumn {\n    PaneText(\"亮度 · ${brightness.toInt()}%\")\n    PaneSlider(brightness, range = 0f..100f, steps = 4,\n        label = \"亮度\") { brightness = it }\n}"
+      },
+      {
+        "title": "连续调整预览字号",
+        "note": "关闭手动调整后锁定滑杆。重新开启时，字号保持在之前设定的位置。",
+        "code": "var size by remember { mutableFloatStateOf(16f) }\nvar manual by remember { mutableStateOf(true) }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneSwitch(manual, \"手动调整\") { manual = it }\n    PaneSlider(size, range = 12f..30f, enabled = manual, label = \"字号\") { size = it }\n    PaneText(\"湖畔书店\", size = size.sp)\n}"
+      }
+    ],
+    "params": {
+      "value": "当前数值。超出范围时，滑块停在最接近的端点。",
+      "modifier": "用于设置滑杆尺寸和外边距。",
+      "range": "数值范围，起点必须小于终点，默认 0f 到 1f。",
+      "steps": "不含两端的中间刻度数，默认 0 表示连续调整。",
+      "enabled": "是否允许拖动、点击和键盘调整。",
+      "label": "辅助功能读取的滑杆名称。",
+      "onValueChange": "将新的浮点值交给调用方，更新 value 后显示新位置。"
+    },
+    "related": [
+      "PaneStepper",
+      "PaneProgress"
+    ]
+  },
+  "PaneStepper": {
+    "title": "步进器",
+    "summary": "通过加减按钮或键盘在限定范围内调整整数数量。",
+    "advice": "适合打印份数、席位和批量操作数量。为控件设置合理的边界，把数量变化产生的总价或总页数放在附近，方便用户核对。",
+    "usage": "var copies by remember { mutableIntStateOf(1) }\nPaneStepper(copies, range = 1..20, label = \"份数\") { copies = it }",
+    "examples": [
+      {
+        "title": "按整包增加数量",
+        "note": "以五件为一包，限制用户每次增减一整包。到达边界时禁用对应方向的按钮。",
+        "code": "var count by remember { mutableIntStateOf(10) }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneText(\"每包 5 件 · 已选 ${count / 5} 包\")\n    PaneStepper(count, range = 5..50, step = 5, label = \"件数\") { count = it }\n}"
+      },
+      {
+        "title": "锁定预订人数",
+        "note": "关闭编辑后仍显示当前人数。恢复编辑后，用方向键调整，或按 Home 和 End 到达上下限。",
+        "code": "var seats by remember { mutableIntStateOf(4) }\nvar editable by remember { mutableStateOf(true) }\nColumn {\n    PaneSwitch(editable, \"修改预订\") { editable = it }\n    PaneStepper(seats, range = 1..12, enabled = editable, label = \"人数\") { seats = it }\n}"
+      }
+    ],
+    "params": {
+      "value": "当前整数值，显示时限制在 range 内。",
+      "modifier": "控制整组按钮与数量的布局。",
+      "range": "包含起点和终点的整数范围，不可为空。",
+      "step": "加减按钮和方向键每次改变的数量，必须大于零。",
+      "enabled": "禁用后保留当前值并暂停交互。",
+      "label": "向辅助功能说明正在调整的数量。",
+      "onValueChange": "接收边界范围内的新整数。"
+    },
+    "related": [
+      "PaneSlider",
+      "PaneButton"
+    ]
+  },
+  "PaneCombobox": {
+    "title": "搜索选择框",
+    "summary": "从较长的选项列表中按关键词查找并选择一个结果。",
+    "advice": "城市、负责人和文档列表较长时，提供容易辨认的选项名。下标对应原始列表，若数据来源会重排，请另外保存记录标识并重新查找下标。",
+    "usage": "var choice by remember { mutableStateOf<Int?>(null) }\nPaneCombobox(listOf(\"设计\", \"开发\", \"测试\"), choice) { choice = it }",
+    "examples": [
+      {
+        "title": "搜索项目负责人",
+        "note": "聚焦按钮并按下方向键打开，输入名字的部分文字即可缩小范围。上下键定位后按回车确认。",
+        "code": "val team = listOf(\"林雨\", \"周晨\", \"林海\", \"郑舟\")\nvar owner by remember { mutableStateOf<Int?>(null) }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneCombobox(team, owner, placeholder = \"选择负责人\",\n        searchPlaceholder = \"按姓名查找\", emptyText = \"没有这位成员\") { owner = it }\n    owner?.let { PaneText(\"负责人 · \" + team[it]) }\n}"
+      },
+      {
+        "title": "根据导出方式启用选择",
+        "note": "只有启用图片导出时才能更改格式。禁用后仍然保留先前的格式选择。",
+        "code": "var export by remember { mutableStateOf(true) }\nvar format by remember { mutableIntStateOf(0) }\nColumn {\n    PaneSwitch(export, \"导出图片\") { export = it }\n    PaneCombobox(listOf(\"PNG\", \"JPEG\", \"WebP\", \"SVG\"), format,\n        enabled = export, searchPlaceholder = \"搜索格式\") { format = it }\n}"
+      }
+    ],
+    "params": {
+      "options": "可搜索的选项名称，按不区分大小写的包含关系过滤。",
+      "selected": "原始列表中的选中下标，为 null 或越界时显示占位文字。",
+      "modifier": "作用于打开选项列表的按钮。",
+      "placeholder": "尚未选择时的按钮文字。",
+      "searchPlaceholder": "浮层内搜索框的提示。",
+      "emptyText": "列表为空或关键词没有匹配项时显示的文字。",
+      "enabled": "是否允许展开和选择。",
+      "onSelect": "用户确认后返回原始列表中的下标，随即关闭浮层。"
+    },
+    "related": [
+      "PaneSelect",
+      "PaneMultiSelect"
+    ]
+  },
+  "PaneMultiSelect": {
+    "title": "多选标签",
+    "summary": "在同一浮层内连续选择多项，并用可移除标签展示选择。",
+    "advice": "适合设置文章标签、共享成员和导出内容。把选中下标集合放到外层，并用新的集合更新状态。若选项发生重排，请按业务标识重新映射选择。",
+    "usage": "var chosen by remember { mutableStateOf(setOf(0)) }\nPaneMultiSelect(listOf(\"文字\", \"图片\", \"批注\"), chosen) { chosen = it }",
+    "examples": [
+      {
+        "title": "邀请多位协作者",
+        "note": "选择后浮层保持打开。按 Esc 返回，点击已选姓名旁的叉号即可移除该成员。",
+        "code": "val people = listOf(\"林雨\", \"周晨\", \"郑舟\", \"王婷\")\nvar invited by remember { mutableStateOf(emptySet<Int>()) }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneMultiSelect(people, invited, label = \"添加成员\",\n        searchPlaceholder = \"搜索姓名\") { invited = it }\n    PaneBadge(\"已选 ${invited.size} 人\")\n}"
+      },
+      {
+        "title": "恢复默认导出项",
+        "note": "标签按原始选项的顺序排列，容器变窄时自动换行。使用外部按钮可以一次恢复多项选择。",
+        "code": "val defaults = setOf(0, 1)\nvar fields by remember { mutableStateOf(defaults) }\nColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {\n    PaneMultiSelect(listOf(\"标题\", \"作者\", \"创建时间\", \"备注\"), fields,\n        label = \"添加字段\") { fields = it }\n    PaneButton(\"恢复默认\", enabled = fields != defaults) { fields = defaults }\n}"
+      }
+    ],
+    "params": {
+      "options": "可供搜索并添加的标签名称。",
+      "selected": "已选选项在原始列表中的下标集合。",
+      "modifier": "控制标签和添加按钮所在的整块区域。",
+      "label": "打开选择浮层的按钮文字。",
+      "searchPlaceholder": "浮层内搜索框的提示。",
+      "emptyText": "搜索结果为空时显示的文字。",
+      "enabled": "是否允许展开选择列表或移除标签。",
+      "onSelectionChange": "每次添加或移除后返回完整的新下标集合。"
+    },
+    "related": [
+      "PaneCombobox",
+      "PaneCheckbox"
+    ]
+  },
+  "PaneToggleGroup": {
+    "title": "切换按钮组",
+    "summary": "将相关操作排成一组，支持互斥选择和多项切换。",
+    "advice": "布局模式等互斥选项使用单选，叠加显示的图层使用多选。单选时左右键直接切换，多选时左右键仅移动焦点，空格键切换当前项。",
+    "usage": "var mode by remember { mutableStateOf(setOf(0)) }\nPaneToggleGroup(listOf(\"列表\", \"网格\"), mode) { mode = it }",
+    "examples": [
+      {
+        "title": "选择预览尺寸",
+        "note": "单选模式的回调会返回只含一个下标的集合。点击或按左右方向键改变预览字号。",
+        "code": "var mode by remember { mutableStateOf(setOf(1)) }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneToggleGroup(listOf(\"小\", \"中\", \"大\"), mode) { mode = it }\n    PaneText(\"城市漫步\", size = listOf(14, 18, 24)[mode.first()].sp)\n}"
+      },
+      {
+        "title": "叠加地图图层",
+        "note": "设置 multiple 后，三个按钮互不影响。再次激活某个图层即可取消选择。",
+        "code": "val layers = listOf(\"地形\", \"道路\", \"地名\")\nvar visible by remember { mutableStateOf(setOf(1, 2)) }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneToggleGroup(layers, visible, multiple = true) { visible = it }\n    PaneText(visible.sorted().joinToString(\" · \") { layers[it] }.ifEmpty { \"未开启图层\" })\n}"
+      }
+    ],
+    "params": {
+      "options": "从左至右排列的按钮标题。",
+      "selected": "已选下标的集合，单选模式至多包含一项。",
+      "modifier": "控制按钮组的尺寸，放不下时可横向滚动。",
+      "multiple": "开启后允许同时选择多项，也允许取消全部选择。",
+      "enabled": "控制整组按钮能否交互。",
+      "onSelectionChange": "每次选择变化后返回新的下标集合。"
+    },
+    "related": [
+      "PaneRadioGroup",
+      "PaneTabs"
+    ]
+  },
+  "PaneInputOTP": {
+    "title": "数字验证码",
+    "summary": "用一个可粘贴的输入框收集固定长度的数字码。",
+    "advice": "请用虚构数字体验输入。组件保留前导零并过滤非数字字符，填满时通知调用方。应用负责验证输入结果，避免将验证码写入日志或长期保存。",
+    "usage": "val code = remember { TextFieldState() }\nPaneInputOTP(code, length = 6)",
+    "examples": [
+      {
+        "title": "填写四位测试码",
+        "note": "粘贴含空格的数字，完成时更新次数。内容变化并再次达到目标长度时可以再次触发。",
+        "code": "val code = remember { TextFieldState() }\nvar count by remember { mutableIntStateOf(0) }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneInputOTP(code, length = 4, label = \"四位测试码\") { count++ }\n    PaneText(\"已填满 $count 次\")\n}"
+      },
+      {
+        "title": "清空并重新填写",
+        "note": "通过 TextFieldState 编辑内容，保留同一个输入框。不足六位时展示剩余位数。",
+        "code": "val code = remember { TextFieldState() }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneInputOTP(code, length = 6)\n    PaneText(\"还需 ${6 - code.text.length} 位\")\n    PaneButton(\"重新填写\", enabled = code.text.isNotEmpty()) {\n        code.edit { replace(0, length, \"\") }\n    }\n}"
+      }
+    ],
+    "params": {
+      "state": "保存数字文本和选区的 TextFieldState。建议从空值开始，程序写入时自行保证格式。",
+      "modifier": "设置数字输入框的宽度及外边距。",
+      "length": "目标位数，允许 1 至 12 位。超出的输入会被截断。",
+      "label": "供辅助功能识别输入框的名称。",
+      "enabled": "是否允许编辑及触发完成回调。",
+      "onComplete": "编辑结果达到目标长度时接收数字字符串，不自动发起网络请求。"
+    },
+    "related": [
+      "PaneFormField",
+      "PanePasswordField"
+    ]
+  },
+  "PaneSearchField": {
+    "title": "搜索框",
+    "summary": "输入关键词实时过滤内容，按回车提交或按 Esc 清空。",
+    "advice": "本地搜索可从文本状态直接推导结果，远端搜索可在回车后再发出请求。输入法正在组词时，按键留给候选窗口，避免误提交。",
+    "usage": "val query = remember { TextFieldState() }\nPaneSearchField(query, placeholder = \"查找文件\")",
+    "examples": [
+      {
+        "title": "即时过滤书签",
+        "note": "从输入状态获取最新关键词。清空输入框会恢复所有书签，焦点留在输入框中。",
+        "code": "val query = remember { TextFieldState() }\nval links = listOf(\"设计规范\", \"项目排期\", \"设计评审\")\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneSearchField(query, placeholder = \"查找书签\")\n    links.filter { it.contains(query.text.toString()) }.forEach { PaneText(it) }\n}"
+      },
+      {
+        "title": "回车后再执行查询",
+        "note": "提交前允许自由编辑。回车回调提供去除首尾空格后的关键词，清空按钮只修改输入内容。",
+        "code": "val query = remember { TextFieldState() }\nvar submitted by remember { mutableStateOf(\"\") }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneSearchField(query, placeholder = \"输入关键词后按回车\") { submitted = it }\n    PaneText(if (submitted.isEmpty()) \"尚无关键词\" else \"最近查询 · $submitted\")\n}"
+      }
+    ],
+    "params": {
+      "state": "保留搜索词、选区和输入法状态的 TextFieldState。",
+      "modifier": "控制搜索框与清空按钮的整体布局。",
+      "placeholder": "搜索词为空时的提示文字。",
+      "clearLabel": "清除输入内容的按钮文字。",
+      "enabled": "是否允许输入和清除。",
+      "onSearch": "组词结束后按回车时调用，参数为移除首尾空格后的搜索词。"
+    },
+    "related": [
+      "PaneTextField",
+      "PaneCommand"
+    ]
+  },
+  "PanePasswordField": {
+    "title": "密码输入框",
+    "summary": "默认遮罩输入内容，允许用户主动查看或再次隐藏。",
+    "advice": "示例请使用虚构文字。遮罩只影响显示，输入内容仍保存在调用方提供的状态中。不要把原文写入日志、开发快照或长期存储。",
+    "usage": "val value = remember { TextFieldState() }\nPanePasswordField(value, label = \"示例密码\")",
+    "examples": [
+      {
+        "title": "仅显示当前长度",
+        "note": "提示区域只读取字符数量，不回显输入内容。点击显示按钮检查输入，再点击隐藏恢复遮罩。",
+        "code": "val value = remember { TextFieldState() }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PanePasswordField(value, placeholder = \"请使用虚构文字\")\n    PaneText(\"输入长度 · ${value.text.length}\")\n}"
+      },
+      {
+        "title": "检查两次输入是否一致",
+        "note": "两次输入各自保留独立状态，等用户填完第二次并结束组词后再显示比较结果。",
+        "code": "val first = remember { TextFieldState() }\nval again = remember { TextFieldState() }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PanePasswordField(first, label = \"示例文字\")\n    PanePasswordField(again, label = \"再输入一次\")\n    if (again.text.isNotEmpty() && first.composition == null && again.composition == null) {\n        PaneText(if (first.text.contentEquals(again.text)) \"输入一致\" else \"输入不同\")\n    }\n}"
+      }
+    ],
+    "params": {
+      "state": "调用方持有的输入状态。遮罩不会改变状态里的原始内容。",
+      "modifier": "控制输入框与可见性按钮的总宽度和位置。",
+      "label": "辅助功能标签，同时作为默认占位提示。",
+      "placeholder": "内容为空时显示的文字。",
+      "showLabel": "切换至明文显示的按钮文字。",
+      "hideLabel": "恢复遮罩显示的按钮文字。",
+      "enabled": "禁用后暂停输入并恢复遮罩显示。"
+    },
+    "related": [
+      "PaneTextField",
+      "PaneFormField"
+    ]
+  }
+}

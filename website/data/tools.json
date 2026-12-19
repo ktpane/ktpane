@@ -1,0 +1,424 @@
+{
+  "PaneFrame": {
+    "title": "窗口框架",
+    "summary": "把标题、右侧操作和面板正文组合成一块工作区。",
+    "advice": "标题栏属于应用内容。窗口移动、最小化和关闭需要在 Tauri 侧绑定。",
+    "usage": "PaneFrame(\"README.md\") { PaneText(\"KtPane\") }",
+    "examples": [
+      {
+        "title": "只读文档",
+        "note": "让标题与副标题分开排布。",
+        "code": "PaneFrame(\"导出记录\") {\n    PaneText(\"PDF · 3 份\")\n    PaneText(\"上次导出于 12 月 18 日\")\n}"
+      },
+      {
+        "title": "标题栏操作",
+        "note": "将刷新动作与记录数放在同一个容器。",
+        "code": "var total by remember { mutableIntStateOf(4) }\nPaneFrame(\"邮件\", actions = { PaneButton(\"收取\") { total++ } }) {\n    PaneText(\"共 $total 封\")\n}"
+      }
+    ],
+    "params": {
+      "title": "显示在左侧的标题。",
+      "modifier": "控制容器的尺寸和外边距。",
+      "actions": "右侧工具按钮。",
+      "content": "面板中的内容。"
+    },
+    "related": [
+      "PaneCard",
+      "PaneWorkbench"
+    ]
+  },
+  "PaneTable": {
+    "title": "基础表格",
+    "summary": "固定列数的只读表格，宽度不足时可横向滚动。",
+    "advice": "每一行须与表头等长。需要搜索、排序和行选择时用 PaneDataTable。",
+    "usage": "PaneTable(\n    listOf(\"系统\", \"构建\"),\n    List(2) { listOf(\"macOS\", \"0.1.$it\") },\n    minColumnWidth = 104.dp\n)",
+    "examples": [
+      {
+        "title": "空数据",
+        "note": "保留列标题，单独解释为什么没有内容。",
+        "code": "PaneTable(listOf(\"路径\", \"大小\"), emptyList(), emptyText = \"尚未打开文件夹\")"
+      },
+      {
+        "title": "长列名",
+        "note": "每列至少分配 220 dp，窄窗口允许横向浏览。",
+        "code": "PaneTable(\n    listOf(\"操作系统版本\", \"构建版本号\"),\n    List(4) { listOf(\"macOS\", \"0.1.$it\") },\n    minColumnWidth = 220.dp\n)"
+      },
+      {
+        "title": "与相邻表格一起滚动",
+        "note": "父级已提供横向滚动时，使用最小列宽，并把滚动交给父级。",
+        "code": "Row(Modifier.horizontalScroll(rememberScrollState())) {\n    PaneTable(\n        listOf(\"操作系统版本\", \"构建版本号\"),\n        List(4) { listOf(\"macOS\", \"0.1.$it\") },\n        minColumnWidth = 220.dp\n    )\n    PaneTable(listOf(\"模块\", \"状态\"), listOf(listOf(\"UI\", \"通过\")))\n}"
+      }
+    ],
+    "params": {
+      "headers": "非空的列标题列表。",
+      "rows": "按行组织的单元格。",
+      "modifier": "控制容器的尺寸和外边距。",
+      "minColumnWidth": "每列允许的最小宽度。",
+      "emptyText": "没有记录时的占位文字。"
+    },
+    "related": [
+      "PaneDataTable",
+      "PaneScrollArea"
+    ]
+  },
+  "PaneNativeSelect": {
+    "title": "系统选择框",
+    "summary": "在 Compose 区域嵌入 HTML select，让系统 WebView 处理选项和键盘。",
+    "advice": "宿主决定选项列表的外观和弹出方式。纯 Compose 弹层和自定义行请用 PaneSelect。",
+    "usage": "var selected by remember { mutableIntStateOf(0) }\nPaneNativeSelect(listOf(\"PNG\", \"JPEG\"), selected) { selected = it }",
+    "examples": [
+      {
+        "title": "已锁定",
+        "note": "只显示管理员指定的格式。",
+        "code": "PaneNativeSelect(listOf(\"PDF\", \"SVG\"), 1, enabled = false) {}"
+      },
+      {
+        "title": "切换字号",
+        "note": "将系统选择结果传回 Compose。",
+        "code": "var i by remember { mutableIntStateOf(1) }\nColumn {\n    PaneNativeSelect(listOf(\"小\", \"中\", \"大\"), i, label = \"字号\") { i = it }\n    PaneText(\"字体预览\", size = (14 + i * 5).sp)\n}"
+      }
+    ],
+    "params": {
+      "options": "系统菜单中的选项文本。",
+      "selected": "已选索引，需要在选项范围内。",
+      "modifier": "控制容器的尺寸和外边距。",
+      "enabled": "是否允许操作。",
+      "label": "辅助技术读取的名称。",
+      "onSelect": "回传新索引，调用方更新状态。"
+    },
+    "related": [
+      "PaneSelect",
+      "PaneCombobox"
+    ]
+  },
+  "PaneScrollHeader": {
+    "title": "收缩标题栏",
+    "summary": "随着正文滚动缩小标题，保留当前页面的上下文。",
+    "advice": "给容器一个有限的高度，滚动由正文管理。若外部有回到顶部按钮，可传入同一个 scroll。",
+    "usage": "PaneScrollHeader(\"笔记\", Modifier.height(238.dp)) {\n    repeat(12) { PaneText(\"第 ${it+1} 条笔记\") }\n}",
+    "examples": [
+      {
+        "title": "短内容",
+        "note": "内容不会撑满时标题保持展开。",
+        "code": "PaneScrollHeader(\"置顶\", Modifier.height(238.dp), subtitle = \"今日\") {\n    repeat(2) { PaneText(\"第 ${it+1} 条笔记\") }\n}"
+      },
+      {
+        "title": "回到顶部",
+        "note": "滚动后点击按钮，将同一个滚动状态复位。",
+        "code": "val scroll = rememberScrollState()\nval scope = rememberCoroutineScope()\nColumn {\n    PaneButton(\"回到顶部\") { scope.launch { scroll.animateScrollTo(0) } }\n    PaneScrollHeader(\"全部\", Modifier.height(238.dp), scroll = scroll) {\n    repeat(30) { PaneText(\"第 ${it+1} 条笔记\") }\n}\n}"
+      }
+    ],
+    "params": {
+      "title": "固定在上方的主标题。",
+      "modifier": "控制容器的尺寸和外边距。",
+      "scroll": "控制正文偏移。",
+      "subtitle": "顶部展开时显示的补充内容。",
+      "content": "可滚动的正文。"
+    },
+    "related": [
+      "PaneScrollArea",
+      "PaneTableOfContents"
+    ]
+  },
+  "PaneTableOfContents": {
+    "title": "页内目录",
+    "summary": "用当前章节高亮和目录回调连接长文的各个小节。",
+    "advice": "章节索引和正文位置由调用方同步，可与滚动状态或路由共用。",
+    "usage": "var i by remember { mutableIntStateOf(0) }\nPaneTableOfContents(listOf(\"设计\", \"实现\"), i) { i = it }",
+    "examples": [
+      {
+        "title": "从中间开始",
+        "note": "从保存的进度恢复第二节。",
+        "code": "var i by remember { mutableIntStateOf(1) }\nPaneTableOfContents(listOf(\"导言\", \"核心 API\", \"参考资料\"), i) { i = it }"
+      },
+      {
+        "title": "正文联动",
+        "note": "点击目录，切换同一行中的正文。",
+        "code": "var i by remember { mutableIntStateOf(0) }\nRow {\n    PaneTableOfContents(listOf(\"文档\", \"SDK\"), i, Modifier.width(128.dp)) { i = it }\n    PaneText(listOf(\"环境配置\", \"桌面窗口\")[i])\n}"
+      }
+    ],
+    "params": {
+      "sections": "按阅读顺序排列的标题。",
+      "current": "当前章节索引。",
+      "modifier": "控制容器的尺寸和外边距。",
+      "onNavigate": "点击章节时收到的索引。"
+    },
+    "related": [
+      "PaneListItem",
+      "PaneSidebar"
+    ]
+  },
+  "PaneFeedback": {
+    "title": "意见反馈",
+    "summary": "用可保留草稿的对话框收集建议，组合输入结束并通过长度检查后可提交。",
+    "advice": "示例只在内存中显示结果。调用方负责网络发送、错误反馈和清空草稿。",
+    "usage": "var open by remember { mutableStateOf(false) }\nval draft = remember { TextFieldState(\"\") }\nvar sent by remember { mutableStateOf(\"\") }\nColumn {\n    PaneButton(\"反馈\") { open = true }\n    PaneText(sent)\n}\nPaneFeedback(\"意见反馈\", draft, open, { open = false }, limit = 50) {\n    sent = it\n    open = false\n}",
+    "examples": [
+      {
+        "title": "保留草稿",
+        "note": "打开后修改预填内容，取消后再次查看。",
+        "code": "var open by remember { mutableStateOf(false) }\nval draft = remember { TextFieldState(\"希望增加快捷键\") }\nvar sent by remember { mutableStateOf(\"\") }\nColumn {\n    PaneButton(\"反馈\") { open = true }\n    PaneText(sent)\n}\nPaneFeedback(\"意见反馈\", draft, open, { open = false }, limit = 100) {\n    sent = it\n    open = false\n}"
+      },
+      {
+        "title": "超长提示",
+        "note": "将预填草稿缩短到限制内再提交。",
+        "code": "var open by remember { mutableStateOf(false) }\nval draft = remember { TextFieldState(\"超出长度的意见\") }\nvar sent by remember { mutableStateOf(\"\") }\nColumn {\n    PaneButton(\"反馈\") { open = true }\n    PaneText(sent)\n}\nPaneFeedback(\"意见反馈\", draft, open, { open = false }, limit = 4) {\n    sent = it\n    open = false\n}"
+      }
+    ],
+    "params": {
+      "title": "窗口标题。",
+      "draft": "外部持有的正文及选区。",
+      "open": "是否打开。",
+      "onDismiss": "取消或关闭请求。",
+      "limit": "最多可输入的 UTF-16 单元数。",
+      "cancelLabel": "取消按钮文字。",
+      "sendLabel": "提交按钮文字。",
+      "onSubmit": "提交通过检查的正文。"
+    },
+    "related": [
+      "PaneDialog",
+      "PaneTextArea",
+      "PaneFormField"
+    ]
+  },
+  "PaneTapMenu": {
+    "title": "触控操作菜单",
+    "summary": "在底部面板排列大尺寸操作按钮，支持窄窗口换行。",
+    "advice": "常用动作放在前面，涉及删除时另外使用确认对话框。",
+    "usage": "var i by remember { mutableIntStateOf(0) }\nPaneTapMenu(listOf(\"新建\", \"打开\")[i], listOf(\"新建\", \"打开\")) { i = it }",
+    "examples": [
+      {
+        "title": "无权限",
+        "note": "没有动作时禁用入口。",
+        "code": "PaneTapMenu(\"文件操作\", emptyList()) {}"
+      },
+      {
+        "title": "导出格式",
+        "note": "窄窗口下观察多行排列。",
+        "code": "val formats = listOf(\"PNG\", \"PDF\", \"JPEG\", \"WebP\", \"SVG\", \"AVIF\")\nvar format by remember { mutableStateOf(\"选择格式\") }\nPaneTapMenu(format, formats) { format = formats[it] }"
+      }
+    ],
+    "params": {
+      "label": "触发按钮和面板的标题。",
+      "actions": "按显示次序排列的操作。",
+      "modifier": "控制容器的尺寸和外边距。",
+      "onSelect": "选择后回传索引。"
+    },
+    "related": [
+      "PaneSheet",
+      "PaneMenu"
+    ]
+  },
+  "PaneShareSheet": {
+    "title": "分享面板",
+    "summary": "在选择目标前展示分享内容摘要。",
+    "advice": "各个目标只是应用提供的入口。需在 onSelect 中接入实际复制、导出或分享操作。",
+    "usage": "var open by remember { mutableStateOf(false) }\nval targets = listOf(\"笔记\", \"本地文件\")\nvar result by remember { mutableStateOf(\"分享\") }\nPaneButton(result) { open = true }\nPaneShareSheet(\"分享\", \"本周记录\", targets, open, { open = false }) {\n    result = targets[it]\n    open = false\n}",
+    "examples": [
+      {
+        "title": "单个目标",
+        "note": "只提供当前应用可用的目标。",
+        "code": "var open by remember { mutableStateOf(false) }\nval targets = listOf(\"剪贴板\")\nvar result by remember { mutableStateOf(\"复制到\") }\nPaneButton(result) { open = true }\nPaneShareSheet(\"复制到\", \"文档链接\", targets, open, { open = false }) {\n    result = targets[it]\n    open = false\n}"
+      },
+      {
+        "title": "分享前核对",
+        "note": "核对文件名后再选择工作区。",
+        "code": "var open by remember { mutableStateOf(false) }\nval targets = listOf(\"设计\", \"开发\", \"归档\")\nvar result by remember { mutableStateOf(\"选择工作区\") }\nPaneButton(result) { open = true }\nPaneShareSheet(\"选择工作区\", \"KtPane · 草图 v2.png\", targets, open, { open = false }) {\n    result = targets[it]\n    open = false\n}"
+      }
+    ],
+    "params": {
+      "title": "面板标题。",
+      "summary": "待分享内容的摘要。",
+      "destinations": "可选择的目标。",
+      "open": "面板开关。",
+      "onDismiss": "请求收起面板。",
+      "onSelect": "选中目标的索引。"
+    },
+    "related": [
+      "PaneSheet",
+      "PaneTapMenu"
+    ]
+  },
+  "PaneCommandDock": {
+    "title": "常驻命令栏",
+    "summary": "从页面中展开搜索框，就地筛选命令并执行选择回调。",
+    "advice": "由外部计算匹配结果。需要全局快捷键和键盘上下选择时使用 PaneCommand。",
+    "usage": "val query = remember { TextFieldState(\"\") }\nval hits = listOf(\"打开\", \"保存\").filter { it.contains(query.text, true) }\nvar last by remember { mutableStateOf(\"搜索\") }\nPaneCommandDock(last, query, hits) { last = hits[it] }",
+    "examples": [
+      {
+        "title": "预设查询",
+        "note": "输入框从一个已有查询开始。",
+        "code": "val query = remember { TextFieldState(\".md\") }\nval hits = listOf(\"README.md\", \"TODO.md\", \"build.rs\").filter { it.contains(query.text, true) }\nvar last by remember { mutableStateOf(\"文件\") }\nPaneCommandDock(last, query, hits) { last = hits[it] }"
+      },
+      {
+        "title": "多条结果",
+        "note": "列表在限定高度内滚动。",
+        "code": "val query = remember { TextFieldState(\"\") }\nval hits = listOf(\"笔记 0\", \"笔记 1\", \"笔记 2\", \"笔记 3\", \"笔记 4\", \"笔记 5\", \"笔记 6\", \"笔记 7\", \"笔记 8\", \"笔记 9\").filter { it.contains(query.text, true) }\nvar last by remember { mutableStateOf(\"最近项目\") }\nPaneCommandDock(last, query, hits) { last = hits[it] }"
+      }
+    ],
+    "params": {
+      "label": "展开按钮和输入提示。",
+      "query": "搜索输入状态。",
+      "results": "已经筛选的结果。",
+      "modifier": "控制容器的尺寸和外边距。",
+      "onSelect": "回传当前结果列表中的位置。"
+    },
+    "related": [
+      "PaneCommand",
+      "PaneSearchField"
+    ]
+  },
+  "PaneCanvas": {
+    "title": "画布底纹",
+    "summary": "提供可叠放内容的点阵或网格底纹，指针移动时显示高亮。",
+    "advice": "用作编辑器背景，前景内容仍可操作。为组件指定有限尺寸以确定绘制区域。",
+    "usage": "PaneCanvas(Modifier.fillMaxWidth().height(212.dp)) { PaneText(\"草稿\", Modifier.align(Alignment.Center)) }",
+    "examples": [
+      {
+        "title": "密集网格",
+        "note": "缩小间距，用线条标记格点。",
+        "code": "PaneCanvas(Modifier.fillMaxWidth().height(212.dp), spacing = 12.dp, grid = true) {}"
+      },
+      {
+        "title": "固定背景",
+        "note": "关闭指针反馈，中央放置标题。",
+        "code": "PaneCanvas(Modifier.fillMaxWidth().height(212.dp), spacing = 26.dp, glow = false) {\n    PaneText(\"标题\", Modifier.align(Alignment.Center))\n}"
+      }
+    ],
+    "params": {
+      "modifier": "控制容器的尺寸和外边距。",
+      "spacing": "间距至少 6 dp。",
+      "grid": "使用网格线替代点阵。",
+      "glow": "显示指针附近的强调色。",
+      "content": "叠放在底纹上方的内容。"
+    },
+    "related": [
+      "PaneWorkbench",
+      "PaneFlow"
+    ]
+  },
+  "PaneWorkbench": {
+    "title": "编辑工作台",
+    "summary": "组合工具栏、主编辑区、属性栏和状态信息，窄窗口用抽屉承载属性。",
+    "advice": "工具栏保持单行并允许横向滚动。给工作台指定高度，让内容区占用剩余空间。",
+    "usage": "PaneWorkbench(\"属性\", Modifier.fillMaxWidth().height(250.dp),\n    toolbar = { PaneText(\"编辑\") },\n    inspector = { PaneText(\"A4\") }\n) {\n    PaneText(\"新文件\")\n}",
+    "examples": [
+      {
+        "title": "显示状态栏",
+        "note": "为画布补充尺寸信息。",
+        "code": "PaneWorkbench(\"属性\", Modifier.fillMaxWidth().height(290.dp),\n    toolbar = { PaneText(\"预览\") },\n    inspector = { PaneText(\"横向\") },\n    footer = { PaneText(\"1200 × 800\") }\n) {\n    PaneCanvas(Modifier.fillMaxSize()) {}\n}"
+      },
+      {
+        "title": "工具栏与属性联动",
+        "note": "在主工具栏重置属性里的勾选。",
+        "code": "var visible by remember { mutableStateOf(true) }\nPaneWorkbench(\"属性\", Modifier.fillMaxWidth().height(256.dp),\n    toolbar = { PaneButton(\"重置\") { visible = true } },\n    inspector = { PaneCheckbox(visible, \"显示标题\") { visible = it } }\n) {\n    if (visible) PaneText(\"标题\")\n}"
+      }
+    ],
+    "params": {
+      "inspectorTitle": "属性栏和触发按钮标题。",
+      "modifier": "控制容器的尺寸和外边距。",
+      "toolbar": "顶部工具。",
+      "inspector": "宽屏与窄屏共用的属性内容。",
+      "footer": "工作台底部信息。",
+      "content": "中央编辑区域。"
+    },
+    "related": [
+      "PaneInspector",
+      "PaneDrawer",
+      "PaneCanvas"
+    ]
+  },
+  "PaneFlow": {
+    "title": "节点流程图",
+    "summary": "用逻辑坐标绘制节点连线，支持平移、缩放和拖动节点。",
+    "advice": "节点 id 必须唯一，边以起点和终点的 id 配对。应用负责保存坐标，重置按钮仅重置视口平移。",
+    "usage": "var nodes by remember { mutableStateOf(listOf(\n    PaneNode(\"a\", \"开始\", 65f, 50f),\n    PaneNode(\"b\", \"归档\", 200f, 100f)\n)) }\nPaneFlow(nodes, listOf(\"a\" to \"b\"), { changed ->\n    nodes = nodes.map { if (it.id == changed.id) changed else it }\n}, Modifier.fillMaxWidth().height(212.dp), zoom = 1f)",
+    "examples": [
+      {
+        "title": "分支流程",
+        "note": "同一个起点可以连接两个目标。",
+        "code": "var nodes by remember { mutableStateOf(listOf(\n    PaneNode(\"a\", \"开始\", 65f, 50f),\n    PaneNode(\"b\", \"审核\", 200f, 100f),\n    PaneNode(\"c\", \"导出\", 170f, 175f)\n)) }\nPaneFlow(nodes, listOf(\"a\" to \"b\", \"a\" to \"c\"), { changed ->\n    nodes = nodes.map { if (it.id == changed.id) changed else it }\n}, Modifier.fillMaxWidth().height(212.dp), zoom = 1f)"
+      },
+      {
+        "title": "独立节点",
+        "note": "没有连线时也可以拖动节点排版。",
+        "code": "var nodes by remember { mutableStateOf(listOf(\n    PaneNode(\"a\", \"开始\", 65f, 50f),\n    PaneNode(\"b\", \"草稿\", 200f, 100f)\n)) }\nPaneFlow(nodes, emptyList(), { changed ->\n    nodes = nodes.map { if (it.id == changed.id) changed else it }\n}, Modifier.fillMaxWidth().height(212.dp), zoom = .85f)"
+      }
+    ],
+    "params": {
+      "nodes": "包含标识、标签和中心坐标的节点。",
+      "edges": "以 id 表示的连线列表。",
+      "onMove": "传回位置更新后的节点。",
+      "modifier": "控制容器的尺寸和外边距。",
+      "zoom": "坐标比例，范围为 0.25 至 4。"
+    },
+    "related": [
+      "PaneCanvas",
+      "PaneWorkbench",
+      "PaneLaneBoard"
+    ]
+  },
+  "PaneLaneBoard": {
+    "title": "泳道看板",
+    "summary": "用多列管理卡片，通过拖动、点击或方向键在列间移动并调整顺序。",
+    "advice": "每张卡片须有全局唯一的 id。回调行号是移除原卡后在目标列的插入位置。",
+    "usage": "val lanes = listOf(\"待办\", \"完成\")\nvar cards by remember { mutableStateOf(listOf(\n    listOf(PaneLaneCard(\"1\", \"设计\"), PaneLaneCard(\"2\", \"测试\")), emptyList()\n)) }\nPaneLaneBoard(lanes, cards) { id, col, row ->\n    val task = cards.flatten().first { it.id == id }\n    val updated = cards.map { list -> list.filterNot { it.id == id }.toMutableList() }\n    updated[col].add(row, task)\n    cards = updated\n}",
+    "examples": [
+      {
+        "title": "单列排序",
+        "note": "在同一列内拖动或使用方向键排序。",
+        "code": "val lanes = listOf(\"优先级\")\nvar cards by remember { mutableStateOf(listOf(\n    listOf(PaneLaneCard(\"1\", \"设计\"), PaneLaneCard(\"2\", \"测试\"))\n)) }\nPaneLaneBoard(lanes, cards) { id, col, row ->\n    val task = cards.flatten().first { it.id == id }\n    val updated = cards.map { list -> list.filterNot { it.id == id }.toMutableList() }\n    updated[col].add(row, task)\n    cards = updated\n}"
+      },
+      {
+        "title": "跨列归档",
+        "note": "将卡片移动到空列，确认每列计数更新。",
+        "code": "val lanes = listOf(\"收件箱\", \"稍后\", \"归档\")\nvar cards by remember { mutableStateOf(listOf(\n    listOf(PaneLaneCard(\"a\", \"回复邮件\")), emptyList(), emptyList()\n)) }\nPaneLaneBoard(lanes, cards) { id, col, row ->\n    val task = cards.flatten().first { it.id == id }\n    val updated = cards.map { list -> list.filterNot { it.id == id }.toMutableList() }\n    updated[col].add(row, task)\n    cards = updated\n}"
+      },
+      {
+        "title": "多列看板与外部滚动条",
+        "note": "父级已提供横向滚动时，使用最小列宽，并把滚动交给父级。",
+        "code": "Row(Modifier.horizontalScroll(rememberScrollState())) {\n    val lanes = listOf(\"收件箱\", \"稍后\", \"归档\")\n    var cards by remember { mutableStateOf(listOf(\n        listOf(PaneLaneCard(\"a\", \"回复邮件\")), emptyList(), emptyList()\n    )) }\n    PaneLaneBoard(lanes, cards) { id, col, row ->\n        val task = cards.flatten().first { it.id == id }\n        val updated = cards.map { list -> list.filterNot { it.id == id }.toMutableList() }\n        updated[col].add(row, task)\n        cards = updated\n    }\n}"
+      }
+    ],
+    "params": {
+      "lanes": "非空的泳道标题。",
+      "cards": "与泳道一一对应的卡片列表。",
+      "modifier": "控制容器的尺寸和外边距。",
+      "onMove": "移动的卡片 id、目标列和行。"
+    },
+    "related": [
+      "PaneFlow",
+      "PaneCard",
+      "PaneList"
+    ]
+  },
+  "PaneNotFound": {
+    "title": "找不到内容",
+    "summary": "为失效的地址或已移动的文档提供恢复操作。",
+    "advice": "显示可恢复的下一步。地址跳转或重新查询由调用方实现。",
+    "usage": "var hidden by remember { mutableStateOf(false) }\nif (hidden) PaneText(\"首页\")\nelse PaneNotFound(\"页面不存在\", \"返回\") { hidden = true }",
+    "examples": [
+      {
+        "title": "已移除",
+        "note": "将不可恢复的旧链接引向归档。",
+        "code": "var hidden by remember { mutableStateOf(false) }\nif (hidden) PaneText(\"项目归档\")\nelse PaneNotFound(\"项目已移除\", \"查看归档\", code = \"410\") { hidden = true }"
+      },
+      {
+        "title": "本地文件",
+        "note": "在文件系统里使用自定义标识。",
+        "code": "var hidden by remember { mutableStateOf(false) }\nif (hidden) PaneText(\"选择文件\")\nelse PaneNotFound(\"没有找到路径\", \"重新选择\", code = \"FILE\") { hidden = true }"
+      }
+    ],
+    "params": {
+      "title": "问题描述。",
+      "action": "恢复按钮文字。",
+      "modifier": "控制容器的尺寸和外边距。",
+      "code": "状态码或简短标识。",
+      "onAction": "触发恢复操作。"
+    },
+    "related": [
+      "PaneEmpty",
+      "PaneAlert"
+    ]
+  }
+}

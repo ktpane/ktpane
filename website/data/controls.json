@@ -1,0 +1,329 @@
+{
+  "PaneButton": {
+    "title": "按钮",
+    "summary": "触发单次操作，用四种样式区分操作的优先级和风险。",
+    "advice": "同一操作区只突出一个主要动作。次要按钮用于返回或重置，轻量按钮适合低频操作。清空草稿等危险动作应明确写出对象，并在需要时增加确认步骤。",
+    "usage": "var pinned by remember { mutableStateOf(false) }\nPaneButton(if (pinned) \"取消置顶\" else \"置顶\") {\n    pinned = !pinned\n}",
+    "examples": [
+      {
+        "title": "主要操作 · 添加书签",
+        "note": "主要按钮使用主题强调色。点击后直接显示新的书签数量，方便用户核对操作结果。",
+        "code": "var count by remember { mutableIntStateOf(0) }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneText(\"已有 $count 个书签\")\n    PaneButton(\"添加书签\", style = PaneButtonStyle.Primary) {\n        count++\n    }\n}"
+      },
+      {
+        "title": "次要操作 · 恢复默认值",
+        "note": "设置面板里用带边框的次要按钮恢复默认值。已是默认值时禁用按钮。",
+        "code": "var zoom by remember { mutableIntStateOf(125) }\nRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneText(\"$zoom%\")\n    PaneButton(\"放大\", enabled = zoom < 200) { zoom += 25 }\n    PaneButton(\"恢复默认\", enabled = zoom != 100,\n        style = PaneButtonStyle.Secondary) { zoom = 100 }\n}"
+      },
+      {
+        "title": "轻量操作 · 显示路径",
+        "note": "轻量按钮适合展开辅助信息，让用户在需要时查看文件位置。",
+        "code": "var visible by remember { mutableStateOf(false) }\nColumn {\n    PaneButton(if (visible) \"隐藏路径\" else \"显示路径\",\n        style = PaneButtonStyle.Quiet) { visible = !visible }\n    if (visible) PaneText(\"项目 / 设计稿 / 配色说明.md\")\n}"
+      },
+      {
+        "title": "危险操作 · 清空草稿",
+        "note": "危险样式会改变文字颜色。这个例子在确认后才清空内存中的草稿，按 Esc 或取消都保留原文。",
+        "code": "var draft by remember { mutableStateOf(\"周五评审\") }\nvar confirm by remember { mutableStateOf(false) }\nval label = if (draft.isEmpty()) \"草稿已清空\" else \"清空草稿「$draft」\"\nPaneButton(label, enabled = draft.isNotEmpty(),\n    style = PaneButtonStyle.Danger) { confirm = true }\nif (confirm) PaneDialog(\"清空草稿？\", { confirm = false }, actions = {\n    PaneButton(\"取消\") { confirm = false }\n    PaneButton(\"清空\", style = PaneButtonStyle.Danger) {\n        draft = \"\"\n        confirm = false\n    }\n}) { PaneText(\"清空后无法恢复。\") }"
+      },
+      {
+        "title": "禁用操作 · 等待名称输入完成",
+        "note": "名称为空或输入法正在组词时先禁用预览，选词完成后再用完整名称生成文件名。",
+        "code": "val name = remember { TextFieldState() }\nvar file by remember { mutableStateOf(\"\") }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneTextField(name, placeholder = \"文档名称\")\n    PaneButton(\"预览文件名\",\n        enabled = name.composition == null && name.text.isNotBlank()) {\n        file = name.text.toString().trim() + \".md\"\n    }\n    if (file.isNotEmpty()) PaneText(file)\n}"
+      }
+    ],
+    "params": {
+      "text": "按钮上的单行文字。优先用动词描述结果。",
+      "modifier": "控制按钮的位置和尺寸，默认最小宽高均为 36 dp。",
+      "enabled": "设为 false 时降低不透明度，并停止响应点击。",
+      "style": "选择 Primary、Secondary、Quiet 或 Danger，默认使用 Primary。",
+      "onClick": "激活按钮时执行的操作。需要确认时在此打开对话框。"
+    },
+    "related": [
+      "PaneDialog",
+      "PaneTooltip"
+    ]
+  },
+  "PaneText": {
+    "title": "文本",
+    "summary": "用主题字体显示标题、正文、辅助说明和单行摘要。",
+    "advice": "文件名和摘要容易占满窄栏。给文字分配有限宽度，再用 maxLines 控制行数，就能为右侧的状态标记留出空间。长内容应在详情区提供完整版本。",
+    "usage": "PaneText(\"最近打开\", size = 18.sp, weight = FontWeight.Bold)",
+    "examples": [
+      {
+        "title": "区分标题与辅助信息",
+        "note": "标题使用较大的粗体，修改时间沿用主题的次要文字颜色，切换深浅色时一起变化。",
+        "code": "Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {\n    PaneText(\"产品评审纪要\", size = 20.sp, weight = FontWeight.Bold)\n    PaneText(\"昨天更新\", size = 13.sp, color = LocalPaneColors.current.muted)\n}"
+      },
+      {
+        "title": "给状态标记留出空间",
+        "note": "行内文字只占剩余宽度。拖窄窗口时，长文件名显示省略号，右侧状态仍然可见。",
+        "code": "Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneText(\"年度产品规划与用户调研回访记录.md\",\n        Modifier.weight(1f), maxLines = 1)\n    PaneBadge(\"草稿\")\n}"
+      }
+    ],
+    "params": {
+      "text": "要显示的文字。",
+      "modifier": "设置文字区域的宽度、间距或布局位置。",
+      "color": "文字颜色，默认使用当前主题的 ink。",
+      "size": "字号，默认 14 sp。行高随字号按 1.45 倍计算。",
+      "weight": "字重，默认常规。可用 FontWeight.Bold 强调标题。",
+      "maxLines": "最多显示的行数。受可用空间限制时，超出部分以省略号结尾。"
+    },
+    "related": [
+      "PaneBadge",
+      "PaneTheme"
+    ]
+  },
+  "PaneCard": {
+    "title": "卡片",
+    "summary": "用带边框和圆角的内容区组织一组相关信息与操作。",
+    "advice": "卡片中的内容默认从上到下排列。把标题和状态放在同一行，详情放在下方。需要在同一窗口显示多张卡片时，先统一内边距和各行间距。",
+    "usage": "PaneCard(Modifier.fillMaxWidth()) {\n    PaneText(\"项目概览\", weight = FontWeight.Bold)\n    PaneText(\"3 份草稿，2 份已归档\")\n}",
+    "examples": [
+      {
+        "title": "显示任务进度",
+        "note": "用一行放置名称和百分比，再用间距隔开进度条。文字和进度条共用同一个数值。",
+        "code": "val percent = 65\nPaneCard(Modifier.fillMaxWidth(), padding = 16.dp) {\n    Row {\n        PaneText(\"整理附件\", Modifier.weight(1f))\n        PaneBadge(\"$percent%\")\n    }\n    Spacer(Modifier.height(12.dp))\n    PaneProgress(percent / 100f)\n}"
+      },
+      {
+        "title": "按需展开文档详情",
+        "note": "常用信息始终可见，文件夹和修改时间在展开后显示。展开状态由卡片外部保存。",
+        "code": "var expanded by remember { mutableStateOf(false) }\nPaneCard(Modifier.fillMaxWidth(), padding = 12.dp) {\n    PaneText(\"周报.md\", weight = FontWeight.Bold)\n    if (expanded) PaneText(\"工作区 / 团队周报 · 昨天修改\")\n    PaneButton(if (expanded) \"收起\" else \"查看详情\",\n        style = PaneButtonStyle.Quiet) { expanded = !expanded }\n}"
+      }
+    ],
+    "params": {
+      "modifier": "控制卡片的外部尺寸、位置与留白。",
+      "padding": "边框以内的四周间距，默认 20 dp。",
+      "content": "在 ColumnScope 中按垂直方向排列的内容。行内布局可用 Row。"
+    },
+    "related": [
+      "PaneText",
+      "PaneProgress"
+    ]
+  },
+  "PaneBadge": {
+    "title": "徽标",
+    "summary": "在列表、标题或工具栏旁显示简短的计数和状态。",
+    "advice": "徽标只显示一行。数字含义不明确时，补上“未读”或“待处理”等短语。若需要点击清除计数，旁边放一个带明确操作文字的按钮。",
+    "usage": "PaneBadge(\"待审核\")",
+    "examples": [
+      {
+        "title": "控制未读计数的宽度",
+        "note": "计数超过两位时显示 99+，清零后隐藏徽标，保留收件箱名称。",
+        "code": "var unread by remember { mutableIntStateOf(128) }\nRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneText(\"收件箱\")\n    if (unread > 0) PaneBadge(if (unread > 99) \"99+\" else \"$unread\")\n    PaneButton(\"全部已读\", enabled = unread > 0,\n        style = PaneButtonStyle.Quiet) { unread = 0 }\n}"
+      },
+      {
+        "title": "显示文档修改状态",
+        "note": "将编辑内容与已保存的原文比较。手动改回原文后，状态会自动恢复。",
+        "code": "val original = \"会议纪要\"\nval title = remember { TextFieldState(original) }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneTextField(title, label = \"文档标题\")\n    PaneBadge(if (title.text.toString() == original) \"已保存\" else \"有改动\")\n}"
+      }
+    ],
+    "params": {
+      "text": "单行状态文字或计数。组件按原文显示，数量上限由调用方控制。",
+      "modifier": "设置徽标在父容器中的位置和间距。"
+    },
+    "related": [
+      "PaneListItem",
+      "PaneButton"
+    ]
+  },
+  "PaneTheme": {
+    "title": "主题",
+    "summary": "为当前界面及其子组件提供统一的颜色和默认文字样式。",
+    "advice": "应用根部可以跟随系统外观。需要在浅色设置页中预览深色卡片时，只包裹预览区域。自绘内容应从当前主题读取颜色，确保切换时与周围控件一致。",
+    "usage": "PaneTheme {\n    PaneCard { PaneText(\"跟随系统外观\") }\n}",
+    "examples": [
+      {
+        "title": "在应用内切换外观",
+        "note": "把显示选项保存在主题外，让卡片与开关同时响应变化。示例仅保存当前界面内的选择。",
+        "code": "var dark by remember { mutableStateOf(false) }\nPaneTheme(dark = dark) {\n    PaneCard(Modifier.fillMaxWidth()) {\n        PaneSwitch(dark, \"深色外观\") { dark = it }\n        PaneText(\"更改会立即应用到预览区域\")\n    }\n}"
+      },
+      {
+        "title": "并排校对两种主题",
+        "note": "在主题编辑页并排显示同一张卡片，检查标题和辅助文字在明暗背景上的可读性。",
+        "code": "Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {\n    listOf(false, true).forEach { dark ->\n        PaneTheme(dark = dark) {\n            PaneCard(Modifier.weight(1f), padding = 12.dp) {\n                PaneText(if (dark) \"深色\" else \"浅色\")\n                PaneText(\"最近更新\", color = LocalPaneColors.current.muted)\n            }\n        }\n    }\n}"
+      }
+    ],
+    "params": {
+      "dark": "决定默认使用深色还是浅色调色板。省略时跟随系统外观。",
+      "colors": "显式指定 PaneColors 后以该调色板为准。可从 LightPaneColors 或 DarkPaneColors 复制修改。",
+      "content": "应用主题的内容范围。内部可用 LocalPaneColors.current 读取颜色。"
+    },
+    "related": [
+      "PaneText",
+      "PaneCard"
+    ]
+  },
+  "PaneTextField": {
+    "title": "单行输入框",
+    "summary": "编辑名称或搜索词，保留光标、选区和中文组词状态。",
+    "advice": "把同一个 TextFieldState 留在编辑期间使用。输入拼音时先等用户完成选词，再做格式化、提交或清空操作，避免中途改写正在组合的文字。",
+    "usage": "val title = remember { TextFieldState() }\nPaneTextField(title, placeholder = \"输入文档标题\")",
+    "examples": [
+      {
+        "title": "中文标题校验",
+        "note": "正在组词时显示输入提示，选词后才校验长度。示例按 Kotlin 字符串长度计数，表情等符号可能占多位。",
+        "code": "val title = remember { TextFieldState(\"项目计划\") }\nval count = title.text.length\nColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {\n    PaneTextField(title, Modifier.fillMaxWidth(), label = \"标题\")\n    when {\n        title.composition != null -> PaneText(\"正在组词…\")\n        title.text.isBlank() -> PaneText(\"请填写标题\")\n        count > 24 -> PaneText(\"标题过长\", color = LocalPaneColors.current.danger)\n        else -> PaneText(\"$count / 24\")\n    }\n}"
+      },
+      {
+        "title": "搜索文档并清空筛选",
+        "note": "清空按钮通过同一个状态对象修改文字。没有搜索词或输入法仍在组词时，按钮保持禁用。",
+        "code": "val query = remember { TextFieldState() }\nRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneTextField(query, Modifier.weight(1f),\n        placeholder = \"输入关键词\", label = \"搜索文档\")\n    PaneButton(\"清空\", style = PaneButtonStyle.Secondary,\n        enabled = query.text.isNotEmpty() && query.composition == null) {\n        query.edit { replace(0, length, \"\") }\n    }\n}"
+      }
+    ],
+    "params": {
+      "state": "保存文本、选区和输入法组词状态的 TextFieldState。新编辑器建议使用这个重载。",
+      "modifier": "控制输入框的宽度、外边距和焦点等行为。",
+      "placeholder": "内容为空时显示的提示文字。",
+      "enabled": "设为 false 时禁止编辑并降低不透明度。",
+      "label": "无障碍名称，默认取 placeholder。编辑已有文字时建议单独指定。"
+    },
+    "related": [
+      "PaneTextArea",
+      "PaneButton"
+    ]
+  },
+  "PaneTextArea": {
+    "title": "多行输入框",
+    "summary": "编辑可滚动的多行正文，读取选区和光标所在位置。",
+    "advice": "为正文区指定可用高度，把编辑状态保存在会随窗口宽度切换的布局之外。中文组词期间避免触发提交快捷键。光标回调报告排版数据，系统候选窗位置需另外验证。",
+    "usage": "val draft = remember { TextFieldState(\"会议纪要\") }\nPaneCard(Modifier.fillMaxWidth(), padding = 12.dp) {\n    PaneTextArea(draft, Modifier.fillMaxWidth().height(156.dp))\n}",
+    "examples": [
+      {
+        "title": "跟踪排版行数和选区",
+        "note": "拖窄窗口会改变自动换行后的行数。状态栏可同时显示排版行数与已选文字长度。",
+        "code": "val draft = remember { TextFieldState(\"待办事项\\n整理会议纪要\") }\nvar lines by remember { mutableIntStateOf(0) }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneCard(Modifier.fillMaxWidth(), padding = 12.dp) {\n        PaneTextArea(draft, Modifier.fillMaxWidth().height(120.dp),\n            onCaret = { lines = it.lines })\n    }\n    PaneText(\"共 $lines 行 · 已选 ${draft.selection.length}\")\n}"
+      },
+      {
+        "title": "确认中文输入后预览正文",
+        "note": "使用独立的预览文本保存用户确认的内容。正在选词或正文为空时，预览按钮不可用。",
+        "code": "val draft = remember { TextFieldState() }\nvar preview by remember { mutableStateOf(\"\") }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneCard(Modifier.fillMaxWidth(), padding = 12.dp) {\n        PaneTextArea(draft, Modifier.fillMaxWidth().height(96.dp))\n    }\n    PaneButton(\"更新预览\",\n        enabled = draft.composition == null && draft.text.isNotBlank()) {\n        preview = draft.text.toString()\n    }\n    if (preview.isNotEmpty()) PaneText(preview, maxLines = 3)\n}"
+      }
+    ],
+    "params": {
+      "state": "保存正文、选区和输入法组词信息的 TextFieldState。",
+      "modifier": "控制编辑区域尺寸和布局。长文档建议指定高度或分配剩余空间。",
+      "textStyle": "正文排版样式，默认继承 LocalTextStyle.current。",
+      "cursorColor": "插入光标的颜色，默认使用主题强调色。",
+      "onCaret": "接收 CaretInfo，包含相对根布局的像素矩形、选区较大端的偏移量和排版行数。"
+    },
+    "related": [
+      "PaneTextField",
+      "SplitPane"
+    ]
+  },
+  "PaneCheckbox": {
+    "title": "复选框",
+    "summary": "从多个独立选项中勾选所需内容，允许同时选择多项。",
+    "advice": "在导出面板中，把正文等必选内容设为已选且禁用，并在标签中说明原因。可选项由调用方分别保存，用户确认后再一次性应用这些选择。",
+    "usage": "var comments by remember { mutableStateOf(false) }\nPaneCheckbox(comments, \"包含批注\") { comments = it }",
+    "examples": [
+      {
+        "title": "选择导出内容",
+        "note": "正文为必选项，图片和批注可以独立切换。勾选后在下方汇总实际选项数。",
+        "code": "var images by remember { mutableStateOf(true) }\nvar comments by remember { mutableStateOf(false) }\nColumn {\n    PaneCheckbox(true, \"正文（必选）\", enabled = false) {}\n    PaneCheckbox(images, \"图片\") { images = it }\n    PaneCheckbox(comments, \"批注\") { comments = it }\n    val count = 1 + listOf(images, comments).count { it }\n    PaneText(\"已选择 $count 项\")\n}"
+      },
+      {
+        "title": "只显示已置顶的文档",
+        "note": "当过滤条件只有一项时，直接使用勾选状态决定显示哪些行。取消后恢复完整列表。",
+        "code": "var onlyPinned by remember { mutableStateOf(false) }\nval documents = listOf(\"项目计划\" to true, \"读书笔记\" to false)\nColumn {\n    PaneCheckbox(onlyPinned, \"只看置顶\") { onlyPinned = it }\n    documents.forEach { (name, pinned) ->\n        if (!onlyPinned || pinned) PaneText(name)\n    }\n}"
+      }
+    ],
+    "params": {
+      "checked": "当前是否选中，由调用方保存。",
+      "label": "与勾选框一起显示的选项文字。",
+      "modifier": "控制整行选项的尺寸和位置。",
+      "enabled": "设为 false 时保留当前勾选状态并禁止更改。",
+      "onCheckedChange": "接收新的布尔值。调用方更新 checked 后界面才会同步。"
+    },
+    "related": [
+      "PaneSwitch",
+      "PaneRadioGroup"
+    ]
+  },
+  "PaneSwitch": {
+    "title": "开关",
+    "summary": "立即启用或关闭一项设置，并同步更新相关界面。",
+    "advice": "开关适合切换后立即生效的设置。主功能关闭时，可以禁用相关子选项并保留已有偏好。再次开启主功能后，用户无需重新配置。",
+    "usage": "var preview by remember { mutableStateOf(true) }\nPaneSwitch(preview, \"显示预览\") { preview = it }",
+    "examples": [
+      {
+        "title": "联动同步偏好",
+        "note": "关闭自动同步时禁止更改网络限制，再次开启时恢复上一次的选择。这里演示的是偏好设置界面。",
+        "code": "var sync by remember { mutableStateOf(false) }\nvar wifi by remember { mutableStateOf(true) }\nColumn {\n    PaneSwitch(sync, \"自动同步\") { sync = it }\n    PaneSwitch(wifi, \"仅限 Wi-Fi\", enabled = sync) { wifi = it }\n    PaneText(when {\n        !sync -> \"同步已暂停\"\n        wifi -> \"连接 Wi-Fi 时同步\"\n        else -> \"允许使用任意网络\"\n    })\n}"
+      },
+      {
+        "title": "显示或隐藏文档摘要",
+        "note": "开关只控制摘要的可见性，标题始终保留。关闭后再开启，正文内容不会被删除。",
+        "code": "var showSummary by remember { mutableStateOf(true) }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneSwitch(showSummary, \"显示摘要\") { showSummary = it }\n    PaneCard(Modifier.fillMaxWidth()) {\n        PaneText(\"本周工作记录\", weight = FontWeight.Bold)\n        if (showSummary) PaneText(\"整理了三份用户访谈记录。\")\n    }\n}"
+      }
+    ],
+    "params": {
+      "checked": "当前开关状态。true 表示开启。",
+      "label": "说明此开关控制的功能，开启和关闭时可保持同一名称。",
+      "modifier": "设置开关和文字组成的整行区域。",
+      "enabled": "是否允许更改。禁用不会自行清空 checked。",
+      "onCheckedChange": "接收用户请求的新状态。将其写回外部状态以更新显示。"
+    },
+    "related": [
+      "PaneCheckbox",
+      "PaneTheme"
+    ]
+  },
+  "PaneRadioGroup": {
+    "title": "单选组",
+    "summary": "并排展示少量互斥选项，支持用左右方向键切换。",
+    "advice": "适合字号、密度等可以直接比较的短选项。聚焦后按左右方向键会同步移动焦点和选择，并从末尾循环回到开头。选项较多时可换成下拉选择。",
+    "usage": "val sizes = listOf(\"小号\", \"标准\", \"大号\")\nvar size by remember { mutableIntStateOf(1) }\nPaneRadioGroup(sizes, size) { size = it }",
+    "examples": [
+      {
+        "title": "预览阅读字号",
+        "note": "用同一份数据生成选项标签和实际字号。切换选项时，预览文字随之变化。",
+        "code": "val sizes = listOf(14, 18, 24)\nvar selected by remember { mutableIntStateOf(1) }\nColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {\n    PaneRadioGroup(sizes.map { \"$it sp\" }, selected) { selected = it }\n    PaneText(\"沿湖步道的清晨\", size = sizes[selected].sp)\n}"
+      },
+      {
+        "title": "调整卡片留白",
+        "note": "同一张卡片随所选密度调整内边距，方便用户对比显示效果。",
+        "code": "val spacing = listOf(8.dp, 16.dp, 24.dp)\nvar selected by remember { mutableIntStateOf(1) }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneRadioGroup(listOf(\"紧凑\", \"标准\", \"舒展\"), selected) {\n        selected = it\n    }\n    PaneCard(Modifier.fillMaxWidth(), padding = spacing[selected]) {\n        PaneText(\"设计规范\")\n    }\n}"
+      }
+    ],
+    "params": {
+      "labels": "按显示顺序提供的选项文字。列表不能为空。",
+      "selected": "当前选中项的下标，从 0 开始，必须在 labels.indices 范围内。",
+      "modifier": "作用于可横向滚动的整组选项。",
+      "onSelect": "点击或按方向键时接收选中的下标。"
+    },
+    "related": [
+      "PaneSelect",
+      "PaneTabs"
+    ]
+  },
+  "PaneSelect": {
+    "title": "下拉选择",
+    "summary": "在有限空间内从一组短选项中选择一个值，支持键盘操作。",
+    "advice": "适合文件格式和导出尺寸等固定选项。聚焦后按向下键展开，用上下键移动，回车确认或按 Esc 取消。选项可能为空时先展示空状态，避免传入无效下标。",
+    "usage": "val formats = listOf(\"PNG\", \"JPEG\", \"WebP\")\nvar format by remember { mutableIntStateOf(0) }\nPaneSelect(formats, format, Modifier.width(180.dp)) { format = it }",
+    "examples": [
+      {
+        "title": "按格式限制透明背景",
+        "note": "JPEG 只提供白色背景。在 PNG 模式下修改背景，切到 JPEG 再切回 PNG，原来选择的背景仍会保留。",
+        "code": "val formats = listOf(\"JPEG\", \"PNG\")\nval backgrounds = listOf(\"白色背景\", \"透明背景\")\nvar format by remember { mutableIntStateOf(0) }\nvar background by remember { mutableIntStateOf(1) }\nval alpha = formats[format] == \"PNG\"\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneSelect(formats, format) { format = it }\n    PaneSelect(backgrounds, if (alpha) background else 0,\n        enabled = alpha) { background = it }\n}"
+      },
+      {
+        "title": "筛选后保留原有选择",
+        "note": "筛选文件类型时按名称查找原选项。找不到时暂时显示首项，列表为空时显示提示，避免访问越界。",
+        "code": "val query = remember { TextFieldState() }\nvar choice by remember { mutableStateOf(\"Markdown\") }\nval types = listOf(\"Markdown\", \"PDF\", \"纯文本\")\nval options = types.filter { it.contains(query.text, ignoreCase = true) }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneTextField(query, placeholder = \"筛选文件类型\")\n    if (options.isEmpty()) PaneText(\"没有匹配的格式\")\n    else PaneSelect(options, options.indexOf(choice).coerceAtLeast(0)) {\n        choice = options[it]\n    }\n}"
+      }
+    ],
+    "params": {
+      "options": "所有候选项的显示文字。适合短列表，至少需要一个选项。",
+      "selected": "当前选中项的下标，从 0 开始。更新列表后需保证该下标依然有效。",
+      "modifier": "设置触发区域的尺寸与位置。弹出菜单使用触发区域的宽度。",
+      "enabled": "设为 false 时禁止展开菜单。",
+      "onSelect": "确认时返回对应下标。按 Esc 关闭时保留原值。"
+    },
+    "related": [
+      "PaneRadioGroup",
+      "PaneTextField"
+    ]
+  }
+}

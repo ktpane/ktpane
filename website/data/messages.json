@@ -1,0 +1,274 @@
+{
+  "PaneAttachment": {
+    "title": "附件",
+    "summary": "在一行内呈现文件名、补充说明与独立的移除操作。",
+    "advice": "附件只负责展示和触发回调。预览内容与移除后的恢复由应用管理。用 Tab 分别聚焦文件名和移除按钮，回车或空格执行。",
+    "usage": "var open by remember { mutableStateOf(false) }\nColumn {\n    PaneAttachment(\"清单.txt\", detail = \"两条备忘\") { open = !open }\n    if (open) PaneText(\"门票、雨伞\")\n}",
+    "examples": [
+      {
+        "title": "管理多份附件",
+        "note": "移除只影响当前列表。使用稳定名称保留每一行的身份，点恢复可重新查看所有记录。",
+        "code": "val files = listOf(\"介绍.txt\", \"日程.csv\")\nvar visible by remember { mutableStateOf(files) }\nvar current by remember { mutableStateOf(\"\") }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    visible.forEach { name ->\n        key(name) {\n            PaneAttachment(name, onRemove = { visible = visible - name }) { current = name }\n        }\n    }\n    if (current in visible) PaneText(\"已选 · $current\")\n    PaneButton(\"恢复全部\", enabled = visible != files) { visible = files }\n}"
+      },
+      {
+        "title": "只读与停用",
+        "note": "省略移除回调后只提供查看操作，关闭访问时也收起已展开的内容。",
+        "code": "var allowed by remember { mutableStateOf(true) }\nvar open by remember { mutableStateOf(false) }\nColumn {\n    PaneSwitch(allowed, \"允许查看\") { allowed = it }\n    PaneAttachment(\"议程.md\", enabled = allowed) { open = !open }\n    if (allowed && open) PaneText(\"讨论下次发布的时间与范围。\")\n}"
+      }
+    ],
+    "params": {
+      "name": "显示名称，最后一个点后的扩展名会作为短标签。",
+      "modifier": "控制整个组件的尺寸、间距或位置。",
+      "detail": "可选的第二行说明，例如大小或版本。",
+      "enabled": "关闭查看和移除操作。",
+      "onRemove": "提供后显示移除按钮，调用方负责更新列表。",
+      "removeLabel": "移除按钮文案。",
+      "onOpen": "点击附件主体时执行。组件不会直接打开本机文件。"
+    },
+    "related": [
+      "PaneMessage",
+      "PaneListItem"
+    ]
+  },
+  "PaneBubble": {
+    "title": "消息气泡",
+    "summary": "根据发送方向排列文本，支持选取文字和限制行数。",
+    "advice": "气泡适合只包含纯文本的短消息。长文本可由应用控制折叠状态。文字按当前可用宽度换行，作者、时间或其他操作可以组合到 PaneMessage。",
+    "usage": "PaneBubble(\"周六九点在南门集合。\", outgoing = true)",
+    "examples": [
+      {
+        "title": "来回对话",
+        "note": "同一个容器里交替显示左右气泡，窄屏时文字自动换行。",
+        "code": "Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneBubble(\"明天从哪个入口进去？\")\n    PaneBubble(\"从南门入场，我在门口等你。\", outgoing = true)\n    PaneBubble(\"好，九点见。\")\n}"
+      },
+      {
+        "title": "长文摘要",
+        "note": "折叠时仅显示首行，点击按钮后保留换行并展开原文。",
+        "code": "val note = \"出发前核对车次。\\n带齐门票和水壶。\\n带一件薄外套。\"\nvar full by remember { mutableStateOf(false) }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneBubble(note, maxLines = if (full) Int.MAX_VALUE else 1)\n    PaneButton(if (full) \"收起\" else \"全文\") { full = !full }\n}"
+      }
+    ],
+    "params": {
+      "text": "可选择的纯文本消息。",
+      "modifier": "控制整个组件的尺寸、间距或位置。",
+      "outgoing": "传 true 使用强调底色并靠末端排列，默认靠起始端。",
+      "maxLines": "可见行数上限，须大于零。折叠时末尾显示省略号。"
+    },
+    "related": [
+      "PaneMessage",
+      "PaneMessageScroller"
+    ]
+  },
+  "PaneMessage": {
+    "title": "对话消息",
+    "summary": "将作者、时间、正文气泡和可选操作放在一起。",
+    "advice": "元信息和操作来自应用状态。消息正文支持选中文字，附加按钮可以使用 Tab 与回车操作。按钮较多时使用 FlowRow 允许窄屏换行。",
+    "usage": "PaneMessage(\"小林\", \"校对版放在共享目录了。\", metadata = \"09:15\")",
+    "examples": [
+      {
+        "title": "标记待办",
+        "note": "用一条受控布尔值同步切换状态文字与操作按钮。",
+        "code": "var done by remember { mutableStateOf(false) }\nPaneMessage(\"编辑\", \"确认封面颜色\", metadata = if (done) \"已完成\" else \"待处理\") {\n    PaneButton(if (done) \"撤销完成\" else \"完成\", style = PaneButtonStyle.Quiet) {\n        done = !done\n    }\n}"
+      },
+      {
+        "title": "附带摘录",
+        "note": "在消息操作区展示附件，点击名称展开或收起本地摘录。",
+        "code": "var open by remember { mutableStateOf(false) }\nPaneMessage(\"我\", \"请核对第三段。\", outgoing = true) {\n    PaneAttachment(\"文稿.txt\", Modifier.padding(top = 8.dp)) { open = !open }\n    if (open) PaneText(\"第三段 · 新路线从旧书店开始。\")\n}"
+      }
+    ],
+    "params": {
+      "author": "作者或角色名称。",
+      "text": "正文，按纯文本显示。",
+      "modifier": "控制整个组件的尺寸、间距或位置。",
+      "outgoing": "设置为 true 将消息和其下方操作靠末端排列。",
+      "metadata": "跟在名称后的补充信息，例如时间或处理状态。",
+      "actions": "在气泡下方组合按钮、附件等控件的插槽。"
+    },
+    "related": [
+      "PaneBubble",
+      "PaneAttachment"
+    ]
+  },
+  "PaneMessageScroller": {
+    "title": "消息滚动区",
+    "summary": "按时间顺序惰性显示记录，在历史消息与最新内容之间切换。",
+    "advice": "按从早到晚的顺序提供稳定的唯一键。跟随模式在最后一条的键变化时跳到底部。想保留用户正在阅读的历史位置时请关闭跟随。聚焦滚动区后，Home 和 End 跳到首尾，Page Up 与 Page Down 翻页。",
+    "usage": "val ids = (1..30).toList()\nPaneMessageScroller(ids, key = { it }) { id ->\n    PaneBubble(\"片段 $id\", outgoing = id % 2 == 0)\n}",
+    "examples": [
+      {
+        "title": "从空列表开始",
+        "note": "先显示空态，再追加记录。关闭跟随后使用底部按钮定位最后一条。",
+        "code": "var count by remember { mutableIntStateOf(0) }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneMessageScroller((1..count).toList(), key = { it },\n        modifier = Modifier.height(180.dp), followLatest = false,\n        emptyText = \"还没有记录\", latestLabel = \"查看末条\") { n ->\n        PaneBubble(\"新的本地记录 $n\")\n    }\n    PaneButton(\"追加一条\") { count++ }\n}"
+      },
+      {
+        "title": "标记阅读位置",
+        "note": "外置 LazyListState，向上翻页时查看第一条可见消息的编号。",
+        "code": "val state = rememberLazyListState()\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneText(\"当前从第 ${state.firstVisibleItemIndex + 1} 条开始\")\n    PaneMessageScroller((1..60).toList(), key = { it },\n        modifier = Modifier.height(240.dp), state = state) { n ->\n        PaneMessage(\"工作日志\", \"第 $n 次修改\")\n    }\n}"
+      }
+    ],
+    "params": {
+      "items": "从早到晚排列的记录列表。",
+      "key": "为每条记录生成稳定、互不重复的键。",
+      "modifier": "限制整个滚动区的高度。未指定时最高 274 dp。",
+      "state": "可外置的 LazyListState，用于读取或控制滚动位置。",
+      "followLatest": "开启后，初次显示和最后一条的键变化时会定位到末尾。",
+      "latestLabel": "手动跳至底部的按钮文案。",
+      "emptyText": "列表为空时的提示。",
+      "content": "接收单条记录，组合自定义消息界面。"
+    },
+    "related": [
+      "PaneMessage",
+      "PaneList"
+    ]
+  },
+  "PanePrompt": {
+    "title": "多行消息输入",
+    "summary": "编辑受控草稿，处理中文组词、长度校验与键盘提交。",
+    "advice": "普通回车插入换行。按 Ctrl 或 ⌘ 加回车提交，输入法组词期间保留选词操作。只有结束组词、正文非空且不超过长度上限才可提交。组件保留原文，由调用方决定何时清空。",
+    "usage": "val draft = remember { TextFieldState() }\nvar saved by remember { mutableStateOf(\"\") }\nColumn {\n    PanePrompt(draft) { saved = it }\n    if (saved.isNotEmpty()) PaneBubble(saved)\n}",
+    "examples": [
+      {
+        "title": "本地便笺",
+        "note": "每次记下后更新最后一条并显式清空草稿。文字仅保存在当前示例的内存里。",
+        "code": "val draft = remember { TextFieldState() }\nvar note by remember { mutableStateOf(\"\") }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PanePrompt(draft, placeholder = \"最多记 30 个长度单位\",\n        submitLabel = \"记下\", maxLength = 30) {\n        note = it\n        draft.edit { replace(0, length, \"\") }\n    }\n    if (note.isNotEmpty()) PaneMessage(\"我的便笺\", note)\n}"
+      },
+      {
+        "title": "确认前锁定草稿",
+        "note": "输入超过上限时会保留原文并停止提交。确认后锁定输入，仍可重新编辑。",
+        "code": "val text = remember { TextFieldState(\"周六在美术馆集合\") }\nvar locked by remember { mutableStateOf(false) }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PanePrompt(text, enabled = !locked, maxLength = 16, submitLabel = \"确认\") {\n        locked = true\n    }\n    if (locked) PaneButton(\"重新编辑\") { locked = false }\n}"
+      }
+    ],
+    "params": {
+      "state": "调用方保留的 TextFieldState，包含文本、选区和组词状态。",
+      "modifier": "控制整个组件的尺寸、间距或位置。",
+      "placeholder": "空白时显示的输入提示，也是辅助功能标签。",
+      "submitLabel": "提交按钮的文字。",
+      "maxLength": "可提交的 UTF-16 长度上限，必须为正整数。部分 emoji 占两个以上长度单位。",
+      "enabled": "关闭输入、快捷键和提交按钮。",
+      "onSubmit": "返回未裁剪的草稿字符串。组件不发送网络请求，也不自动清空。"
+    },
+    "related": [
+      "PaneTextArea",
+      "PaneMessage"
+    ]
+  },
+  "PaneQuestionnaire": {
+    "title": "问卷选项",
+    "summary": "通过一组可控选项收集单选或多选答案，限制可提交数量。",
+    "advice": "用选项下标集合保存答案。单选模式会替换已有答案，多选达到上限后只能先取消。Tab 聚焦选项并用空格选择。选项列表发生排序或过滤时，要同步更新答案下标。",
+    "usage": "var selected by remember { mutableStateOf(emptySet<Int>()) }\nvar answer by remember { mutableStateOf(\"\") }\nval choices = listOf(\"上午\", \"下午\")\nColumn {\n    PaneQuestionnaire(\"何时出发？\", choices, selected, { selected = it }) {\n        answer = choices[it.first()]\n    }\n    if (answer.isNotEmpty()) PaneText(\"已确认 · $answer\")\n}",
+    "examples": [
+      {
+        "title": "两项偏好",
+        "note": "必须选择两项才能提交。达到上限后，尚未选择的选项会自动停用。",
+        "code": "val choices = listOf(\"步行\", \"骑行\", \"游船\")\nvar selected by remember { mutableStateOf(setOf(0)) }\nvar answer by remember { mutableStateOf(\"\") }\nColumn {\n    PaneQuestionnaire(\"选两种出行方式\", choices, selected,\n        onSelectionChange = { selected = it }, minAnswers = 2, maxAnswers = 2) {\n        answer = it.sorted().joinToString(\"、\") { index -> choices[index] }\n    }\n    PaneText(\"上次确认 · $answer\")\n}"
+      },
+      {
+        "title": "允许跳过",
+        "note": "将最小选择数设为零，用户可再次点击同一项取消。确认后显示最终数量。",
+        "code": "var selected by remember { mutableStateOf(emptySet<Int>()) }\nvar count by remember { mutableIntStateOf(-1) }\nColumn {\n    PaneQuestionnaire(\"需要提醒吗？\", listOf(\"提前一天\", \"提前一小时\"),\n        selected, { selected = it }, minAnswers = 0, submitLabel = \"完成\") {\n        count = it.size\n    }\n    if (count >= 0) PaneText(\"已确认 $count 项\")\n}"
+      }
+    ],
+    "params": {
+      "question": "题目或任务说明。",
+      "options": "非空的候选文案列表。",
+      "selected": "当前有效下标的集合。",
+      "onSelectionChange": "每次选择变化时返回新集合，由父层写回。",
+      "modifier": "控制整个组件的尺寸、间距或位置。",
+      "minAnswers": "提交所需的最少数量，从零到 maxAnswers。",
+      "maxAnswers": "最多选择数量，范围为 1 到选项总数。1 表示单选。",
+      "enabled": "控制整题与确认按钮是否可用。",
+      "submitLabel": "提交答案的按钮文字。",
+      "onSubmit": "提交满足数量要求的选项下标集合。"
+    },
+    "related": [
+      "PaneCheckbox",
+      "PaneRadioGroup"
+    ]
+  },
+  "PaneTrace": {
+    "title": "步骤记录",
+    "summary": "查看由应用提供的步骤标题、状态和具体输出。",
+    "advice": "用 PaneTraceStep(title, detail, status, failed) 描述一条记录。展开集合由页面持有，支持同时比较多个步骤。按 Tab 在步骤间移动，回车或空格切换详情。查看记录不会触发任务。",
+    "usage": "val steps = listOf(\n    PaneTraceStep(\"整理\", \"找到 6 条笔记\", \"完成\"),\n    PaneTraceStep(\"核对\", \"缺少目录页\", \"需补充\", failed = true)\n)\nvar open by remember { mutableStateOf(setOf(1)) }\nPaneTrace(steps, open) { open = it }",
+    "examples": [
+      {
+        "title": "只展开异常",
+        "note": "在全部折叠的记录中，点击按钮定位带有失败标记的步骤。",
+        "code": "val steps = listOf(\n    PaneTraceStep(\"标题\", \"已经填写标题。\", \"通过\"),\n    PaneTraceStep(\"标签\", \"缺少分类标签。\", \"缺失\", failed = true)\n)\nvar open by remember { mutableStateOf(emptySet<Int>()) }\nColumn {\n    PaneButton(\"展开异常\") { open = steps.indices.filter { steps[it].failed }.toSet() }\n    PaneTrace(steps, open) { open = it }\n}"
+      },
+      {
+        "title": "每次查看一步",
+        "note": "通过比较新旧集合，仅保留刚展开的项目。再次点击同一步可收起。",
+        "code": "val steps = listOf(\n    PaneTraceStep(\"第一步\", \"从北站乘车。\"),\n    PaneTraceStep(\"第二步\", \"在公园站下车。\"),\n    PaneTraceStep(\"第三步\", \"向东步行五分钟。\")\n)\nvar open by remember { mutableStateOf(setOf(0)) }\nPaneTrace(steps, open) { next -> open = next - open }"
+      }
+    ],
+    "params": {
+      "steps": "步骤列表。detail 为展开后的文本，status 是简短状态，failed 用于突出错误状态。",
+      "expanded": "当前展开的步骤下标集合。",
+      "modifier": "控制整个组件的尺寸、间距或位置。",
+      "onExpandedChange": "返回切换后的下标集合，页面可进一步限制同时展开的数量。"
+    },
+    "related": [
+      "PaneMessage",
+      "PaneProgress"
+    ]
+  },
+  "PaneCitations": {
+    "title": "引用来源",
+    "summary": "用编号切换材料的标题、位置和本地摘录。",
+    "advice": "每项 PaneCitation(title, excerpt, location) 由调用方提供。用 Tab 聚焦编号，回车查看摘录，重复点击同一项收起。筛选或重排来源时，记得同步当前选择。",
+    "usage": "val sources = listOf(\n    PaneCitation(\"参观指南\", \"周一闭馆。\", \"第 3 页\"),\n    PaneCitation(\"节日公告\", \"节假日另行通知。\")\n)\nvar selected by remember { mutableStateOf<Int?>(null) }\nPaneCitations(sources, selected) { selected = it }",
+    "examples": [
+      {
+        "title": "在答复后附原文",
+        "note": "默认展示最相关的一条，用户可切换查看另一份材料。",
+        "code": "val sources = listOf(\n    PaneCitation(\"馆藏目录\", \"一楼展出木雕。\", \"索引 4\"),\n    PaneCitation(\"讲解手册\", \"十点从一楼开始。\", \"第 2 节\")\n)\nvar index by remember { mutableStateOf<Int?>(0) }\nPaneMessage(\"参观备忘\", \"十点先去一楼看木雕。\") {\n    PaneCitations(sources, index, Modifier.padding(top = 8.dp)) { index = it }\n}"
+      },
+      {
+        "title": "切换引用范围",
+        "note": "缩小范围时清除选择，避免重新排序后显示旧编号对应的内容。",
+        "code": "val sources = listOf(PaneCitation(\"正文\", \"路线长三公里。\"),\n    PaneCitation(\"附录\", \"另有一公里支线。\"))\nvar all by remember { mutableStateOf(true) }\nvar index by remember { mutableStateOf<Int?>(1) }\nColumn {\n    PaneSwitch(all, \"显示附录\") {\n        all = it\n        index = null\n    }\n    PaneCitations(if (all) sources else sources.take(1), index) { index = it }\n}"
+      }
+    ],
+    "params": {
+      "sources": "一组本地来源，按列表顺序分配从 1 开始的编号。",
+      "selected": "从 0 开始的活动下标。传 null 收起摘录。",
+      "modifier": "控制整个组件的尺寸、间距或位置。",
+      "onSelect": "选中编号时返回对应下标，再次点击当前编号时返回 null。"
+    },
+    "related": [
+      "PaneMessage",
+      "PaneTrace"
+    ]
+  },
+  "PaneRating": {
+    "title": "星级评分",
+    "summary": "用星形选择整数评分，通过受控状态确认或修改。",
+    "advice": "0 表示尚未评分。聚焦后用方向键逐级调整，Home 清空，End 选择满分。页面负责决定是否允许提交零分以及如何保留结果。",
+    "usage": "var score by remember { mutableIntStateOf(0) }\nPaneRating(score) { score = it }",
+    "examples": [
+      {
+        "title": "三档反馈",
+        "note": "将上限设为三，按评分显示对应的文字，清空后恢复初始提示。",
+        "code": "var score by remember { mutableIntStateOf(0) }\nval labels = listOf(\"尚未评价\", \"需要改进\", \"符合预期\", \"非常满意\")\nColumn {\n    PaneRating(score, max = 3, label = \"满意度\") { score = it }\n    PaneText(labels[score])\n}"
+      },
+      {
+        "title": "低分时补充原因",
+        "note": "评分为一星或两星时展示意见输入框。切换到更高评分后，文本仍由父层保留。",
+        "code": "var score by remember { mutableIntStateOf(0) }\nval reason = remember { TextFieldState() }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneRating(score, label = \"文档评分\") { score = it }\n    if (score in 1..2) PaneTextField(reason, placeholder = \"哪一部分不清楚？\")\n}"
+      }
+    ],
+    "params": {
+      "value": "当前评分，范围为 0 到 max。0 表示未评分。",
+      "modifier": "控制整个组件的尺寸、间距或位置。",
+      "max": "星形总数，支持 1–10。",
+      "enabled": "关闭时仅展示结果，阻止点击与键盘更改。",
+      "label": "辅助功能使用的评分名称。",
+      "onChange": "点击或通过键盘调整后的整数分值。"
+    },
+    "related": [
+      "PaneQuestionnaire",
+      "PaneTextField"
+    ]
+  }
+}

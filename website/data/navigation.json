@@ -1,0 +1,288 @@
+{
+  "PaneAccordion": {
+    "title": "折叠面板",
+    "summary": "按主题分组较长的设置项，让用户按需展开和收起。",
+    "advice": "默认只展开最常用的设置。如果用户需要对比几组参数，可以打开多项展开。收起时会移除正文内容，将需要保留的输入和选项状态放在组件外部。",
+    "usage": "var open by remember { mutableStateOf(setOf(0)) }\nPaneAccordion(listOf(\"账户\", \"通知\"), open, { open = it }) { index ->\n    PaneText(if (index == 0) \"个人账户\" else \"每周发送汇总\")\n}",
+    "examples": [
+      {
+        "title": "保留折叠前的设置",
+        "note": "把开关状态保存在外层。关闭通知分区，再次展开时，开关会保留上次修改。",
+        "code": "var open by remember { mutableStateOf(setOf(0)) }\nvar weekly by remember { mutableStateOf(true) }\nPaneAccordion(listOf(\"邮件通知\", \"存储空间\"), open, { open = it }) { i ->\n    if (i == 0) PaneSwitch(weekly, \"每周发送摘要\") { weekly = it }\n    else PaneText(\"已使用 14 GB\")\n}"
+      },
+      {
+        "title": "同时核对多个分区",
+        "note": "允许同时展开多个分区。按上下键移动到相邻标题，按回车或空格切换当前分区。",
+        "code": "val limits = listOf(\"10 GB\", \"100 GB\", \"1 TB\")\nvar open by remember { mutableStateOf(setOf(0, 1)) }\nPaneAccordion(listOf(\"个人版\", \"团队版\", \"企业版\"), open,\n    onExpandedChange = { open = it }, multiple = true) { i ->\n    PaneText(\"可用空间 · \" + limits[i])\n}"
+      }
+    ],
+    "params": {
+      "titles": "按显示顺序排列的分区标题。",
+      "expanded": "已展开分区的下标集合，下标从 0 开始。单项模式仅显示首个有效下标。",
+      "onExpandedChange": "展开或收起时返回整组新下标，用它替换原有集合。",
+      "modifier": "设置整个折叠面板的宽度、间距与位置。",
+      "multiple": "允许同时展开多个分区，默认只展开一个。",
+      "content": "在 ColumnScope 中根据传入的分区下标绘制正文。收起时移除对应内容。"
+    },
+    "related": [
+      "PaneTabs",
+      "PaneSeparator"
+    ]
+  },
+  "PaneBreadcrumb": {
+    "title": "面包屑",
+    "summary": "展示当前所在的层级路径，点击任意上级即可返回。",
+    "advice": "路径从根目录写到当前目录。最后一项只显示当前位置，上级项目支持左右键移动焦点。返回时根据下标裁剪路径，避免同名文件夹导致定位错误。",
+    "usage": "val path = listOf(\"工作区\", \"周报\", \"六月\")\nvar depth by remember { mutableIntStateOf(path.size) }\nPaneBreadcrumb(path.take(depth)) { depth = it + 1 }",
+    "examples": [
+      {
+        "title": "定位同名目录",
+        "note": "路径里两次出现归档。根据回调下标返回对应层级，当前深度同步更新。",
+        "code": "val path = listOf(\"归档\", \"项目\", \"归档\", \"周报\")\nvar depth by remember { mutableIntStateOf(path.size) }\nColumn {\n    PaneBreadcrumb(path.take(depth)) { depth = it + 1 }\n    PaneText(\"当前层级 · \" + depth)\n    PaneButton(\"返回周报\") { depth = path.size }\n}"
+      },
+      {
+        "title": "缩窄文件管理器",
+        "note": "当路径超出可用宽度时，使用水平滚动查看上级。打开文件夹后再次显示末尾位置。",
+        "code": "val path = listOf(\"共享工作区\", \"设计资料\", \"六月发布计划\", \"首页截图\")\nvar end by remember { mutableIntStateOf(path.lastIndex) }\nColumn {\n    PaneBreadcrumb(path.take(end + 1), Modifier.width(230.dp)) { end = it }\n    PaneButton(\"打开首页截图\", enabled = end < path.lastIndex) { end = path.lastIndex }\n}"
+      }
+    ],
+    "params": {
+      "items": "从根级排列至当前位置的名称列表。最后一项只显示文字，列表为空时不显示路径。",
+      "modifier": "控制整条路径的尺寸与位置。宽度不足时可以横向滚动。",
+      "onNavigate": "点击上级名称或用键盘激活时返回其下标，从 0 开始。"
+    },
+    "related": [
+      "PaneTree",
+      "PaneTabs"
+    ]
+  },
+  "PanePagination": {
+    "title": "分页",
+    "summary": "按页浏览列表或表格，支持前后页与首尾页的键盘操作。",
+    "advice": "页码从 1 开始。请求新页时可暂时禁用翻页，避免重复加载。筛选后要同步修正页码，结果为空时显示空状态，避免传入不存在的页码。",
+    "usage": "var page by remember { mutableIntStateOf(1) }\nPanePagination(page, pageCount = 8) { page = it }",
+    "examples": [
+      {
+        "title": "分页查看本地订单",
+        "note": "每页保留四条记录。总数向上取整，最后一页只展示剩余的订单。",
+        "code": "val orders = (301..311).toList()\nvar page by remember { mutableIntStateOf(1) }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    val batch = orders.drop((page - 1) * 4).take(4)\n    PaneText(batch.joinToString { \"订单 \" + it })\n    PanePagination(page, (orders.size + 3) / 4) { page = it }\n}"
+      },
+      {
+        "title": "加载时暂时禁用翻页",
+        "note": "关闭模拟加载后，将焦点放到分页控件，按左右键切页，Home 和 End 可以跳到首尾页。",
+        "code": "var busy by remember { mutableStateOf(false) }\nvar page by remember { mutableIntStateOf(3) }\nColumn {\n    PaneSwitch(busy, \"正在加载\") { busy = it }\n    PanePagination(page, pageCount = 18, enabled = !busy) { page = it }\n}"
+      }
+    ],
+    "params": {
+      "page": "当前页码，从 1 开始且不能超过 pageCount。",
+      "pageCount": "总页数，必须至少为 1。",
+      "modifier": "控制翻页区的位置与尺寸。",
+      "enabled": "设为 false 时禁用翻页按钮和键盘操作。",
+      "english": "设为 true 时使用英文的前后页按钮。",
+      "onPageChange": "返回新的有效页码。方向键逐页移动，Home 和 End 分别跳至首尾页。"
+    },
+    "related": [
+      "PaneList",
+      "PaneEmpty"
+    ]
+  },
+  "PaneTree": {
+    "title": "树形导航",
+    "summary": "以树状层级浏览文件与目录，分别管理展开和选中状态。",
+    "advice": "每个节点都需要唯一且稳定的 ID。文件重命名后沿用同一 ID 即可保留选中状态。折叠目录时可以保留子级的展开记录，方便再次打开后继续工作。",
+    "usage": "val files = listOf(PaneTreeNode(\"src\", \"源码\", listOf(PaneTreeNode(\"app\", \"App.kt\"))))\nvar open by remember { mutableStateOf(setOf(\"src\")) }\nvar picked by remember { mutableStateOf<String?>(null) }\nPaneTree(files, picked, open, { open = it }) { picked = it }",
+    "examples": [
+      {
+        "title": "区分不同目录下的同名文件",
+        "note": "两个配置文件有相同名称，选中后根据唯一 ID 显示完整路径。",
+        "code": "val files = listOf(\"webApp\", \"ui\").map { dir ->\n    PaneTreeNode(dir, dir, listOf(PaneTreeNode(dir + \"/module.yaml\", \"module.yaml\")))\n}\nvar open by remember { mutableStateOf(setOf(\"webApp\", \"ui\")) }\nvar selected by remember { mutableStateOf(\"webApp/module.yaml\") }\nColumn {\n    PaneTree(files, selected, open, { open = it }) { selected = it }\n    PaneText(\"路径 · \" + selected)\n}"
+      },
+      {
+        "title": "恢复多级目录",
+        "note": "切换整组展开状态，检查文件选择是否保留。上下键在可见行间移动，左右键用于展开、进入、收起和返回父级。",
+        "code": "val draft = PaneTreeNode(\"draft\", \"周报.md\")\nval june = PaneTreeNode(\"june\", \"六月\", listOf(draft))\nval root = PaneTreeNode(\"reports\", \"报告\", listOf(june))\nvar open by remember { mutableStateOf(emptySet<String>()) }\nvar selected by remember { mutableStateOf(\"draft\") }\nColumn {\n    PaneButton(if (open.isEmpty()) \"展开全部\" else \"收起全部\") {\n        open = if (open.isEmpty()) setOf(\"reports\", \"june\") else emptySet()\n    }\n    PaneTree(listOf(root), selected, open, { open = it }) { selected = it }\n}"
+      }
+    ],
+    "params": {
+      "nodes": "顶层节点列表。每个 PaneTreeNode 包含唯一 id、显示名称 label 和可选的 children。",
+      "selected": "当前选中节点的 ID。传入 null 表示尚未选择。",
+      "expanded": "已展开目录的 ID 集合，独立于选中状态。",
+      "onExpandedChange": "返回新的展开集合。左右键操作目录时只更新展开状态或移动焦点。",
+      "modifier": "控制树形导航整体的布局，默认占满可用宽度。",
+      "onSelect": "点击或按回车、空格激活节点时返回其 ID。激活目录还会切换展开状态。"
+    },
+    "related": [
+      "PaneBreadcrumb",
+      "PaneAccordion"
+    ]
+  },
+  "PaneToolbar": {
+    "title": "工具栏",
+    "summary": "将相关命令排列成一行，用方向键跳过不可用的工具。",
+    "advice": "把同一任务中经常切换的工具放在一起。当前工具用选中样式标示，暂时不可用的命令保留位置。锁定编辑功能时同时处理已经选中的编辑工具。",
+    "usage": "var tool by remember { mutableIntStateOf(0) }\nPaneToolbar(listOf(\"选择\", \"画笔\", \"平移\"), selected = setOf(tool)) {\n    tool = it\n}",
+    "examples": [
+      {
+        "title": "切换画布工具",
+        "note": "用左右键移动焦点，按回车确认工具。画笔暂时禁用，键盘会直接跳到下一个可用项。",
+        "code": "val tools = listOf(\"选择\", \"画笔\", \"移动\", \"缩放\")\nvar tool by remember { mutableIntStateOf(0) }\nColumn {\n    PaneToolbar(tools, disabled = setOf(1), selected = setOf(tool)) { tool = it }\n    PaneText(\"当前工具 · \" + tools[tool])\n}"
+      },
+      {
+        "title": "独立切换视图选项",
+        "note": "网格、标尺和参考线可以同时启用。点击已选命令即可从集合中移除这一项。",
+        "code": "val actions = listOf(\"网格\", \"标尺\", \"参考线\")\nvar visible by remember { mutableStateOf(setOf(1)) }\nColumn {\n    PaneToolbar(actions, selected = visible) { i ->\n        visible = if (i in visible) visible - i else visible + i\n    }\n    PaneText(\"已启用 \" + visible.size + \" 项\")\n}"
+      }
+    ],
+    "params": {
+      "actions": "按展示顺序排列的命令名称。",
+      "modifier": "设置工具栏的外部尺寸。空间不足时支持横向滚动。",
+      "disabled": "禁用命令的下标集合，鼠标无法激活，键盘导航会跳过。",
+      "selected": "当前选中的命令下标集合，可传一项或多项。",
+      "onAction": "点击或键盘激活时返回原始命令下标。仅移动焦点不会触发。"
+    },
+    "related": [
+      "PaneButton",
+      "PaneSeparator"
+    ]
+  },
+  "PaneSeparator": {
+    "title": "分隔线",
+    "summary": "用水平线、带标题的分隔线或竖线区分相邻内容。",
+    "advice": "只有布局间距不足以说明分组关系时才加分隔线。表单里可在横线中间写出下一组字段名称，工具栏里则用短竖线隔开不同用途的按钮。",
+    "usage": "Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneText(\"我的笔记\")\n    PaneSeparator()\n    PaneText(\"团队共享\")\n}",
+    "examples": [
+      {
+        "title": "给设置分区加标题",
+        "note": "水平分隔线在两侧留出线段，居中标明下一组设置的用途。",
+        "code": "var mention by remember { mutableStateOf(true) }\nvar digest by remember { mutableStateOf(false) }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneCheckbox(mention, \"提到我时提醒\") { mention = it }\n    PaneSeparator(label = \"定期摘要\")\n    PaneCheckbox(digest, \"周一发送周报\") { digest = it }\n}"
+      },
+      {
+        "title": "隔开计数与操作",
+        "note": "在同一行里用短竖线区分工具按钮和当前缩放状态。",
+        "code": "var scale by remember { mutableIntStateOf(100) }\nRow(verticalAlignment = Alignment.CenterVertically,\n    horizontalArrangement = Arrangement.spacedBy(10.dp)) {\n    PaneButton(\"放大\", enabled = scale < 200) { scale += 10 }\n    PaneSeparator(vertical = true)\n    PaneText(\"$scale%\")\n}"
+      }
+    ],
+    "params": {
+      "modifier": "设置分隔线整体的宽高和外边距。",
+      "label": "水平分隔线中间的说明文字。留空时绘制完整线段。",
+      "vertical": "设为 true 时改用默认高 24 dp 的竖线，忽略文字标签。"
+    },
+    "related": [
+      "PaneToolbar",
+      "PaneAccordion"
+    ]
+  },
+  "PaneAlert": {
+    "title": "页内提醒",
+    "summary": "在相关内容附近保留状态说明，必要时附上恢复操作。",
+    "advice": "把提醒放在受影响的内容旁边，说明发生了什么、用户的数据是否安全，以及如何继续操作。危险样式用于确实需要立即处理的失败，避免反复打断辅助阅读。",
+    "usage": "PaneAlert(\"正在离线编辑\", \"草稿保存在本机，恢复网络后再同步。\")",
+    "examples": [
+      {
+        "title": "从保存失败中恢复",
+        "note": "危险提醒保留失败原因。模拟重试完成后原地切换为普通提示。",
+        "code": "var failed by remember { mutableStateOf(true) }\nif (failed) {\n    PaneAlert(\"保存失败\", \"本机草稿仍然可用。\", danger = true) {\n        PaneButton(\"模拟重试成功\") { failed = false }\n    }\n} else {\n    PaneAlert(\"保存成功\", \"最近的修改已写入文档。\")\n}"
+      },
+      {
+        "title": "隐藏非阻塞通知",
+        "note": "通过外层状态控制提醒是否显示。暂时隐藏后，仍然可以从页面内重新查看。",
+        "code": "var show by remember { mutableStateOf(true) }\nif (show) {\n    PaneAlert(\"共享链接即将到期\", \"请在周五前下载需要的资料。\") {\n        PaneButton(\"知道了\", style = PaneButtonStyle.Quiet) { show = false }\n    }\n} else {\n    PaneButton(\"查看提醒\") { show = true }\n}"
+      }
+    ],
+    "params": {
+      "title": "概括当前状态或需要处理的问题。",
+      "description": "补充原因、影响和处理办法。留空时仅显示标题与操作。",
+      "modifier": "设置提醒区域的布局和外边距。",
+      "danger": "使用危险色，并提高辅助阅读提示的优先级。",
+      "actions": "放在说明下方的可选操作内容，可自行组合按钮。"
+    },
+    "related": [
+      "PaneEmpty",
+      "PaneDialog"
+    ]
+  },
+  "PaneSkeleton": {
+    "title": "骨架屏",
+    "summary": "内容加载时预留多行文本空间，可按需关闭明暗动画。",
+    "advice": "已知内容结构时，让占位行数尽量接近最终内容。请求结束后用数据、错误或空状态替换占位。为辅助阅读提供具体的加载说明，并为减少动效保留开关。",
+    "usage": "PaneSkeleton(lines = 3, label = \"正在加载笔记摘要\")",
+    "examples": [
+      {
+        "title": "切换摘要与占位",
+        "note": "手动切换加载结果。加载完成后移除占位，停止对应的动画。",
+        "code": "var ready by remember { mutableStateOf(false) }\nColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {\n    PaneSwitch(ready, \"显示摘要\") { ready = it }\n    if (ready) {\n        PaneText(\"发布计划\")\n        PaneText(\"周五完成版本检查，周一向团队演示。\")\n    } else PaneSkeleton(lines = 2, label = \"正在加载发布计划\")\n}"
+      },
+      {
+        "title": "为紧凑侧栏关闭动效",
+        "note": "用同一个开关控制加载动效。减弱动态效果时仍保留静态行和加载说明。",
+        "code": "var reduce by remember { mutableStateOf(true) }\nColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {\n    PaneCheckbox(reduce, \"减少动态效果\") { reduce = it }\n    PaneSkeleton(Modifier.width(210.dp), lines = 4, animated = !reduce,\n        label = \"正在加载最近文档\")\n}"
+      }
+    ],
+    "params": {
+      "modifier": "设置占位区域的宽度、外边距和位置。",
+      "lines": "占位行数，必须大于 0。默认绘制三行。",
+      "animated": "控制明暗变化。设为 false 时使用固定透明度。",
+      "label": "供辅助阅读使用的加载描述，建议写明正在加载的内容。"
+    },
+    "related": [
+      "PaneSpinner",
+      "PaneEmpty"
+    ]
+  },
+  "PaneEmpty": {
+    "title": "空状态",
+    "summary": "说明当前为何没有内容，并提供创建或恢复数据的入口。",
+    "advice": "区分尚未创建内容和当前筛选条件下没有匹配结果。前者提供创建入口，后者提供清除条件的操作。请求失败时应明确显示失败信息，避免误导用户。",
+    "usage": "PaneEmpty(\"没有待处理事项\", \"新任务到达时会在这里显示。\")",
+    "examples": [
+      {
+        "title": "清除没有结果的筛选条件",
+        "note": "当前范围内没有记录时，保留清除筛选的入口，避免用户返回其他页面寻找条件。",
+        "code": "var filtered by remember { mutableStateOf(true) }\nif (filtered) {\n    PaneEmpty(\"本月没有已归档文档\", \"试试查看所有月份。\") {\n        PaneButton(\"清除日期限制\") { filtered = false }\n    }\n} else PaneText(\"五月 · 产品发布记录\")"
+      },
+      {
+        "title": "创建第一条记录",
+        "note": "新建项目从空状态开始，点击创建后在原位置显示本地示例记录。",
+        "code": "var notes by remember { mutableStateOf(emptyList<String>()) }\nif (notes.isEmpty()) {\n    PaneEmpty(\"项目里还没有笔记\", \"创建第一份会议记录。\") {\n        PaneButton(\"创建笔记\") { notes = listOf(\"项目启动会\") }\n    }\n} else {\n    PaneText(notes.joinToString())\n}"
+      }
+    ],
+    "params": {
+      "title": "简短说明当前为空的原因。",
+      "description": "补充可以采取的操作或内容何时出现。",
+      "modifier": "设置空状态的外边距与所占空间。",
+      "action": "可选的创建、恢复或清除筛选操作。"
+    },
+    "related": [
+      "PaneAlert",
+      "PaneSkeleton"
+    ]
+  },
+  "PaneSpinner": {
+    "title": "加载指示器",
+    "summary": "任务耗时未知时显示旋转标记，并用文字说明当前操作。",
+    "advice": "无法预测结束时间时显示具体任务名称。任务完成或失败后及时移除指示器。已知总量和当前进度时可以改用进度条，长任务还应提供可执行的取消操作。",
+    "usage": "PaneSpinner(\"正在同步文档…\")",
+    "examples": [
+      {
+        "title": "防止重复提交",
+        "note": "保存期间禁用重复操作。通过模拟完成按钮结束等待，再次启用保存。",
+        "code": "var working by remember { mutableStateOf(false) }\nColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {\n    PaneButton(\"保存草稿\", enabled = !working) { working = true }\n    if (working) {\n        PaneSpinner(\"正在保存…\", size = 16.dp)\n        PaneButton(\"模拟完成\", style = PaneButtonStyle.Quiet) { working = false }\n    }\n}"
+      },
+      {
+        "title": "在任务面板减少动画",
+        "note": "关闭动效后保留环形标记和任务说明，方便仍在等待的用户了解状态。",
+        "code": "var reduced by remember { mutableStateOf(false) }\nColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {\n    PaneCheckbox(reduced, \"减少动态效果\") { reduced = it }\n    PaneSpinner(\"正在索引本地文档…\", size = 24.dp, animated = !reduced)\n}"
+      }
+    ],
+    "params": {
+      "label": "可见的任务说明，与旋转标记一起作为不定进度信息提供给辅助阅读。",
+      "modifier": "调整指示器与文字所在行的位置和尺寸。",
+      "size": "环形图标的直径，默认 20 dp，最小 8 dp。",
+      "animated": "是否旋转。设为 false 时保留静态标记与任务说明。"
+    },
+    "related": [
+      "PaneProgress",
+      "PaneSkeleton"
+    ]
+  }
+}

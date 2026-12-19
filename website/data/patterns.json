@@ -1,0 +1,334 @@
+{
+  "PaneTabs": {
+    "title": "标签页",
+    "summary": "在同一工作区内切换视图，支持鼠标和左右方向键。",
+    "advice": "将选中下标和各页的编辑状态放到标签栏外。用户切换视图时可以保留草稿。若允许关闭标签，先修正下标，列表为空时改为显示新建入口。",
+    "usage": "var tab by remember { mutableIntStateOf(0) }\nPaneTabs(listOf(\"概览\", \"活动\", \"成员\"), tab) { tab = it }",
+    "examples": [
+      {
+        "title": "查看不同阶段的订单",
+        "note": "将标签的选中下标同时用于过滤条件和结果列表。聚焦任一标签后，可以用左右方向键循环切换。",
+        "code": "var tab by remember { mutableIntStateOf(0) }\nval orders = listOf(\"画册\" to false, \"样张\" to true, \"海报\" to false)\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneTabs(listOf(\"待发货\", \"已发货\"), tab) { tab = it }\n    orders.filter { it.second == (tab == 1) }.forEach { order ->\n        PaneText(order.first)\n    }\n}"
+      },
+      {
+        "title": "编辑和预览共用草稿",
+        "note": "把输入状态放在条件分支外。切换到预览，再回到编辑页，仍能继续修改刚刚输入的文字。",
+        "code": "val draft = remember { TextFieldState(\"周五交付印刷文件\") }\nvar tab by remember { mutableIntStateOf(0) }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneTabs(listOf(\"编辑\", \"预览\"), tab) { tab = it }\n    if (tab == 0) {\n        PaneTextArea(draft, Modifier.fillMaxWidth().height(112.dp))\n    } else {\n        PaneText(draft.text.toString().ifBlank { \"暂无内容\" })\n    }\n}"
+      }
+    ],
+    "params": {
+      "labels": "按显示顺序排列的标签文本，至少提供一项。",
+      "selected": "当前选中的下标，从 0 开始，必须在标签列表范围内。",
+      "modifier": "作用于标签行。空间不足时可以横向滚动。",
+      "onSelect": "点击标签或按左右方向键时传入目标下标，由调用方更新选中状态。"
+    },
+    "related": [
+      "PaneRadioGroup",
+      "PaneSelect"
+    ]
+  },
+  "PaneList": {
+    "title": "惰性列表",
+    "summary": "按需绘制可见行，用稳定的键跟踪列表中的每一项。",
+    "advice": "文件列表排序后，用户仍然希望选中同一份文件。用文件标识作为键并单独保存选中项。把列表放入滚动页面时，给它一个明确的高度。",
+    "usage": "PaneList(listOf(\"收件箱\", \"归档\"), key = { it },\n    modifier = Modifier.fillMaxWidth().height(112.dp)) { folder ->\n    PaneText(folder)\n}",
+    "examples": [
+      {
+        "title": "重排文件后保留选择",
+        "note": "用编号区分同名或重命名的文件。切换排序只改变显示顺序，当前选择仍然指向同一个编号。",
+        "code": "val files = listOf(11 to \"起草说明\", 25 to \"核对清单\", 37 to \"交付记录\")\nvar selected by remember { mutableIntStateOf(25) }\nvar newest by remember { mutableStateOf(true) }\nColumn {\n    PaneSwitch(newest, \"新文件在前\") { newest = it }\n    PaneList(if (newest) files.reversed() else files, key = { it.first },\n        modifier = Modifier.fillMaxWidth().height(156.dp)) { (id, name) ->\n        PaneListItem(name, selected == id) { selected = id }\n    }\n}"
+      },
+      {
+        "title": "筛选通讯录",
+        "note": "先过滤本地数据，再交给列表显示。没有匹配结果时给出明确提示，清空搜索词即可恢复完整列表。",
+        "code": "val query = remember { TextFieldState() }\nval people = listOf(\"林雨\", \"陈晨\", \"林清\", \"杨秀\")\nval results = people.filter { it.contains(query.text.toString().trim()) }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneTextField(query, placeholder = \"搜索姓名\")\n    if (results.isEmpty()) PaneText(\"没有匹配的联系人\")\n    else PaneList(results, key = { it }, spacing = 10.dp,\n        modifier = Modifier.fillMaxWidth().height(120.dp)) { name ->\n        PaneText(name)\n    }\n}"
+      }
+    ],
+    "params": {
+      "items": "按当前顺序显示的数据列表。",
+      "key": "为每项生成稳定且唯一的键，排序或筛选后仍应对应同一项。",
+      "modifier": "作用于列表视口。父容器需要限制可用高度。",
+      "spacing": "相邻两行的垂直间距，默认 4 dp。",
+      "state": "控制滚动位置的 LazyListState。默认由列表记住，也可在外部保存并传入。",
+      "content": "接收一条数据，绘制对应的一行。"
+    },
+    "related": [
+      "PaneListItem",
+      "PaneGrid"
+    ]
+  },
+  "PaneListItem": {
+    "title": "列表项",
+    "summary": "用标题和可选的第二行说明呈现可选择的条目。",
+    "advice": "把最能区分条目的信息放在标题里，路径、时间或权限放在说明里。两行都可能被截断，选中后可在详情区显示完整信息。",
+    "usage": "var selected by remember { mutableStateOf(false) }\nPaneListItem(\"我的收藏\", selected, description = \"仅自己可见\") {\n    selected = !selected\n}",
+    "examples": [
+      {
+        "title": "选择保存位置",
+        "note": "多个条目共用一个选中值，确保文件只有一个目标目录。说明行列出不同目录的共享范围。",
+        "code": "var target by remember { mutableStateOf(\"个人空间\") }\nColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {\n    PaneListItem(\"个人空间\", target == \"个人空间\", description = \"仅自己可见\") {\n        target = \"个人空间\"\n    }\n    PaneListItem(\"设计团队\", target == \"设计团队\", description = \"团队成员可编辑\") {\n        target = \"设计团队\"\n    }\n    PaneText(\"将保存到 $target\")\n}"
+      },
+      {
+        "title": "挑选多个导出章节",
+        "note": "用集合单独记录每个章节的选中状态。再次点击会移除当前章节，并同步更新总数。",
+        "code": "var chosen by remember { mutableStateOf(setOf(\"概要\")) }\nColumn {\n    listOf(\"概要\", \"报价\", \"附录\").forEach { chapter ->\n        PaneListItem(chapter, chapter in chosen) {\n            chosen = if (chapter in chosen) chosen - chapter else chosen + chapter\n        }\n    }\n    PaneBadge(\"已选 ${chosen.size} 章\")\n}"
+      }
+    ],
+    "params": {
+      "label": "第一行标题，单行显示，超出宽度时省略。",
+      "selected": "是否使用选中样式，由外层决定单选或多选。",
+      "modifier": "作用于整行，默认填满可用宽度。",
+      "description": "可选的第二行说明，传入 null 时仅显示标题。",
+      "onClick": "用户激活条目时执行，用于更新选中项或打开详情。"
+    },
+    "related": [
+      "PaneList",
+      "PaneCheckbox"
+    ]
+  },
+  "PaneGrid": {
+    "title": "自适应网格",
+    "summary": "根据可用宽度和最小单元宽度调整列数，按需绘制内容。",
+    "advice": "素材库可按卡片上最长的常用标题估算最小宽度。把网格放在分栏里时，拖动分隔条就能改变列数，选中状态应跟随素材标识。",
+    "usage": "PaneGrid(listOf(\"海报\", \"名片\", \"画册\"), key = { it },\n    modifier = Modifier.fillMaxWidth().height(168.dp)) { name ->\n    PaneCard(Modifier.fillMaxWidth()) { PaneText(name) }\n}",
+    "examples": [
+      {
+        "title": "切换素材密度",
+        "note": "改变单元格最小宽度，同一批素材会重新排成不同列数。列数还受可用宽度和间距影响。",
+        "code": "var compact by remember { mutableStateOf(false) }\nval photos = remember { (1..36).toList() }\nColumn {\n    PaneSwitch(compact, \"紧凑排列\") { compact = it }\n    PaneGrid(photos, key = { it }, spacing = 8.dp,\n        minCellWidth = if (compact) 96.dp else 180.dp,\n        modifier = Modifier.fillMaxWidth().height(180.dp)) { id ->\n        PaneCard(Modifier.fillMaxWidth(), padding = 10.dp) {\n            PaneText(\"照片 $id\")\n        }\n    }\n}"
+      },
+      {
+        "title": "选择新建文档的模板",
+        "note": "网格负责布局，列表项负责选择。缩放窗口后，选中的模板仍然高亮。",
+        "code": "val templates = listOf(\"会议纪要\", \"项目周报\", \"访谈提纲\", \"报价单\")\nvar active by remember { mutableStateOf(templates.first()) }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneText(\"当前模板 · $active\")\n    PaneGrid(templates, key = { it }, minCellWidth = 144.dp,\n        modifier = Modifier.fillMaxWidth().height(160.dp)) { name ->\n        PaneListItem(name, name == active) { active = name }\n    }\n}"
+      }
+    ],
+    "params": {
+      "items": "逐行排入网格的数据列表。",
+      "key": "每个单元格的唯一键，重排后应保持稳定。",
+      "modifier": "作用于网格视口，需要有限的可用宽度和高度。",
+      "minCellWidth": "计算列数时使用的最小宽度，默认 200 dp。极窄时保留一列。",
+      "spacing": "相邻行和列的间距，默认 12 dp。",
+      "state": "用于读取或调整滚动位置的 LazyGridState，默认由网格记住。",
+      "content": "根据当前数据绘制一个单元格。"
+    },
+    "related": [
+      "PaneList",
+      "AdaptivePane"
+    ]
+  },
+  "PaneProgress": {
+    "title": "进度条",
+    "summary": "按完成比例显示任务进度，适合有明确总量的操作。",
+    "advice": "导出或上传文件时，在进度条旁显示已完成数量和总数。总量未知时先展示准备状态，拿到有效总数后再计算比例，避免除以零。",
+    "usage": "PaneProgress(value = 0.65f, modifier = Modifier.fillMaxWidth())",
+    "examples": [
+      {
+        "title": "核对交付文件",
+        "note": "用已核对数量除以文件总数。每次确认后更新进度，处理完最后一份文件就禁用按钮。",
+        "code": "val total = 5\nvar done by remember { mutableIntStateOf(0) }\nColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {\n    PaneText(\"已核对 $done / $total 份文件\")\n    PaneProgress(done.toFloat() / total)\n    PaneButton(\"确认一份\", enabled = done < total) { done++ }\n}"
+      },
+      {
+        "title": "统计入职清单",
+        "note": "根据复选框直接推导完成比例。撤销任何一项时，数字和进度条会一起回退。",
+        "code": "val tasks = listOf(\"领取工卡\", \"配置邮箱\", \"开通仓库\")\nvar finished by remember { mutableStateOf(emptySet<String>()) }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneBadge(\"已完成 ${finished.size} 项\")\n    PaneProgress(finished.size.toFloat() / tasks.size)\n    tasks.forEach { task ->\n        PaneCheckbox(task in finished, task) { checked ->\n            finished = if (checked) finished + task else finished - task\n        }\n    }\n}"
+      }
+    ],
+    "params": {
+      "value": "完成比例，0f 表示尚未开始，1f 表示全部完成。组件把越界值限制在此区间。",
+      "modifier": "控制进度条的外部尺寸和间距，默认填满可用宽度，高 7 dp。"
+    },
+    "related": [
+      "PaneBadge",
+      "PaneCheckbox"
+    ]
+  },
+  "PaneTooltip": {
+    "title": "悬浮提示",
+    "summary": "鼠标悬停或键盘聚焦时，补充说明控件的操作效果。",
+    "advice": "工具栏按钮的提示应说明点击后会发生什么。保持提示简短，并把必读信息直接呈现在页面上，确保用户无需悬停也能完成操作。",
+    "usage": "var pinned by remember { mutableStateOf(false) }\nPaneTooltip(\"置顶后，文件会排在列表前面\") {\n    PaneSwitch(pinned, \"置顶\") { pinned = it }\n}",
+    "examples": [
+      {
+        "title": "根据当前状态说明下一步",
+        "note": "让按钮和提示共享收藏状态。点击后再次悬停，提示会说明取消收藏的影响。",
+        "code": "var saved by remember { mutableStateOf(false) }\nval hint = if (saved) \"只移出收藏夹，保留原文件\" else \"添加到个人收藏夹\"\nPaneTooltip(hint) {\n    PaneButton(if (saved) \"取消收藏\" else \"收藏\") { saved = !saved }\n}"
+      },
+      {
+        "title": "说明恢复默认值的范围",
+        "note": "将提示包在可聚焦的重置按钮外。用 Tab 移到按钮并短暂停留，也能看到会被重置的设置。",
+        "code": "var density by remember { mutableIntStateOf(0) }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneRadioGroup(listOf(\"紧凑\", \"标准\", \"宽松\"), density) { density = it }\n    PaneTooltip(\"把列表间距恢复为标准\") {\n        PaneButton(\"重置\", style = PaneButtonStyle.Secondary) { density = 1 }\n    }\n}"
+      }
+    ],
+    "params": {
+      "text": "显示在浮层中的说明文字，提示框最大宽度为 300 dp。",
+      "modifier": "作用于触发提示的容器，用于调整位置与悬停范围。",
+      "content": "需要解释的控件。悬停或聚焦约 400 毫秒后显示提示。"
+    },
+    "related": [
+      "PaneButton",
+      "PaneSwitch"
+    ]
+  },
+  "PaneDialog": {
+    "title": "对话框",
+    "summary": "在当前窗口内展示需要确认的操作或简短表单。",
+    "advice": "删除文件等操作应在标题中写清对象，按钮明确说明后果。把 Esc 和取消都接到关闭逻辑，仅在确认按钮的回调里修改数据。",
+    "usage": "var open by remember { mutableStateOf(false) }\nPaneButton(\"查看说明\") { open = true }\nif (open) PaneDialog(\"导出说明\", onDismissRequest = { open = false },\n    actions = { PaneButton(\"知道了\") { open = false } }\n) { PaneText(\"导出内容包含当前视图中的所有列。\") }",
+    "examples": [
+      {
+        "title": "确认移除附件",
+        "note": "打开时焦点先落在对话框容器上，避免回车直接执行删除。点击取消或按 Esc 会保留附件。",
+        "code": "var open by remember { mutableStateOf(false) }\nvar attached by remember { mutableStateOf(true) }\nPaneButton(if (attached) \"移除附件\" else \"已移除\", enabled = attached) { open = true }\nif (open) PaneDialog(\"移除报价单？\", onDismissRequest = { open = false },\n    actions = {\n        PaneButton(\"取消\", style = PaneButtonStyle.Quiet) { open = false }\n        PaneButton(\"移除\", style = PaneButtonStyle.Danger) {\n            attached = false\n            open = false\n        }\n    }\n) { PaneText(\"移除后，本次邮件将不再附带报价单。\") }"
+      },
+      {
+        "title": "重命名时保留原值",
+        "note": "在对话框内部创建临时编辑状态，确认时才写回。关闭后重新打开，输入框会从已保存的名称开始。",
+        "code": "var name by remember { mutableStateOf(\"月度计划\") }\nvar open by remember { mutableStateOf(false) }\nPaneButton(\"重命名 · $name\") { open = true }\nif (open) {\n    val draft = remember { TextFieldState(name) }\n    PaneDialog(\"重命名文档\", onDismissRequest = { open = false }, actions = {\n        PaneButton(\"保存\", enabled = draft.text.isNotBlank()) {\n            name = draft.text.toString().trim()\n            open = false\n        }\n    }) { PaneTextField(draft, placeholder = \"文档名称\") }\n}"
+      }
+    ],
+    "params": {
+      "title": "显示在顶部的标题，用来说明当前操作。",
+      "onDismissRequest": "收到关闭请求或按下 Esc 时调用，由调用方更新显示状态。",
+      "actions": "底部靠末端排列的操作按钮，在 RowScope 中绘制。",
+      "content": "正文或表单，在 ColumnScope 中绘制，内容超高时可滚动。"
+    },
+    "related": [
+      "PaneButton",
+      "PaneTextField"
+    ]
+  },
+  "PaneToastHost": {
+    "title": "轻提示",
+    "summary": "短暂展示操作结果，允许点击关闭或自动消失。",
+    "advice": "把提示容器放在页面根 Box 的最后一个子项，避免切换局部内容时丢失消息。新提示会覆盖上一条，重要错误还应保留在对应表单中。",
+    "usage": "val toast = rememberPaneToastState()\nBox(Modifier.fillMaxWidth().height(108.dp)) {\n    PaneButton(\"测试提示\") { toast.show(\"连接正常\") }\n    PaneToastHost(toast, Modifier.align(Alignment.BottomCenter))\n}",
+    "examples": [
+      {
+        "title": "收藏状态实时反馈",
+        "note": "连续点击时，新消息会替换旧消息并重新计时。按钮文本始终显示下一步操作。",
+        "code": "val toast = rememberPaneToastState()\nvar saved by remember { mutableStateOf(false) }\nBox(Modifier.fillMaxWidth().height(120.dp)) {\n    PaneButton(if (saved) \"移出收藏\" else \"加入收藏\") {\n        saved = !saved\n        toast.show(if (saved) \"已加入收藏\" else \"已移出收藏\")\n    }\n    PaneToastHost(toast, Modifier.align(Alignment.BottomCenter), durationMillis = 1800L)\n}"
+      },
+      {
+        "title": "撤销后立即关闭提示",
+        "note": "把撤销操作放在页面中。恢复原值时主动调用 dismiss，避免旧消息继续显示。",
+        "code": "val toast = rememberPaneToastState()\nvar archived by remember { mutableStateOf(false) }\nBox(Modifier.fillMaxWidth().height(128.dp)) {\n    PaneButton(if (archived) \"撤销归档\" else \"归档\") {\n        archived = !archived\n        if (archived) toast.show(\"项目已归档\") else toast.dismiss()\n    }\n    PaneToastHost(toast, Modifier.align(Alignment.BottomCenter))\n}"
+      }
+    ],
+    "params": {
+      "state": "通过 rememberPaneToastState 创建。调用 show 显示消息，调用 dismiss 提前关闭。",
+      "modifier": "控制消息容器的位置和边距，常用 BoxScope 的 align 固定在底部。",
+      "durationMillis": "每条消息的停留时间，单位为毫秒，默认 3200。新的消息会重新计时。"
+    },
+    "related": [
+      "PaneDialog",
+      "PaneBadge"
+    ]
+  },
+  "SplitPane": {
+    "title": "可调分栏",
+    "summary": "用可拖动的分隔条分配左右两栏的可用宽度。",
+    "advice": "把比例保存在分栏外，给容器明确的宽度上限和可用高度。缩窄窗口时布局会临时限制分栏比例，重新拉宽后仍能使用原先偏好的比例。",
+    "usage": "var ratio by remember { mutableFloatStateOf(0.4f) }\nSplitPane(ratio, { ratio = it }, Modifier.fillMaxWidth().height(160.dp),\n    start = { PaneText(\"文件列表\") },\n    end = { PaneText(\"文件详情\") }\n)",
+    "examples": [
+      {
+        "title": "边编辑边预览",
+        "note": "左右栏共享同一个输入状态。拖动完成后调用 restorePaneCaret，帮助编辑器在 WebView 中恢复输入光标。",
+        "code": "val draft = remember { TextFieldState(\"本周进展\") }\nvar split by remember { mutableFloatStateOf(0.5f) }\nSplitPane(split, { split = it }, Modifier.fillMaxWidth().height(180.dp),\n    minPaneWidth = 140.dp,\n    onDragFinished = { restorePaneCaret() },\n    start = { PaneTextArea(draft, Modifier.fillMaxSize()) },\n    end = { PaneCard(Modifier.fillMaxSize()) { PaneText(draft.text.toString()) } }\n)"
+      },
+      {
+        "title": "对照两个版本",
+        "note": "点击按钮恢复等宽。分隔条占 28 dp，两栏各至少需要 180 dp。总宽度低于 388 dp 时，两栏会平分剩余空间。",
+        "code": "var ratio by remember { mutableFloatStateOf(0.6f) }\nColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {\n    PaneButton(\"恢复等宽\", style = PaneButtonStyle.Secondary) { ratio = 0.5f }\n    SplitPane(ratio, { ratio = it }, Modifier.fillMaxWidth().height(120.dp),\n        minPaneWidth = 180.dp,\n        dividerColor = LocalPaneColors.current.accent,\n        start = { PaneText(\"上一版 · 交付周期 15 个工作日\") },\n        end = { PaneText(\"当前版 · 交付周期 10 个工作日\") }\n    )\n}"
+      },
+      {
+        "title": "让详情随栏宽精简",
+        "note": "把 AdaptivePane 放在右栏，拖动分隔条就能触发局部布局切换。聚焦分隔条后按左右键，每次调整五个百分点。",
+        "code": "var ratio by remember { mutableFloatStateOf(0.35f) }\nSplitPane(ratio, { ratio = it }, Modifier.fillMaxWidth().height(148.dp),\n    minPaneWidth = 120.dp, start = { PaneText(\"报价单.pdf\") },\n    end = {\n        AdaptivePane(Modifier.fillMaxWidth(), mediumAt = 240.dp, expandedAt = 400.dp) { size ->\n            Column {\n                PaneText(\"2.4 MB\")\n                if (size != PaneSize.Compact) PaneText(\"共 18 页\")\n                if (size == PaneSize.Expanded) PaneText(\"最近修改 · 周三 14:30\")\n            }\n        }\n    })"
+      }
+    ],
+    "params": {
+      "fraction": "首栏占可分配宽度的目标比例，0.5f 表示两栏等宽。",
+      "onFractionChange": "拖动、按方向键或通过辅助功能调整时，接收新的比例并写回状态。",
+      "modifier": "作用于两栏的共同容器，需要有限的可用宽度。",
+      "minPaneWidth": "每栏的最小目标宽度，默认 220 dp。空间不足时两栏等分可用宽度。",
+      "dividerColor": "分隔条中间两条竖线的颜色。",
+      "onDragFinished": "指针拖动结束时接收最终比例，方向键调整不会触发此回调。",
+      "start": "在首栏的 BoxScope 中绘制内容。",
+      "end": "在末栏的 BoxScope 中绘制内容。"
+    },
+    "related": [
+      "AdaptivePane",
+      "PaneScaffold"
+    ]
+  },
+  "AdaptivePane": {
+    "title": "自适应容器",
+    "summary": "按容器实际可用宽度切换紧凑、中等和宽屏布局。",
+    "advice": "先量出内容需要的宽度，再确定两个断点。将搜索词或草稿状态放到布局分支外。用于可拖动的侧栏时，按侧栏自身的宽度调整内容。",
+    "usage": "AdaptivePane(Modifier.fillMaxWidth()) { size ->\n    val compact = size == PaneSize.Compact\n    PaneText(if (compact) \"7 条\" else \"本周新增 7 条记录\")\n}",
+    "examples": [
+      {
+        "title": "随宽度展开统计摘要",
+        "note": "默认以 600 dp 和 960 dp 为断点，宽度正好达到断点就进入下一档。逐步拉宽容器可看到更多指标。",
+        "code": "AdaptivePane(Modifier.fillMaxWidth()) { size ->\n    val summary = when (size) {\n        PaneSize.Compact -> \"本月已完成 12 项\"\n        PaneSize.Medium -> \"已完成 12 项 · 进行中 5 项\"\n        PaneSize.Expanded -> \"已完成 12 项 · 进行中 5 项 · 待排期 3 项\"\n    }\n    PaneCard(Modifier.fillMaxWidth()) { PaneText(summary) }\n}"
+      },
+      {
+        "title": "在小面板里预览三个断点",
+        "note": "用标签控制容器宽度上限，模拟面板变窄。若父容器可用空间更小，布局会依照实际获得的宽度显示。",
+        "code": "var preset by remember { mutableIntStateOf(0) }\nval width = listOf(180.dp, 300.dp, 440.dp)[preset]\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneTabs(listOf(\"窄\", \"中\", \"宽\"), preset) { preset = it }\n    AdaptivePane(Modifier.width(width), mediumAt = 240.dp, expandedAt = 400.dp) { size ->\n        Column {\n            PaneText(\"旅行预算\")\n            if (size != PaneSize.Compact) PaneText(\"已支出 820 元\")\n            if (size == PaneSize.Expanded) PaneText(\"剩余预算 680 元\")\n        }\n    }\n}"
+      },
+      {
+        "title": "窄屏改用下拉筛选",
+        "note": "同一组选项在窄屏使用下拉框，宽屏使用标签。两种控件共用选中下标，调整窗口后筛选条件仍然有效。",
+        "code": "val filters = listOf(\"全部文件\", \"最近打开\", \"收藏夹\")\nvar selected by remember { mutableIntStateOf(0) }\nAdaptivePane(Modifier.fillMaxWidth(), mediumAt = 360.dp, expandedAt = 720.dp) { size ->\n    if (size == PaneSize.Compact) {\n        PaneSelect(filters, selected, Modifier.fillMaxWidth()) { selected = it }\n    } else {\n        PaneTabs(filters, selected) { selected = it }\n    }\n}"
+      }
+    ],
+    "params": {
+      "modifier": "设置容器的可用空间。必须提供有限的最大宽度。",
+      "mediumAt": "进入 Medium 的最小宽度，默认 600 dp，必须大于或等于 0 dp。",
+      "expandedAt": "进入 Expanded 的最小宽度，默认 960 dp，必须大于 mediumAt。",
+      "content": "在 BoxScope 中接收 PaneSize，按 Compact、Medium、Expanded 绘制布局。"
+    },
+    "related": [
+      "PaneScaffold",
+      "SplitPane"
+    ]
+  },
+  "PaneScaffold": {
+    "title": "三栏工作区",
+    "summary": "组合导航、主内容和详情栏，随容器变窄收起侧栏。",
+    "advice": "小于 680 dp 时只显示主内容，达到 680 dp 后显示窄导航和详情，达到 920 dp 后展开完整导航。把关键操作也放在主内容里，确保小窗口仍可使用。",
+    "usage": "PaneScaffold(Modifier.fillMaxWidth().height(200.dp),\n    navigation = { PaneText(\"项目目录\") },\n    rail = { PaneBadge(\"项\") },\n    details = { PaneText(\"项目属性\") }\n) { PaneText(\"项目概览\") }",
+    "examples": [
+      {
+        "title": "编辑笔记并查看统计",
+        "note": "把正文留在主区域，只在详情栏显示字数。窄窗口收起详情后，编辑器仍然保留输入内容。",
+        "code": "val note = remember { TextFieldState(\"会议纪要\") }\nPaneScaffold(Modifier.fillMaxWidth().height(200.dp),\n    onResizeFinished = { restorePaneCaret() },\n    navigation = { PaneText(\"团队笔记\") },\n    rail = { PaneBadge(\"记\") },\n    details = { PaneText(\"正文共 ${note.text.length} 个字符\") }\n) {\n    PaneTextArea(note, Modifier.fillMaxSize())\n}"
+      },
+      {
+        "title": "重置导航栏和详情栏宽度",
+        "note": "用 rememberPaneWidths 记住两侧偏好。拖动或聚焦分隔条后按左右键调整宽度，点击恢复按钮可同时还原两侧设置。",
+        "code": "val widths = rememberPaneWidths(navigation = 200.dp, details = 224.dp)\nPaneScaffold(Modifier.fillMaxWidth().height(180.dp), widths = widths,\n    navigation = { PaneText(\"项目目录\") },\n    rail = { PaneBadge(\"项\") },\n    details = { PaneText(\"版本历史\") }\n) {\n    PaneButton(\"恢复默认栏宽\") {\n        widths.navigation = 200.dp\n        widths.details = 224.dp\n    }\n}"
+      },
+      {
+        "title": "为小窗口保留目录入口",
+        "note": "外层测量工作区宽度，小于 680 dp 时在主区域显示标签导航，中等宽度用窄栏按钮切换目录，三个入口共用选中状态。",
+        "code": "val folders = listOf(\"收件箱\", \"已归档\")\nvar tab by remember { mutableIntStateOf(0) }\nBoxWithConstraints(Modifier.fillMaxWidth().height(200.dp)) {\n    val compact = maxWidth < 680.dp\n    PaneScaffold(Modifier.fillMaxSize(),\n        navigation = { PaneTabs(folders, tab) { tab = it } },\n        rail = { PaneButton(if (tab == 0) \"归\" else \"收\") { tab = 1 - tab } },\n        details = { PaneText(\"邮件详情\") }\n    ) {\n        if (compact) PaneTabs(folders, tab) { tab = it } else PaneText(folders[tab])\n    }\n}"
+      }
+    ],
+    "params": {
+      "modifier": "设置整个工作区的可用空间。分栏以该容器的宽度为准。",
+      "widths": "通过 rememberPaneWidths 保存导航和详情栏的偏好宽度，默认分别为 220 dp 和 240 dp。",
+      "onResizeFinished": "任一分隔条结束指针拖动时调用，可用于恢复编辑器光标。",
+      "navigation": "从 920 dp 起显示的完整导航，最小宽度为 168 dp。",
+      "rail": "宽度达到 680 dp 但小于 920 dp 时显示的窄导航，固定为 56 dp。",
+      "details": "从 680 dp 起显示的详情栏，可拖动调整，最小宽度为 196 dp。",
+      "content": "始终保留的主内容区，在 BoxScope 中绘制。侧栏展开时为主内容预留至少 320 dp。"
+    },
+    "related": [
+      "AdaptivePane",
+      "SplitPane"
+    ]
+  }
+}

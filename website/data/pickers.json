@@ -1,0 +1,154 @@
+{
+  "PaneCalendar": {
+    "title": "月历",
+    "summary": "按公历月份浏览日期，用键盘或鼠标确认某一天。",
+    "advice": "PaneDate 只表示日历日期，不进行时区换算。用 Tab 将焦点移入日期区，左右移动一天，上下移动一周。Home 和 End 定位当月边界，Page Up 和 Page Down 翻月，配合 Shift 翻年。回车或空格确认。",
+    "usage": "var date by remember { mutableStateOf(PaneDate(2028, 2, 29)) }\nPaneCalendar(date) { date = it }",
+    "examples": [
+      {
+        "title": "仅开放报名期",
+        "note": "只允许选择 2 月 26 日至 3 月 3 日。用方向键经过 2028 年 2 月 29 日，确认翻月没有跳过闰日。",
+        "code": "var day by remember { mutableStateOf(PaneDate(2028, 2, 28)) }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneCalendar(day, minDate = PaneDate(2028, 2, 26),\n        maxDate = PaneDate(2028, 3, 3)) { day = it }\n    PaneText(\"报名日期 · $day\")\n}"
+      },
+      {
+        "title": "查看工作日与周末",
+        "note": "换成短英文星期列。dayOfWeek 以周一为 1，周六、周日分别为 6 和 7。",
+        "code": "var day by remember { mutableStateOf(PaneDate(2027, 5, 1)) }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneCalendar(day, weekdays = listOf(\"Mo\", \"Tu\", \"We\", \"Th\", \"Fr\", \"Sa\", \"Su\")) {\n        day = it\n    }\n    PaneBadge(if (day.dayOfWeek > 5) \"周末场\" else \"工作日场\")\n}"
+      }
+    ],
+    "params": {
+      "value": "已选 PaneDate。使用 1–9999 年的有效公历日期，月份从 1 开始，且日期必须位于选择范围内。",
+      "modifier": "作用于内联日历的外层容器。",
+      "minDate": "允许选择的最早日期，包含当天。",
+      "maxDate": "允许选择的最晚日期，包含当天。",
+      "enabled": "关闭后禁止选择和翻月。",
+      "weekdays": "周一到周日的七个列标题。默认使用中文单字，窄屏建议使用短标签。",
+      "onSelect": "确认时返回选中的 PaneDate。移动光标或翻月不会提交。"
+    },
+    "related": [
+      "PaneDatePicker",
+      "PaneDateRangePicker"
+    ]
+  },
+  "PaneDatePicker": {
+    "title": "日期选择器",
+    "summary": "把日历收进日期按钮，为表单保留空间。",
+    "advice": "用日期按钮、回车或上下键展开日历。方向键移动后按回车选定，按 Esc 或点击外部取消。触发按钮显示年、月、日，页面可在旁边添加业务标签。",
+    "usage": "var day by remember { mutableStateOf(PaneDate(2027, 6, 8)) }\nPaneDatePicker(day) { day = it }",
+    "examples": [
+      {
+        "title": "控制交付日期",
+        "note": "限制交付窗口，并根据实际选择计算距离起始日还有几天。",
+        "code": "val first = PaneDate(2027, 12, 28)\nvar day by remember { mutableStateOf(first) }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneDatePicker(day, minDate = first,\n        maxDate = PaneDate(2028, 1, 8)) { day = it }\n    PaneText(\"距首个交付日 ${first.daysUntil(day)} 天\")\n}"
+      },
+      {
+        "title": "锁定已确认的预约",
+        "note": "锁定时保留预约记录，只有解除锁定后才能重新打开日历。",
+        "code": "var day by remember { mutableStateOf(PaneDate(2027, 10, 9)) }\nvar locked by remember { mutableStateOf(false) }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneSwitch(locked, \"确认预约\") { locked = it }\n    PaneDatePicker(day, enabled = !locked) { day = it }\n}"
+      }
+    ],
+    "params": {
+      "value": "已选 PaneDate。使用 1–9999 年的有效公历日期，月份从 1 开始，且日期必须位于选择范围内。",
+      "modifier": "作用于日期触发按钮。",
+      "minDate": "允许选择的最早日期，包含当天。",
+      "maxDate": "允许选择的最晚日期，包含当天。",
+      "enabled": "关闭时触发按钮不可用，已展开的日历收起。",
+      "weekdays": "周一到周日的七个列标题。默认使用中文单字，窄屏建议使用短标签。",
+      "onSelect": "确认时返回选中的 PaneDate。移动光标或翻月不会提交。"
+    },
+    "related": [
+      "PaneCalendar",
+      "PaneTimePicker"
+    ]
+  },
+  "PaneDateRangePicker": {
+    "title": "日期范围选择器",
+    "summary": "按任意先后顺序选择两个端点，高亮范围内的日期。",
+    "advice": "已有完整范围时，下一次选择会重设起点并将结束日置空。再选一天后返回按先后排序的日期。用方向键移动，回车选定端点。daysUntil 计算日期差，若首尾都计入天数，需要再加 1。",
+    "usage": "var start by remember { mutableStateOf(PaneDate(2028, 2, 26)) }\nvar end by remember { mutableStateOf<PaneDate?>(null) }\nPaneDateRangePicker(start, end) { first, last ->\n    start = first\n    end = last\n}",
+    "examples": [
+      {
+        "title": "按住宿晚数计费",
+        "note": "选择两个日期后，退房日不再收取一晚房费。起止日期相同会提示重新选择。",
+        "code": "var start by remember { mutableStateOf(PaneDate(2027, 7, 18)) }\nvar end by remember { mutableStateOf<PaneDate?>(PaneDate(2027, 7, 21)) }\nColumn {\n    PaneDateRangePicker(start, end) { a, b ->\n        start = a\n        end = b\n    }\n    val nights = end?.let { start.daysUntil(it) }\n    PaneText(when (nights) { null -> \"选择另一端\"\n        0 -> \"至少需要一晚\"\n        else -> \"$nights 晚 · 共 ${nights * 360} 元\" })\n}"
+      },
+      {
+        "title": "限定跨年活动周期",
+        "note": "开始和结束都必须在活动窗口内，用户可以先选一月再回到十二月选另一端。",
+        "code": "val first = PaneDate(2027, 12, 20)\nval last = PaneDate(2028, 1, 12)\nvar start by remember { mutableStateOf(first) }\nvar end by remember { mutableStateOf<PaneDate?>(last) }\nPaneDateRangePicker(start, end, minDate = first, maxDate = last) { a, b ->\n    start = a\n    end = b\n}"
+      }
+    ],
+    "params": {
+      "start": "非空的起始日，必须在允许的日期范围内。",
+      "end": "结束日不可早于起始日。传入 null 表示等待选择另一端。",
+      "modifier": "用于外层日期摘要和月历的修饰符。",
+      "minDate": "允许选择的最早日期，包含当天。",
+      "maxDate": "允许选择的最晚日期，包含当天。",
+      "enabled": "关闭后禁止选择和翻月。",
+      "weekdays": "周一到周日的七个列标题。默认使用中文单字，窄屏建议使用短标签。",
+      "onChange": "回传排序后的起始日与可空结束日，调用方需要同时写回两者。"
+    },
+    "related": [
+      "PaneCalendar",
+      "PaneDatePicker"
+    ]
+  },
+  "PaneTimePicker": {
+    "title": "时间选择器",
+    "summary": "以 24 小时制设置小时和分钟，支持固定分钟间隔。",
+    "advice": "PaneTime 不含时区或日期。两列分别调整，不会因分钟到达边界而自动进位。用 Tab 聚焦列内按钮或数字区，方向键增减，Home 和 End 跳到两端。改变步长前先对齐当前分钟。",
+    "usage": "var time by remember { mutableStateOf(PaneTime(9, 30)) }\nPaneTimePicker(time) { time = it }",
+    "examples": [
+      {
+        "title": "每刻钟一个时段",
+        "note": "以 15 分钟为间隔，分钟只会落在 00、15、30、45 四个值上。",
+        "code": "var time by remember { mutableStateOf(PaneTime(14, 15)) }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneTimePicker(time, minuteStep = 15) { time = it }\n    PaneText(\"会议开始 · $time\")\n}"
+      },
+      {
+        "title": "暂时停用提醒",
+        "note": "取消提醒后禁用调整，重新启用时仍能恢复之前的时间。",
+        "code": "var active by remember { mutableStateOf(true) }\nvar time by remember { mutableStateOf(PaneTime(7, 5)) }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneSwitch(active, \"启用提醒\") { active = it }\n    PaneTimePicker(time, minuteStep = 5, enabled = active) { time = it }\n}"
+      }
+    ],
+    "params": {
+      "value": "PaneTime(hour, minute)，小时范围 0–23，分钟范围 0–59。",
+      "modifier": "作用于双列时间容器。",
+      "minuteStep": "分钟步长须为 1–30 之间可整除 60 的整数，当前分钟必须对齐步长。",
+      "enabled": "关闭时不允许用按钮或键盘调整。",
+      "onChange": "修改任一列后返回完整的 PaneTime。"
+    },
+    "related": [
+      "PaneDatePicker",
+      "PaneStepper"
+    ]
+  },
+  "PaneColorPicker": {
+    "title": "颜色选择器",
+    "summary": "从预设色板选色或逐个调整 RGB 通道，查看十六进制色值。",
+    "advice": "颜色采用不透明的 RGB 值。用 Tab 进入色板，回车或空格确认。聚焦滑杆后用方向键逐级调整，Home 与 End 定位到 0 和 255。为文字配色时还需检查明暗主题的对比度。",
+    "usage": "var color by remember { mutableStateOf(Color(0xff006b5d)) }\nPaneColorPicker(color) { color = it }",
+    "examples": [
+      {
+        "title": "品牌色板",
+        "note": "用三种主色替换内置色板。点击预设或拖动滑杆后，下方色带会同步更新。",
+        "code": "val palette = listOf(Color(0xff2644cb), Color(0xff088558), Color(0xffb52150))\nvar color by remember { mutableStateOf(palette.first()) }\nColumn(Modifier.widthIn(max = 328.dp)) {\n    PaneColorPicker(color, presets = palette) { color = it }\n    Box(Modifier.fillMaxWidth().height(12.dp).background(color))\n}"
+      },
+      {
+        "title": "保存上次颜色",
+        "note": "传入空列表隐藏预设色板。记录一份颜色快照，继续调色后可以退回已记录颜色。",
+        "code": "var color by remember { mutableStateOf(Color(0xffc45518)) }\nvar saved by remember { mutableStateOf(color) }\nColumn {\n    PaneColorPicker(color, presets = emptyList()) { color = it }\n    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {\n        PaneButton(\"记录当前颜色\") { saved = color }\n        PaneButton(\"还原\", enabled = saved != color) { color = saved }\n    }\n}"
+      }
+    ],
+    "params": {
+      "value": "当前不透明的 Compose Color，滑杆将其转换成 8 位 RGB 通道。",
+      "modifier": "作用于包含色板、预览和三个滑杆的外层容器。",
+      "presets": "自定义不透明颜色列表，空列表隐藏预设色板，默认提供六种颜色。",
+      "enabled": "禁用所有色块和 RGB 滑杆。",
+      "onChange": "选择预设或改变任一通道时返回更新后的 Color。"
+    },
+    "related": [
+      "PaneSlider",
+      "PaneTheme"
+    ]
+  }
+}

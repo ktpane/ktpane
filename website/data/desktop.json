@@ -1,0 +1,124 @@
+{
+  "PanePageHeader": {
+    "title": "页面标题栏",
+    "summary": "组织页面标题、辅助说明和操作，窄面板把按钮移到下方。",
+    "advice": "用标题标明当前位置，副标题补充文档数或筛选范围。把最常用的操作放在标题旁边。根据面板实际宽度调整换行阈值，避免长标题与按钮争抢空间。",
+    "usage": "var count by remember { mutableIntStateOf(2) }\nPanePageHeader(\"我的草稿\", \"共 $count 份文稿\") {\n    PaneButton(\"新建文稿\") { count++ }\n}",
+    "examples": [
+      {
+        "title": "让操作随面板宽度换行",
+        "note": "切换窄面板后，标题保持完整，操作区移到下一行。点击按钮检查状态是否保留。",
+        "code": "var narrow by remember { mutableStateOf(false) }\nvar pinned by remember { mutableStateOf(false) }\nColumn {\n    PaneSwitch(narrow, \"窄面板\") { narrow = it }\n    PanePageHeader(\"项目说明\", if (pinned) \"已置顶\" else \"普通文稿\",\n        modifier = if (narrow) Modifier.width(210.dp) else Modifier.fillMaxWidth()) {\n        PaneButton(if (pinned) \"取消置顶\" else \"置顶\") { pinned = !pinned }\n    }\n}"
+      },
+      {
+        "title": "在标题旁切换筛选",
+        "note": "用副标题说明筛选结果数量。操作按钮修改范围后，标题区同步显示匹配条目。",
+        "code": "var mine by remember { mutableStateOf(false) }\nPanePageHeader(\"开放任务\", if (mine) \"分配给我 · 8 项\" else \"全部 · 32 项\",\n    compactAt = 360.dp) {\n    PaneButton(if (mine) \"全部任务\" else \"只看我的\",\n        style = PaneButtonStyle.Secondary) { mine = !mine }\n}"
+      }
+    ],
+    "params": {
+      "title": "页面主标题，带有标题语义。",
+      "subtitle": "可选的补充说明。空字符串不会占用文字行。",
+      "modifier": "控制标题区的整体宽度和位置。",
+      "compactAt": "标题与操作改为上下排列的容器宽度阈值，必须大于 0 dp，默认 440 dp。",
+      "actions": "标题旁或下方的操作内容，超出当前可用宽度会自动换行。"
+    },
+    "related": [
+      "PaneBreadcrumb",
+      "PaneToolbar"
+    ]
+  },
+  "PaneStatusBar": {
+    "title": "状态栏",
+    "summary": "在工作区底部排列两组状态信息，并按需显示确定进度。",
+    "advice": "把正在进行的操作和连接状态放在起始侧，在另一侧显示行列号、选中项数量等辅助信息。任务有明确总量时提供进度，任务结束后可移除进度条。",
+    "usage": "PaneStatusBar(leading = { PaneText(\"正在同步\") }, progress = .6f) {\n    PaneText(\"3 / 5 份文稿\")\n}",
+    "examples": [
+      {
+        "title": "同步进度与文本读数",
+        "note": "每完成一份文稿，进度条与文字同步更新。五份文稿全部完成后移除进度条。",
+        "code": "var done by remember { mutableIntStateOf(0) }\nColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {\n    PaneButton(if (done == 5) \"重置\" else \"完成一份\") {\n        done = if (done == 5) 0 else done + 1\n    }\n    PaneStatusBar(leading = { PaneText(if (done == 5) \"同步完成\" else \"同步中\") },\n        progress = if (done == 5) null else done / 5f) {\n        PaneText(\"已处理 $done / 5\")\n    }\n}"
+      },
+      {
+        "title": "显示编辑器上下文",
+        "note": "没有进行中的任务时省略进度。切换只读模式，观察起始侧状态与另一侧文件信息。",
+        "code": "var locked by remember { mutableStateOf(false) }\nColumn {\n    PaneSwitch(locked, \"锁定文稿\") { locked = it }\n    PaneStatusBar(leading = { PaneBadge(if (locked) \"只读\" else \"可编辑\") }) {\n        PaneText(\"UTF-8\")\n        PaneText(\"第 8 行\")\n    }\n}"
+      }
+    ],
+    "params": {
+      "leading": "起始侧内容，通常放置当前任务、连接或编辑状态。",
+      "modifier": "控制状态栏的宽度和外边距。",
+      "progress": "0 到 1 的进度比例。有限值限制在有效范围内，传 null 或非有限值时隐藏进度条。",
+      "trailing": "末尾侧内容。空间不足时自动换行，阅读方向变化时随布局移动。"
+    },
+    "related": [
+      "PaneProgress",
+      "PaneBadge"
+    ]
+  },
+  "PaneIcon": {
+    "title": "矢量图标",
+    "summary": "离线显示内置或自定义矢量图标，按主题设置颜色与尺寸。",
+    "advice": "图标旁边已有同义文字时省略无障碍描述，避免重复朗读。独立传达状态时填写 description。方向性图标可通过矢量的 autoMirror 属性跟随阅读方向。",
+    "usage": "PaneIcon(PaneIcons.Check, description = \"同步完成\",\n    size = 24.dp, tint = LocalPaneColors.current.accent)",
+    "examples": [
+      {
+        "title": "让箭头跟随阅读方向",
+        "note": "单独切换箭头的布局方向。返回箭头在 RTL 下镜像，搜索等非方向性符号保持原样。",
+        "code": "var rtl by remember { mutableStateOf(false) }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneSwitch(rtl, \"从右向左阅读\") { rtl = it }\n    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {\n        PaneDirection(rtl) { PaneIcon(PaneIcons.Back, description = \"返回\") }\n        PaneIcon(PaneIcons.Search, description = \"搜索\")\n    }\n}"
+      },
+      {
+        "title": "接入业务自己的矢量资源",
+        "note": "传入任意 Compose ImageVector。此处构建一个本地书签图形，复用主题强调色，无需额外图标包。",
+        "code": "val bookmark = remember {\n    val path = androidx.compose.ui.graphics.vector.PathBuilder().apply {\n        moveTo(4f, 2f); lineTo(20f, 2f)\n        lineTo(20f, 22f)\n        lineTo(12f, 16f)\n        lineTo(4f, 22f)\n        close()\n    }\n    androidx.compose.ui.graphics.vector.ImageVector.Builder(\"Bookmark\", 24.dp, 24.dp, 24f, 24f)\n        .addPath(path.nodes, fill = androidx.compose.ui.graphics.SolidColor(androidx.compose.ui.graphics.Color.Black)).build()\n}\nPaneIcon(bookmark, description = \"已收藏\", tint = LocalPaneColors.current.accent)"
+      },
+      {
+        "title": "用图标补充状态文字",
+        "note": "文字已经说明任务完成，图标只作为视觉提示。保留默认的空描述，避免辅助阅读重复播报。",
+        "code": "Row(verticalAlignment = Alignment.CenterVertically,\n    horizontalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneIcon(PaneIcons.Check, tint = LocalPaneColors.current.accent)\n    PaneText(\"全部文稿已同步\")\n}"
+      }
+    ],
+    "params": {
+      "icon": "传入 Compose ImageVector。PaneIcons 内置 Back、Forward、Add、Close、Check、Search、Refresh、Edit。",
+      "modifier": "控制图标位置、间距和其他布局属性。",
+      "description": "独立图标的无障碍说明。纯装饰图标保留 null。",
+      "size": "目标边长，必须大于 0 且有限，默认 20 dp。",
+      "tint": "默认使用主题文字颜色。传 Color.Unspecified 可保留矢量原有配色。"
+    },
+    "related": [
+      "PaneIconButton",
+      "PaneDirection"
+    ]
+  },
+  "PaneIconButton": {
+    "title": "图标按钮",
+    "summary": "用带操作名称的紧凑图标按钮触发命令并防止忙碌时重复执行。",
+    "advice": "为按钮写清动作和对象，例如刷新收件箱。高频命令可使用图标节省空间。请求未结束时将 busy 设为 true，完成后恢复状态，并在旁边显示操作结果。",
+    "usage": "var count by remember { mutableIntStateOf(0) }\nRow(verticalAlignment = Alignment.CenterVertically) {\n    PaneIconButton(PaneIcons.Add, \"添加草稿\") { count++ }\n    PaneText(\"草稿 $count 份\")\n}",
+    "examples": [
+      {
+        "title": "等待刷新完成",
+        "note": "点击图标后显示忙碌动画并暂停响应。模拟请求结束后恢复按钮，文字显示已完成次数。",
+        "code": "var busy by remember { mutableStateOf(false) }\nvar count by remember { mutableIntStateOf(0) }\nLaunchedEffect(busy) {\n    if (busy) {\n        kotlinx.coroutines.delay(1200)\n        count++; busy = false\n    }\n}\nRow(verticalAlignment = Alignment.CenterVertically) {\n    PaneIconButton(PaneIcons.Refresh, \"刷新列表\", busy = busy, busyLabel = \"刷新中\") { busy = true }\n    PaneText(if (busy) \"刷新中\" else \"已刷新 $count 次\")\n}"
+      },
+      {
+        "title": "没有选中项时禁用命令",
+        "note": "先勾选草稿，再按 Tab 聚焦关闭按钮。按回车或空格执行操作后恢复禁用状态。",
+        "code": "var selected by remember { mutableStateOf(false) }\nRow(verticalAlignment = Alignment.CenterVertically) {\n    PaneCheckbox(selected, \"选中草稿\") { selected = it }\n    PaneIconButton(PaneIcons.Close, \"取消选择\", enabled = selected) { selected = false }\n}"
+      }
+    ],
+    "params": {
+      "icon": "常态下显示的矢量图标。支持内置 PaneIcons 或业务 ImageVector。",
+      "label": "必填且不能只包含空白，作为无障碍操作名称和悬停提示。",
+      "modifier": "控制按钮位置、间距和焦点等属性。",
+      "enabled": "设为 false 时停止响应鼠标与键盘操作。",
+      "busy": "忙碌时用进度动画替换图标并阻止重复点击。",
+      "busyLabel": "忙碌状态的辅助说明与提示文字，默认显示处理中。",
+      "onClick": "按钮可用且空闲时，鼠标或键盘激活后执行此回调。"
+    },
+    "related": [
+      "PaneIcon",
+      "PaneButton"
+    ]
+  }
+}

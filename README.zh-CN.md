@@ -37,7 +37,7 @@ ktpane dev
 | `ktpane new hello --template minimal` | 从一个输入框和按钮开始，修改原生窗口标题。省略 `--template` 时使用此模板。 |
 | `ktpane new studio --template desktop` | 拖动分隔条、改变窗口宽度、切换主题，边编辑边看预览。 |
 | `ktpane new notes --template editor` | 编辑笔记、打开文本、另存为，试试关闭带未保存内容的窗口。已启用 `documents` 权限。 |
-| `ktpane new gallery --template showcase` | 在组件目录中搜索控件，切换列表和自适应网格，进入分栏页体验中英文输入。 |
+| `ktpane new gallery --template showcase` | 搜索 [组件目录](website/README.md) 里的 159 个组件，逐个体验交互、切换状态、查看和复制 Kotlin 示例。可拖动分栏或切换预设宽度。 |
 
 ![KtPane UI 组件目录，支持搜索、网格和列表视图](docs/ui-library.png)
 

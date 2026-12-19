@@ -1,0 +1,145 @@
+{
+  "PaneLineChart": {
+    "title": "折线图",
+    "summary": "按输入顺序连接等距的数据点，逐项查看数值与缺失记录。",
+    "advice": "按时间升序传入等间隔的观测值。采集暂停时保留该时刻，用 null 让折线断开。零次访问仍应传 0.0，便于在图上和数据表里区分这两种情况。",
+    "usage": "val visits = listOf(42, 67, 56, 85, 71).mapIndexed { i, n ->\n    PaneChartPoint(\"6/\" + (i + 1), n.toDouble())\n}\nPaneLineChart(visits, title = \"每日访问量\", unit = \"次\")",
+    "examples": [
+      {
+        "title": "核对缺失与零值",
+        "note": "十点没有访问，十二点未收到采样。逐点移动焦点并打开数据表，可分别读到零和缺失。",
+        "code": "val readings = listOf(18.0, 0.0, 31.0, null, 42.0, 25.0)\nval visits = readings.mapIndexed { i, value ->\n    PaneChartPoint((i + 9).toString() + \":00\", value)\n}\nPaneLineChart(visits, title = \"分时访问量\", unit = \"次\")"
+      },
+      {
+        "title": "让详情跟随选中日期",
+        "note": "把下标存到外层状态。鼠标悬停、键盘查点和点击表格行会同步更新当日详情。",
+        "code": "val visits = listOf(228, 346, 310, 529).mapIndexed { i, n ->\n    PaneChartPoint(\"6/\" + (i + 8), n.toDouble())\n}\nvar day by remember { mutableIntStateOf(0) }\nColumn {\n    PaneLineChart(visits, title = \"站点访问量\", selected = day) { day = it }\n    val notes = listOf(\"发布公告\", \"推送周报\", \"例行维护\", \"新版上线\")\n    PaneText(visits[day].label + \" 日志 · \" + notes[day])\n}"
+      },
+      {
+        "title": "切换请求状态",
+        "note": "等待数据时传入 loading，失败后显示错误原因。空列表代表查询已完成但没有匹配的记录。",
+        "code": "var state by remember { mutableIntStateOf(0) }\nColumn {\n    PaneTabs(listOf(\"成功\", \"加载中\", \"空数据\", \"失败\"), state) { state = it }\n    val visits = listOf(PaneChartPoint(\"周一\", 8.0), PaneChartPoint(\"周二\", 13.0))\n    PaneLineChart(if (state == 2) emptyList() else visits, title = \"访问次数\",\n        loading = state == 1, error = if (state == 3) \"无法读取访问日志\" else null)\n}"
+      }
+    ],
+    "params": {
+      "data": "按顺序排列的单序列观测值。label 为横轴标签，value 为有限数值或表示断点的 null。",
+      "modifier": "布局修饰符。默认占满可用宽度，过窄时改用可逐行选择的数据表。",
+      "title": "图表标题。留空时显示当前图形的名称。",
+      "unit": "读数和表格中的数值单位。缺失项只显示缺失提示。",
+      "height": "绘图区高度，默认 180 dp，最小 112 dp。标题和表格另占空间。",
+      "loading": "加载时隐藏旧数据并显示等待提示，优先于错误信息。",
+      "error": "非空时显示错误信息并隐藏图表。请求成功后传入 null。",
+      "selected": "从零开始的原始列表下标。省略时由图表维护选择，传入后请在 onSelect 中更新。",
+      "english": "设为 true 时内置操作提示、数据表按钮和状态说明使用英文。",
+      "onSelect": "悬停、点击、方向键或选择表格行时，返回该项在原始列表中的下标。"
+    },
+    "related": [
+      "PaneAreaChart",
+      "PaneBarChart"
+    ]
+  },
+  "PaneAreaChart": {
+    "title": "面积图",
+    "summary": "用曲线与基线之间的填充区域展示指标变化和目标差距。",
+    "advice": "净增、收支差额等指标适合以零为基线。对比目标时标明目标值，方便区分目标虚线与零线。缺失时段传入 null，避免把没有采样的区域填满。",
+    "usage": "val net = listOf(12, -4, 3, 18, 9).mapIndexed { i, value ->\n    PaneChartPoint((i + 1).toString() + \"月\", value.toDouble())\n}\nPaneAreaChart(net, title = \"门店净增\", unit = \"家\")",
+    "examples": [
+      {
+        "title": "对比零线与目标线",
+        "note": "切换到每日净增十人的目标，观察填充区域如何随基线改变。真实读数始终沿用原始数据。",
+        "code": "var target by remember { mutableStateOf(false) }\nval net = listOf(4, 16, -5, 0, 18, 9).mapIndexed { i, n ->\n    PaneChartPoint(\"6/\" + (i + 1), n.toDouble())\n}\nColumn {\n    PaneSwitch(target, \"对比每日净增 10 人的目标\") { target = it }\n    PaneAreaChart(net, title = \"订阅净增\", unit = \"人\",\n        baseline = if (target) 10.0 else 0.0)\n}"
+      },
+      {
+        "title": "保留暂停采集的时段",
+        "note": "十点的结算记录尚未到达。勾选补录后，原本断开的两段区域会重新连起来。",
+        "code": "var arrived by remember { mutableStateOf(false) }\nval cash = listOf(24.0, 16.0, if (arrived) -8.0 else null, -4.0, 9.0)\nColumn {\n    PaneCheckbox(arrived, \"已补录十点的结算记录\") { arrived = it }\n    PaneAreaChart(cash.mapIndexed { i, value ->\n        PaneChartPoint((i + 8).toString() + \":00\", value)\n    }, title = \"每小时收支差额\", unit = \"元\")\n}"
+      }
+    ],
+    "params": {
+      "data": "一组等距的观测值。每个 label 对应一个时刻，value 传 null 时折线和填充同时断开。",
+      "modifier": "布局修饰符。默认占满可用宽度，过窄时改用可逐行选择的数据表。",
+      "title": "图表标题。留空时显示当前图形的名称。",
+      "unit": "读数和表格中的数值单位。缺失项只显示缺失提示。",
+      "height": "绘图区高度，默认 180 dp，最小 112 dp。标题和表格另占空间。",
+      "loading": "加载时隐藏旧数据并显示等待提示，优先于错误信息。",
+      "error": "非空时显示错误信息并隐藏图表。请求成功后传入 null。",
+      "selected": "从零开始的原始列表下标。省略时由图表维护选择，传入后请在 onSelect 中更新。",
+      "english": "设为 true 时内置操作提示、数据表按钮和状态说明使用英文。",
+      "baseline": "填充区域的参考值，默认 0.0。传入其他有限值时另绘目标虚线，并保留零线。",
+      "onSelect": "悬停、点击、方向键或选择表格行时，返回该项在原始列表中的下标。"
+    },
+    "related": [
+      "PaneLineChart",
+      "PaneBarChart"
+    ]
+  },
+  "PaneBarChart": {
+    "title": "柱状图",
+    "summary": "比较不同类别的增减量，支持横向、纵向和同类分组。",
+    "advice": "类别名称较长时改用横向显示。多期对比时为同一类别复用相同的 label，用 series 标出不同月份。每组保持相同的系列顺序，方便逐项对照。",
+    "usage": "val changes = listOf(\n    PaneChartPoint(\"华东\", 36.0), PaneChartPoint(\"西南\", -12.0),\n    PaneChartPoint(\"华北\", 27.0)\n)\nPaneBarChart(changes, title = \"门店净增\", unit = \"家\")",
+    "examples": [
+      {
+        "title": "同一地区并排比较两个月",
+        "note": "标签相同的柱子自动归为一组。使用相同的系列名称，让各组里同一个月份保持相同的颜色。",
+        "code": "val channels = listOf(\n    PaneChartPoint(\"华东\", 26.0, \"上月\"),\n    PaneChartPoint(\"华东\", 35.0, \"本月\"),\n    PaneChartPoint(\"华北\", -8.0, \"上月\"),\n    PaneChartPoint(\"华北\", 12.0, \"本月\")\n)\nPaneBarChart(channels, title = \"各区门店净增\", unit = \"家\")"
+      },
+      {
+        "title": "长名称与窄侧栏",
+        "note": "横向排列为渠道名预留宽度。切换到窄侧栏后，数据表直接列出完整渠道名和数值。",
+        "code": "var narrow by remember { mutableStateOf(false) }\nval orders = listOf(\n    PaneChartPoint(\"企业客户续约\", 109.0),\n    PaneChartPoint(\"国际渠道合作伙伴\", 68.0),\n    PaneChartPoint(\"线下活动转介绍\", 135.0)\n)\nColumn {\n    PaneSwitch(narrow, \"窄侧栏\") { narrow = it }\n    PaneBarChart(orders, modifier = if (narrow) Modifier.width(176.dp) else Modifier,\n        title = \"渠道订单\", unit = \"单\", horizontal = true)\n}"
+      }
+    ],
+    "params": {
+      "data": "相同 label 归为一组，series 标明组内各柱所属的系列。负值向零线的另一侧延伸。",
+      "modifier": "布局修饰符。默认占满可用宽度，过窄时改用可逐行选择的数据表。",
+      "title": "图表标题。留空时显示当前图形的名称。",
+      "unit": "读数和表格中的数值单位。缺失项只显示缺失提示。",
+      "height": "绘图区高度，默认 180 dp，最小 112 dp。标题和表格另占空间。",
+      "loading": "加载时隐藏旧数据并显示等待提示，优先于错误信息。",
+      "error": "非空时显示错误信息并隐藏图表。请求成功后传入 null。",
+      "selected": "从零开始的原始列表下标。省略时由图表维护选择，传入后请在 onSelect 中更新。",
+      "english": "设为 true 时内置操作提示、数据表按钮和状态说明使用英文。",
+      "horizontal": "设为 true 时分类沿纵轴排列，柱子从零线向左或向右延伸。",
+      "onSelect": "悬停、点击、方向键或选择表格行时，返回该项在原始列表中的下标。"
+    },
+    "related": [
+      "PaneLineChart",
+      "PaneDonutChart"
+    ]
+  },
+  "PaneDonutChart": {
+    "title": "环形图",
+    "summary": "按可见类别计算占比，切换图例并核对各类的数值。",
+    "advice": "选择可相加且单位一致的非负数值。小扇区不易用鼠标命中时，可聚焦图形后按方向键，或打开数据表查看百分比。隐藏类别后，其余项按新的合计重新计算。",
+    "usage": "val disk = listOf(\n    PaneChartPoint(\"图片\", 480.0), PaneChartPoint(\"视频\", 295.0),\n    PaneChartPoint(\"文档\", 186.0)\n)\nPaneDonutChart(disk, title = \"空间占用\", unit = \"MB\")",
+    "examples": [
+      {
+        "title": "查看微小占比",
+        "note": "聚焦环形图后按 End 选中失败任务。即使占比低于千分之一，也可以从读数和数据表确认准确数量。",
+        "code": "val jobs = listOf(\n    PaneChartPoint(\"完成\", 9835.0),\n    PaneChartPoint(\"等待\", 164.0),\n    PaneChartPoint(\"失败\", 1.0)\n)\nPaneDonutChart(jobs, title = \"队列任务\", unit = \"项\")"
+      },
+      {
+        "title": "核对零合计与异常值",
+        "note": "总数为零时保留可读的原始记录并停止绘制扇区。收到负值时提示错误，避免显示误导性的占比。",
+        "code": "var state by remember { mutableIntStateOf(0) }\nColumn {\n    PaneTabs(listOf(\"正常\", \"尚未分配\", \"异常\"), state) { state = it }\n    val seats = listOf(\n        PaneChartPoint(\"设计\", if (state == 1) 0.0 else 18.0),\n        PaneChartPoint(\"开发\", listOf(42.0, 0.0, -2.0)[state])\n    )\n    PaneDonutChart(seats, title = \"团队席位\", unit = \"席\")\n}"
+      }
+    ],
+    "params": {
+      "data": "每项对应一个类别，value 为非负有限数值或 null。缺失项和隐藏项不计入可见合计。",
+      "modifier": "布局修饰符。默认占满可用宽度，过窄时改用可逐行选择的数据表。",
+      "title": "图表标题。留空时显示当前图形的名称。",
+      "unit": "读数和表格中的数值单位。缺失项只显示缺失提示。",
+      "height": "绘图区高度，默认 180 dp，最小 112 dp。标题和表格另占空间。",
+      "loading": "加载时隐藏旧数据并显示等待提示，优先于错误信息。",
+      "error": "非空时显示错误信息并隐藏图表。请求成功后传入 null。",
+      "selected": "从零开始的原始列表下标。省略时由图表维护选择，传入后请在 onSelect 中更新。",
+      "english": "设为 true 时内置操作提示、数据表按钮和状态说明使用英文。",
+      "onSelect": "悬停、点击、方向键或选择表格行时，返回该项在原始列表中的下标。"
+    },
+    "related": [
+      "PaneBarChart",
+      "PaneAreaChart"
+    ]
+  }
+}

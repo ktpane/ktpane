@@ -1,0 +1,293 @@
+{
+  "PanePlanet": {
+    "title": "经纬球面",
+    "summary": "在可旋转的球面上标记经纬坐标，查看不同地点。",
+    "advice": "适合表现服务节点的相对位置。组件只绘制经纬网和传入的点位，不含海岸线或地图瓦片。为地平线背面的点位提供列表入口，方便键盘用户直接定位。",
+    "usage": "val places = listOf(PanePlanetPoint(\"上海\", 31.23, 121.47))\nPanePlanet(places, selected = 0)",
+    "examples": [
+      {
+        "title": "切换服务区域",
+        "note": "选择城市会将视图中心移向该坐标。拖动球体或按方向键旋转，Home 可返回当前点位。",
+        "code": "val cities = listOf(\n    PanePlanetPoint(\"悉尼\", -33.87, 151.21),\n    PanePlanetPoint(\"上海\", 31.23, 121.47),\n    PanePlanetPoint(\"伦敦\", 51.51, -0.13)\n)\nvar selected by remember { mutableIntStateOf(1) }\nColumn(horizontalAlignment = Alignment.CenterHorizontally) {\n    PanePlanet(cities, selected = selected, label = \"服务区域\") { selected = it }\n    PaneTabs(cities.map { it.label }, selected) { selected = it }\n}"
+      },
+      {
+        "title": "选择观测点",
+        "note": "点击地平线以内的标记，或用 Tab 聚焦后按回车选择距离中心最近的可见点。下方显示选中地点。",
+        "code": "val points = listOf(\n    PanePlanetPoint(\"赤道\", 0.0, 0.0),\n    PanePlanetPoint(\"北纬 30 度\", 30.0, 0.0),\n    PanePlanetPoint(\"南纬 30 度\", -30.0, 0.0)\n)\nvar index by remember { mutableStateOf<Int?>(null) }\nColumn {\n    PanePlanet(points, diameter = 154.dp, selected = index) { index = it }\n    PaneText(index?.let { points[it].label } ?: \"请选择标记\")\n}"
+      }
+    ],
+    "params": {
+      "points": "PanePlanetPoint 列表，每项包含标签、纬度和经度。纬度限于正负 90 度，经度限于正负 180 度。",
+      "modifier": "设置球面容器位置和外边距。",
+      "diameter": "球面画布边长，默认 188.dp，最小 48.dp。",
+      "selected": "当前点位的零基索引，初始视角默认朝向首个点。",
+      "label": "辅助功能读取的球面名称。",
+      "onSelect": "点击标记或通过键盘选中可见点位时回传其索引。"
+    },
+    "related": [
+      "PaneTabs",
+      "PaneCarousel"
+    ]
+  },
+  "PaneRollingNumber": {
+    "title": "滚动数字",
+    "summary": "在整数更新时仅滚动发生变化的数字列，支持进位。",
+    "advice": "适用于库存件数和已处理条数。给最大值和单位预留空间，避免进位时挤压相邻内容。频繁变化的计数可先在业务层合并，减少动效时组件直接切换到新值。",
+    "usage": "var count by remember { mutableStateOf(99L) }\nColumn {\n    PaneRollingNumber(count, suffix = \" 件\")\n    PaneButton(\"增加\") { count++ }\n}",
+    "examples": [
+      {
+        "title": "调整库存",
+        "note": "数字以个位为基准。加减库存并跨过百位边界时，已有数字列仍然对应原来的数位。",
+        "code": "var stock by remember { mutableStateOf(101L) }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneRollingNumber(stock, suffix = \" 件\")\n    PaneButtonGroup(listOf(\"出库\", \"入库\"),\n        disabled = if (stock == 0L) setOf(0) else emptySet()) {\n        stock += if (it == 0) -1L else 1L\n    }\n}"
+      },
+      {
+        "title": "展示预算差额",
+        "note": "对负数保留符号。切换动画开关可以把不断更新的数值改为静态显示。",
+        "code": "var difference by remember { mutableStateOf(-50L) }\nvar motion by remember { mutableStateOf(false) }\nColumn {\n    PaneRollingNumber(difference, prefix = \"¥ \", animated = motion)\n    PaneSwitch(motion, \"滚动更新\") { motion = it }\n    PaneButton(\"切换盈亏\") { difference = -difference }\n}"
+      }
+    ],
+    "params": {
+      "value": "要显示的 Long 整数，支持负数。",
+      "modifier": "设置计数组的间距和位置。",
+      "prefix": "位于数字之前的固定文字，例如货币符号。",
+      "suffix": "位于数字之后的固定文字，例如单位。",
+      "animated": "是否启用滚动过渡，默认开启。系统减少动效时直接显示。"
+    },
+    "related": [
+      "PaneKpi",
+      "PaneStat"
+    ]
+  },
+  "PaneSoundwave": {
+    "title": "音量波形",
+    "summary": "将外部提供的音量值映射为一组动态或静态竖条。",
+    "advice": "组件只接收电平值，不请求录音权限，也不分析音频频谱。波形用于示意强弱，精确数值请在旁边直接列出。暂停或减少动效时仍能根据最新输入显示静态幅度。",
+    "usage": "PaneSoundwave(0.65f, label = \"播放音量\")",
+    "examples": [
+      {
+        "title": "模拟播放音量",
+        "note": "使用滑杆提供归一化的电平。数值为零时停止持续动画，波形回到基线。",
+        "code": "var level by remember { mutableFloatStateOf(.55f) }\nColumn {\n    PaneSoundwave(level, bars = 36)\n    PaneSlider(level, label = \"模拟电平\") { level = it }\n    PaneText((level * 100).toInt().toString() + \"%\")\n}"
+      },
+      {
+        "title": "固定电平预览",
+        "note": "固定竖条数量，切换动态与静态表示。适合没有真实音频输入的设备设置页。",
+        "code": "var playing by remember { mutableStateOf(false) }\nColumn {\n    PaneSoundwave(.9f, Modifier.width(186.dp), playing, bars = 12, label = \"试音\")\n    PaneSwitch(playing, \"动态预览\") { playing = it }\n}"
+      }
+    ],
+    "params": {
+      "level": "归一化的有限浮点数，显示值限制在 0 到 1。",
+      "modifier": "设置波形区域宽度、位置和间距。",
+      "playing": "是否播放波形动画，默认开启，系统减少动效时静态展示。",
+      "bars": "竖条数量，默认 28，允许 3 到 96。",
+      "label": "辅助功能读取的音量说明。"
+    },
+    "related": [
+      "PaneSlider",
+      "PaneProgress"
+    ]
+  },
+  "PaneThinkingOrbs": {
+    "title": "任务阶段指示",
+    "summary": "用不同粒子形状和文字区分检索、阅读、撰写与完成。",
+    "advice": "由真实任务状态驱动图形和描述，避免用户仅凭动画猜测进度。适合没有确定百分比的短阶段。完成时保持静态勾号，减少动效时每个阶段也有不同形状。",
+    "usage": "PaneThinkingOrbs(PaneThinkingState.Reading, \"正在阅读笔记\")",
+    "examples": [
+      {
+        "title": "分步演示摘要流程",
+        "note": "从检索、阅读、撰写切换到完成。用同一个索引更新图形和说明，完成状态自动停止动画。",
+        "code": "val labels = listOf(\"检索材料\", \"阅读原文\", \"撰写摘要\", \"完成\")\nvar index by remember { mutableIntStateOf(0) }\nColumn {\n    PaneThinkingOrbs(PaneThinkingState.entries[index], labels[index])\n    PaneButton(\"切换阶段\") { index = (index + 1) % labels.size }\n}"
+      },
+      {
+        "title": "在列表中节省空间",
+        "note": "小直径配合明确的阶段文字，关闭持续动画后也能分辨状态。",
+        "code": "var done by remember { mutableStateOf(false) }\nColumn {\n    val state = if (done) PaneThinkingState.Done else PaneThinkingState.Writing\n    PaneThinkingOrbs(state, if (done) \"摘要就绪\" else \"正在整理笔记\",\n        playing = false, diameter = 34.dp)\n    PaneSwitch(done, \"已完成\") { done = it }\n}"
+      }
+    ],
+    "params": {
+      "state": "PaneThinkingState 枚举，支持 Searching、Reading、Writing 和 Done。",
+      "label": "与任务阶段匹配的可读说明。",
+      "modifier": "调整图形和说明所在行的布局位置。",
+      "playing": "是否启用粒子动画，默认开启，完成或减少动效时静止。",
+      "diameter": "图形区域边长，默认 72.dp，最小 16.dp。"
+    },
+    "related": [
+      "PaneSpinner",
+      "PaneMicro"
+    ]
+  },
+  "PaneTiltCard": {
+    "title": "倾斜卡片",
+    "summary": "鼠标在卡片内移动时，让卡片朝指针方向轻微倾斜。",
+    "advice": "适合展示封面和静态摘要，给卡片四周留出余量，避免边角旋转后被裁切。不要把重要信息藏在悬停状态里。系统减少动效或手动关闭跟随时卡片保留平面展示。",
+    "usage": "PaneTiltCard(Modifier.padding(12.dp)) {\n    PaneText(\"海岸漫步\")\n    PaneBadge(\"12 张照片\")\n}",
+    "examples": [
+      {
+        "title": "切换专题预览",
+        "note": "开启后移动鼠标观察卡片角度。指针离开后恢复平直，预览内容始终可见。",
+        "code": "var follow by remember { mutableStateOf(true) }\nColumn {\n    PaneTiltCard(Modifier.padding(12.dp), enabled = follow) {\n        PaneText(\"灯塔之旅\", size = LocalPaneMetrics.current.title)\n        PaneText(\"第 4 期 · 2026 年春季\")\n    }\n    PaneSwitch(follow, \"跟随指针\") { follow = it }\n}"
+      },
+      {
+        "title": "调整最大倾角",
+        "note": "滑杆控制最大角度，将其拖至零时停止跟踪。卡片内部可使用普通 Compose 布局。",
+        "code": "var angle by remember { mutableFloatStateOf(8f) }\nColumn {\n    PaneTiltCard(Modifier.padding(12.dp), maxAngle = angle) {\n        PaneAvatar(\"Lin Yu\")\n        PaneText(\"Lin Yu · 摄影师\")\n    }\n    PaneSlider(angle, range = 0f..15f, label = \"最大角度\") { angle = it }\n}"
+      }
+    ],
+    "params": {
+      "modifier": "卡片外层的布局约束，建议保留少量空白。",
+      "enabled": "是否跟踪指针，默认开启，系统减少动效时保持平直。",
+      "maxAngle": "水平与垂直方向的最大倾角，单位为度，允许 0 到 20，默认 8。",
+      "content": "卡片内的 ColumnScope 内容。"
+    },
+    "related": [
+      "PaneCard",
+      "PaneAspectRatio"
+    ]
+  },
+  "PaneMicro": {
+    "title": "任务摘要",
+    "summary": "保留可折叠的任务状态，在原位置展开进度和操作。",
+    "advice": "适合导入队列和等待重试的后台任务。把进度与任务状态保存在组件外层，让用户收起细节后仍可查看摘要。没有可靠的完成比例时省略数值，只描述当前状态。",
+    "usage": "var open by remember { mutableStateOf(false) }\nPaneMicro(\"正在导入\", open, { open = it }, progress = .6f) {\n    PaneText(\"已处理 3 个文件，共 5 个\")\n}",
+    "examples": [
+      {
+        "title": "逐批更新导入进度",
+        "note": "摘要区保留百分比，展开可查看数量和操作按钮。收起再展开不会清除已处理批次。",
+        "code": "var done by remember { mutableIntStateOf(1) }\nvar open by remember { mutableStateOf(true) }\nval label = if (done == 4) \"全部导入\" else \"导入照片\"\nPaneMicro(label, open, { open = it }, progress = done / 4f) {\n    PaneText(\"第 \" + done + \" 批已完成\")\n    PaneButton(\"下一批\", enabled = done < 4) { done++ }\n}"
+      },
+      {
+        "title": "处理等待连接的队列",
+        "note": "任务暂时无法估算完成比例时省略进度。展开后可切换离线与重试状态。",
+        "code": "var open by remember { mutableStateOf(true) }\nvar offline by remember { mutableStateOf(true) }\nPaneMicro(if (offline) \"等待连接\" else \"连接已恢复\", open, { open = it }) {\n    PaneText(if (offline) \"两份文件等待同步。\" else \"队列已恢复处理。\")\n    PaneButton(if (offline) \"模拟重连\" else \"模拟离线\") { offline = !offline }\n}"
+      }
+    ],
+    "params": {
+      "label": "收起与展开时都能看到的任务名称或状态。",
+      "expanded": "当前是否展示任务详情。",
+      "onExpandedChange": "点击摘要或通过键盘激活后请求切换展开状态。",
+      "modifier": "设置任务卡片的尺寸和外边距。",
+      "progress": "可选有限浮点数，按 0 到 1 显示百分比和进度条。null 时隐藏。",
+      "content": "展开时显示的 ColumnScope 内容，可放状态说明和任务操作。"
+    },
+    "related": [
+      "PaneProgress",
+      "PaneProgressButton"
+    ]
+  },
+  "PaneKpi": {
+    "title": "趋势指标",
+    "summary": "在核心数值旁显示百分比变化，并用迷你折线展示趋势。",
+    "advice": "当前值、变化百分比和历史点位分别由业务层提供。变化的好坏取决于指标含义，耗时等指标可以设置越低越好。迷你折线适合观察走势，逐点核对时使用完整图表。",
+    "usage": "PaneKpi(\"本周访问\", \"1,240\", change = 12.4f,\n    history = listOf(930f, 1040f, 985f, 1240f))",
+    "examples": [
+      {
+        "title": "判断响应耗时",
+        "note": "同一个指标切换优化前后两组数据。设置越低越好，让负向变化采用有利颜色。",
+        "code": "var fast by remember { mutableStateOf(true) }\nColumn {\n    PaneSwitch(fast, \"启用缓存\") { fast = it }\n    PaneKpi(\"平均耗时\", if (fast) \"98 ms\" else \"116 ms\",\n        change = if (fast) -2f else 16f, lowerIsBetter = true,\n        history = if (fast) listOf(106f, 103f, 98f) else listOf(101f, 108f, 116f))\n}"
+      },
+      {
+        "title": "区分无数据与无变化",
+        "note": "没有对比数据时隐藏变化文字和折线。有历史但保持不变时，折线显示为水平线。",
+        "code": "var ready by remember { mutableStateOf(false) }\nColumn {\n    PaneSwitch(ready, \"已获得历史数据\") { ready = it }\n    PaneKpi(\"有效席位\", \"40\",\n        change = if (ready) 0f else null,\n        history = if (ready) List(7) { 40f } else emptyList())\n}"
+      }
+    ],
+    "params": {
+      "label": "指标名称或统计范围。",
+      "value": "当前值的格式化文字，可包含单位或缺失说明。",
+      "modifier": "调整卡片宽度和外边距。",
+      "change": "已经换算为百分数的有限数值，例如 12.5f 表示增长 12.5%。缺省时隐藏。",
+      "lowerIsBetter": "是否按下降有利来判断变化颜色，默认增长有利。",
+      "history": "按时间排序的有限数值列表。至少两个点才显示等间距的趋势线。"
+    },
+    "related": [
+      "PaneStat",
+      "PaneLineChart"
+    ]
+  },
+  "PaneAnimatedBadge": {
+    "title": "动态状态徽标",
+    "summary": "在任务状态变化时为徽标文字和颜色添加短过渡。",
+    "advice": "用简短文字表达状态，颜色用于补充含义。更新现有徽标的参数即可触发过渡，避免每次变更都重新创建组件。系统减少动效时直接显示新的状态文字。",
+    "usage": "var done by remember { mutableStateOf(false) }\nColumn {\n    PaneAnimatedBadge(if (done) \"已发送\" else \"排队中\",\n        tone = if (done) PaneBadgeTone.Success else PaneBadgeTone.Neutral)\n    PaneSwitch(done, \"发送完成\") { done = it }\n}",
+    "examples": [
+      {
+        "title": "提示同步失败",
+        "note": "在失败和恢复之间切换状态。失败时既显示文字说明，也使用危险色突出当前结果。",
+        "code": "var failed by remember { mutableStateOf(true) }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneAnimatedBadge(if (failed) \"同步失败\" else \"同步完成\",\n        tone = if (failed) PaneBadgeTone.Danger else PaneBadgeTone.Success)\n    PaneButton(if (failed) \"模拟重试\" else \"模拟失败\") { failed = !failed }\n}"
+      },
+      {
+        "title": "静态显示审核结果",
+        "note": "快速切换记录时关闭动效，确保新徽标直接出现，仍然保留可读的结果说明。",
+        "code": "var published by remember { mutableStateOf(false) }\nColumn {\n    PaneAnimatedBadge(if (published) \"已发布\" else \"审核中\",\n        tone = if (published) PaneBadgeTone.Success else PaneBadgeTone.Neutral,\n        animated = false)\n    PaneSwitch(published, \"通过审核\") { published = it }\n}"
+      }
+    ],
+    "params": {
+      "text": "当前状态的简短文字。",
+      "modifier": "设置徽标的位置和间距。",
+      "tone": "PaneBadgeTone 颜色语义，默认 Neutral，也可选 Success 或 Danger。",
+      "animated": "是否启用状态过渡，默认开启。系统减少动效时直接替换。"
+    },
+    "related": [
+      "PaneBadge",
+      "PaneMicro"
+    ]
+  },
+  "PaneCircularText": {
+    "title": "环形文字",
+    "summary": "将短文字沿圆环排列，在中心保留独立的内容区域。",
+    "advice": "适合短标题、活动印章和专辑封面。建议根据文字长度增加直径，并给持续旋转提供关闭入口。空间不足时改用普通正文，重要信息应放在圆环之外。",
+    "usage": "PaneCircularText(\"FIELD NOTES · 2026 · \", playing = false) {\n    PaneAvatar(\"Field Notes\")\n}",
+    "examples": [
+      {
+        "title": "转动专题印章",
+        "note": "让文字绕中心的静态标识旋转。关闭旋转后仍保留环形排列，系统减少动效时同样保持静态。",
+        "code": "var play by remember { mutableStateOf(true) }\nColumn(horizontalAlignment = Alignment.CenterHorizontally) {\n    PaneCircularText(\"森 林 笔 记 · 2026 · \", playing = play) {\n        PaneBadge(\"04\")\n    }\n    PaneSwitch(play, \"旋转\") { play = it }\n}"
+      },
+      {
+        "title": "切换唱片转向",
+        "note": "传入较大的直径给字形留出间隔，改变方向只影响外圈，中心内容不跟随旋转。",
+        "code": "var right by remember { mutableStateOf(false) }\nColumn(horizontalAlignment = Alignment.CenterHorizontally) {\n    PaneCircularText(\"CITY SOUNDS · VOL 02 · \", diameter = 168.dp, clockwise = right) {\n        PaneText(\"02\", size = LocalPaneMetrics.current.title)\n    }\n    PaneSwitch(right, \"顺时针\") { right = it }\n}"
+      }
+    ],
+    "params": {
+      "text": "沿圆环排列的短文字，过长时退回普通文字展示。",
+      "modifier": "设置圆环外部间距和布局位置。",
+      "diameter": "圆环边长，默认 142.dp，最小 48.dp。",
+      "playing": "是否启用旋转，默认开启，系统减少动效时静止。",
+      "clockwise": "是否顺时针转动，默认开启。",
+      "content": "可选的 BoxScope 中心内容，占圆环直径的一半，空间不足改用正文时不显示。"
+    },
+    "related": [
+      "PaneAvatar",
+      "PaneBadge"
+    ]
+  },
+  "PaneMarquee": {
+    "title": "滚动文字",
+    "summary": "在单行空间不足时横向滚动，悬停或聚焦时显示全文。",
+    "advice": "适合受限宽度内的非关键公告。内容能放下时保持静止，开启滚动后也应保留手动停止入口。暂停时文字会自动换行，请让容器高度随内容变化。",
+    "usage": "PaneMarquee(\"工作室周三全天开放，周末请提前预约。\",\n    Modifier.width(180.dp))",
+    "examples": [
+      {
+        "title": "提供阅读开关",
+        "note": "用户关闭滚动时完整文本会自动换行。鼠标悬停和键盘聚焦也会临时切换到静态阅读。",
+        "code": "var scroll by remember { mutableStateOf(true) }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneMarquee(\"城市漫步摄影展 · 开放时间 09:00 至 18:00，周一闭馆。\",\n        Modifier.width(214.dp), playing = scroll)\n    PaneSwitch(scroll, \"滚动显示\") { scroll = it }\n}"
+      },
+      {
+        "title": "调整横向滚动速度",
+        "note": "不同的速度适合短标题与较长公告。选择慢速后观察长行的移动速度变化。",
+        "code": "var slow by remember { mutableStateOf(false) }\nColumn {\n    PaneMarquee(\"本周精选 · 山中小路 · 沿海公路 · 湖畔落日 · 雨后街道\",\n        Modifier.width(198.dp), speed = if (slow) 22.dp else 56.dp)\n    PaneSwitch(slow, \"慢速阅读\") { slow = it }\n}"
+      }
+    ],
+    "params": {
+      "text": "要完整展示的文字，只有宽度不足时才会滚动。",
+      "modifier": "设置可用宽度和间距，宜允许高度自适应。",
+      "playing": "是否允许滚动，默认为 true，系统减少动效或聚焦时显示静态全文。",
+      "speed": "每秒水平移动距离，默认 36.dp，必须是正的有限值。"
+    },
+    "related": [
+      "PaneText",
+      "PaneMarker"
+    ]
+  }
+}

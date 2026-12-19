@@ -1,0 +1,103 @@
+{
+  "PaneSelectionMode": {
+    "title": "批量选择",
+    "summary": "把键盘焦点和选中状态分开，在筛选列表中连续选择或逐项切换。",
+    "advice": "用稳定且唯一的 ID 作为列表项，展示名称由 label 提供。普通点击替换当前可见的选择，Shift 点击扩展范围，Ctrl 或 ⌘ 点击切换单项。上下键单独移动焦点，空格切换当前项。Ctrl 或 ⌘ 加 A 全选可见项，Esc 仅清空可见项。删除记录时由调用方同步清理已删除的 ID。",
+    "usage": "val rows = listOf(\"首页\", \"组件\", \"模板\")\nvar chosen by remember { mutableStateOf(setOf(\"组件\")) }\nPaneSelectionMode(rows, chosen) { chosen = it }",
+    "examples": [
+      {
+        "title": "筛选后保留选择",
+        "note": "打开筛选后，之前选中的“行程”会隐藏。再点选一份笔记，关闭筛选，检查两项是否都在选中集合中。",
+        "code": "val rows = listOf(\"笔记 01\", \"行程\", \"笔记 02\", \"清单\")\nvar notes by remember { mutableStateOf(false) }\nvar chosen by remember { mutableStateOf(setOf(\"行程\")) }\nval visible = rows.filter { !notes || it.startsWith(\"笔记\") }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneSwitch(notes, \"只看笔记\") { notes = it }\n    PaneSelectionMode(visible, chosen) { chosen = it }\n    PaneText(\"共选中 ${chosen.size} 项，隐藏 ${(chosen - visible.toSet()).size} 项\")\n}"
+      },
+      {
+        "title": "同名记录与范围选择",
+        "note": "两条“初稿”有不同的 ID。选中第一项后按住 Shift 点击第三项，再按住 Ctrl 或 ⌘ 点击中间项，查看选中的 ID。",
+        "code": "val names = mapOf(12 to \"初稿\", 21 to \"审阅\", 28 to \"初稿\", 32 to \"发布\")\nvar chosen by remember { mutableStateOf(emptySet<Int>()) }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneSelectionMode(names.keys.toList(), chosen,\n        label = { id -> \"#$id  ${names[id]}\" }) { chosen = it }\n    PaneText(\"已选 ID  \" + chosen.sorted().joinToString())\n    PaneButton(\"清除全部\", enabled = chosen.isNotEmpty()) { chosen = emptySet() }\n}"
+      }
+    ],
+    "params": {
+      "items": "当前可见的项，按界面顺序传入，值必须唯一。",
+      "selected": "调用方持有的完整选中集合，可包含已被筛选隐藏的项。",
+      "modifier": "控制整个组件的尺寸、间距或位置。",
+      "label": "把稳定项转换为显示名称，允许同名。",
+      "enabled": "关闭后禁止鼠标和键盘选择。",
+      "emptyText": "没有可见项时显示的文案。",
+      "onSelectionChange": "回传新的完整选中集合，保留当前列表外的值。"
+    },
+    "related": [
+      "PaneCheckbox",
+      "PaneMultiSelect",
+      "PaneSortable"
+    ]
+  },
+  "PaneTagInput": {
+    "title": "标签输入",
+    "summary": "输入或粘贴多个标签，自动去除空白并提示重复项。点击已添加的标签即可移除。",
+    "advice": "回车或添加按钮提交单项，逗号、分号、顿号、换行和制表符可分隔一批标签。输入法组词期间暂停解析。重复比较忽略大小写，保留首次拼写。超过上限时整批保留在草稿中，删减后再提交。输入框为空时按退格删除最后一项。",
+    "usage": "var tags by remember { mutableStateOf(listOf(\"旅行\", \"摄影\")) }\nPaneTagInput(tags) { tags = it }",
+    "examples": [
+      {
+        "title": "批量粘贴与去重",
+        "note": "试着粘贴 Kotlin,Tauri，Wasm，kotlin。组件跳过已有标签及本批次内的重复项，留下不重复的值。",
+        "code": "val draft = remember { TextFieldState() }\nvar tags by remember { mutableStateOf(listOf(\"Kotlin\")) }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneTagInput(tags, draft = draft) { tags = it }\n    PaneButton(\"填入一组标签\", enabled = draft.composition == null) {\n        draft.edit { replace(0, length, \"Kotlin,Tauri，Wasm，kotlin\") }\n    }\n}"
+      },
+      {
+        "title": "用斜线输入分类",
+        "note": "最多保留三项。输入 路线/餐厅/书店 后先移除一项旧标签，再点添加。原先超额的草稿仍然可以编辑。",
+        "code": "var tags by remember { mutableStateOf(listOf(\"景点\")) }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneText(\"分类  ${tags.size} / 3\")\n    PaneTagInput(tags, separators = \"/\", maxTags = 3,\n        placeholder = \"用斜线分隔\", addLabel = \"添加\") { tags = it }\n}"
+      }
+    ],
+    "params": {
+      "tags": "已确认的标签列表，按展示顺序传入。",
+      "modifier": "控制整个组件的尺寸、间距或位置。",
+      "draft": "保管草稿文本、选区和输入法组词状态，可由外部持有。",
+      "separators": "任一字符都可分隔标签。传空字符串时仅手动提交。",
+      "maxTags": "允许保留的标签总数，必须为非负整数。",
+      "enabled": "关闭后不能编辑、添加或移除。",
+      "placeholder": "空草稿提示及输入框的辅助功能名称。",
+      "addLabel": "提交当前草稿的按钮文字。",
+      "removeLabel": "移除标签的辅助功能名称前缀。",
+      "duplicateLabel": "跳过重复标签时的提示前缀。",
+      "limitLabel": "整批提交将超过总数时的提示前缀。",
+      "onTagsChange": "新增或移除后回传完整有序列表。"
+    },
+    "related": [
+      "PaneChip",
+      "PaneTextField",
+      "PaneMultiSelect"
+    ]
+  },
+  "PaneSortable": {
+    "title": "列表排序",
+    "summary": "拖动左侧手柄预览顺序，松开后提交，也可以用键盘或行尾按钮移动。",
+    "advice": "适合可在一屏内查看的短列表。用每项的唯一 ID 维持身份，拖动时相邻项会让出位置，按 Esc 可取消。用 Tab 聚焦手柄后，上下键逐行移动，Home 和 End 移到开头或末尾。若需要撤销，请在写入新顺序前保留旧列表。",
+    "usage": "var steps by remember { mutableStateOf(listOf(\"撰写\", \"校对\", \"发布\")) }\nPaneSortable(steps) { steps = it }",
+    "examples": [
+      {
+        "title": "按 ID 保存顺序",
+        "note": "移动分区后，下面显示的是用于保存的 ID 顺序。两份同名附录始终保持各自身份。",
+        "code": "val titles = mapOf(8 to \"正文\", 12 to \"附录\", 24 to \"附录\")\nvar order by remember { mutableStateOf(titles.keys.toList()) }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneSortable(order, label = { id -> \"${titles[id]}  #$id\" }) { order = it }\n    PaneText(\"保存顺序  \" + order.joinToString(\" → \"))\n}"
+      },
+      {
+        "title": "锁定发布顺序",
+        "note": "调整顺序后锁定列表，手柄、方向键及上下移按钮都会停用。解锁后可以继续修改。",
+        "code": "var order by remember { mutableStateOf(listOf(\"头图\", \"简介\", \"目录\", \"正文\")) }\nvar locked by remember { mutableStateOf(false) }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneSwitch(locked, \"锁定顺序\") { locked = it }\n    PaneSortable(order, enabled = !locked) { order = it }\n}"
+      }
+    ],
+    "params": {
+      "items": "待排序的有序列表，值必须唯一。",
+      "modifier": "控制整个组件的尺寸、间距或位置。",
+      "label": "把列表项转换为显示名称，可用稳定 ID 区分同名记录。",
+      "enabled": "关闭后禁止拖动、按键及按钮排序。",
+      "moveUpLabel": "上移按钮的辅助功能名称前缀。",
+      "moveDownLabel": "下移按钮的辅助功能名称前缀。",
+      "onReorder": "松开拖动或移动一项时回传全新的有序列表，取消拖动时不触发。"
+    },
+    "related": [
+      "PaneSelectionMode",
+      "PaneList",
+      "PaneListItem"
+    ]
+  }
+}

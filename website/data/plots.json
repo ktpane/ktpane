@@ -1,0 +1,280 @@
+{
+  "PaneScatterChart": {
+    "title": "散点图",
+    "summary": "对比两个数值指标，逐个查看每个样本的横纵坐标。",
+    "advice": "横纵轴表示独立指标。为每个点提供可辨认的标签和单位，便于读数。缺失的纵坐标用 null 表示，该点仍可在表格和键盘导航中查看。",
+    "usage": "val pages = listOf(\n    PanePlotPoint(\"首页\", 110.0, 520.0), PanePlotPoint(\"文档\", 165.0, 410.0),\n    PanePlotPoint(\"搜索\", 230.0, 289.0)\n)\nPaneScatterChart(pages, title = \"耗时与访问量\", xUnit = \"ms\", unit = \"次\")",
+    "examples": [
+      {
+        "title": "对照构建时长与产物大小",
+        "note": "同一类构建可同时记录耗时和包体大小。通过选中回调在外层标记对应的构建。",
+        "code": "val jobs = listOf(PanePlotPoint(\"开发版\", 42.0, 24.0),\n    PanePlotPoint(\"测试版\", 75.0, 18.0), PanePlotPoint(\"发布版\", 120.0, 11.0))\nvar selected by remember { mutableIntStateOf(0) }\nColumn {\n    PaneScatterChart(jobs, title = \"构建时长与包体\", xUnit = \"秒\", unit = \"MB\",\n        selected = selected) { selected = it }\n    PaneText(\"已选择 \" + jobs[selected].label)\n}"
+      },
+      {
+        "title": "待补录的访问数据",
+        "note": "未收到访问量时保留页面名称和加载时间。打开表格查看缺失项，再模拟补录。",
+        "code": "var ready by remember { mutableStateOf(false) }\nColumn {\n    PaneCheckbox(ready, \"补录详情页\") { ready = it }\n    val visits = listOf(PanePlotPoint(\"首页\", 90.0, 301.0),\n        PanePlotPoint(\"详情\", 130.0, if (ready) 176.0 else null))\n    PaneScatterChart(visits, xUnit = \"ms\", unit = \"次\")\n}"
+      }
+    ],
+    "params": {
+      "data": "PanePlotPoint 的 label 标识样本，x 和 y 为坐标，y 可缺失，忽略 size。",
+      "modifier": "图表整体布局。空间不足时改用可逐行选择的数据表。",
+      "title": "图表标题。留空时使用当前图形名称。",
+      "unit": "为读数和数据表中的数值附加单位。",
+      "height": "绘图区域的高度，默认 210 dp。标题、读数与展开的表格另占空间。",
+      "loading": "设为 true 时显示加载提示并隐藏原有读数。",
+      "error": "提供错误消息以显示失败状态，恢复时传入 null。",
+      "selected": "传入原始列表下标以控制选中项。省略时在组件内维护，首项下标为 0。",
+      "english": "内置提示与按钮是否使用英文。",
+      "xUnit": "横坐标 X 的单位，纵坐标 Y 使用 unit。",
+      "onSelect": "指针、方向键或数据表选中项目时返回原始数据下标。"
+    },
+    "related": [
+      "PaneBubbleChart",
+      "PaneLineChart"
+    ]
+  },
+  "PaneBubbleChart": {
+    "title": "气泡图",
+    "summary": "通过横纵坐标与圆形面积同时比较三个业务指标。",
+    "advice": "为气泡规模选择非负数值。图上面积与规模成正比，零规模只留空心标记。遇到重叠样本时，通过方向键或数据表逐项核对各指标。",
+    "usage": "val channels = listOf(\n    PanePlotPoint(\"搜索\", 12.0, 8.0, 180.0),\n    PanePlotPoint(\"推荐\", 21.0, 13.0, 75.0)\n)\nPaneBubbleChart(channels, xUnit = \"元\", unit = \"%\", sizeUnit = \"人\")",
+    "examples": [
+      {
+        "title": "按团队人数比较项目",
+        "note": "开发天数为横轴，完成率为纵轴，气泡面积表示投入人数。",
+        "code": "val projects = listOf(\n    PanePlotPoint(\"文档\", 7.0, 90.0, 3.0),\n    PanePlotPoint(\"客户端\", 24.0, 52.0, 12.0),\n    PanePlotPoint(\"网站\", 14.0, 75.0, 6.0)\n)\nPaneBubbleChart(projects, title = \"工期与进度\", xUnit = \"天\", unit = \"%\", sizeUnit = \"人\")"
+      },
+      {
+        "title": "区分零订单与无效记录",
+        "note": "零订单保留位置。切换异常值后，图表会明确提示规模不能为负数。",
+        "code": "var invalid by remember { mutableStateOf(false) }\nColumn {\n    PaneSwitch(invalid, \"模拟负订单量\") { invalid = it }\n    val channels = listOf(PanePlotPoint(\"搜索\", 8.0, 6.0, 38.0),\n        PanePlotPoint(\"社区\", 12.0, 0.0, if (invalid) -1.0 else 0.0))\n    PaneBubbleChart(channels, xUnit = \"元\", unit = \"%\", sizeUnit = \"单\")\n}"
+      }
+    ],
+    "params": {
+      "data": "PanePlotPoint 的 x、y 决定位置，size 决定面积。size 必须是非负有限值。",
+      "modifier": "图表整体布局。空间不足时改用可逐行选择的数据表。",
+      "title": "图表标题。留空时使用当前图形名称。",
+      "unit": "为读数和数据表中的数值附加单位。",
+      "height": "绘图区域的高度，默认 210 dp。标题、读数与展开的表格另占空间。",
+      "loading": "设为 true 时显示加载提示并隐藏原有读数。",
+      "error": "提供错误消息以显示失败状态，恢复时传入 null。",
+      "selected": "传入原始列表下标以控制选中项。省略时在组件内维护，首项下标为 0。",
+      "english": "内置提示与按钮是否使用英文。",
+      "xUnit": "横坐标 X 的计量单位。",
+      "sizeUnit": "气泡面积所对应的规模单位。",
+      "onSelect": "指针、方向键或数据表选中项目时返回原始数据下标。"
+    },
+    "related": [
+      "PaneScatterChart",
+      "PaneBarChart"
+    ]
+  },
+  "PaneHeatmapChart": {
+    "title": "热力图",
+    "summary": "通过行列交叉处的深浅比较数据密度，标明缺失值。",
+    "advice": "把每行和每列都命名清楚。每对行列坐标只能提供一个数据点。零值以浅色显示，空值使用斜线，方向键可以沿行列定位单元格。",
+    "usage": "val slots = listOf(\n    PaneChartPoint(\"上午\", 9.0, \"周一\"), PaneChartPoint(\"下午\", 15.0, \"周一\"),\n    PaneChartPoint(\"上午\", 3.0, \"周二\"), PaneChartPoint(\"下午\", 8.0, \"周二\")\n)\nPaneHeatmapChart(slots, title = \"工单数量\", unit = \"单\")",
+    "examples": [
+      {
+        "title": "对照机房温差",
+        "note": "正负偏差分别用不同颜色显示。零值和未采集的格子有不同标记。",
+        "code": "val temps = listOf(\n    PaneChartPoint(\"A 区\", -2.0, \"一层\"), PaneChartPoint(\"B 区\", 3.0, \"一层\"),\n    PaneChartPoint(\"A 区\", 0.0, \"二层\"), PaneChartPoint(\"B 区\", null, \"二层\")\n)\nPaneHeatmapChart(temps, title = \"相对目标温差\", unit = \"°C\")"
+      },
+      {
+        "title": "发现重复上报",
+        "note": "当同一台设备在同一时段有多条记录时，先处理重复数据再绘制。",
+        "code": "var repeated by remember { mutableStateOf(false) }\nColumn {\n    PaneCheckbox(repeated, \"重复上报\") { repeated = it }\n    val item = PaneChartPoint(\"10:00\", 36.0, \"设备 A\")\n    val data = listOf(item, item.copy(label = \"11:00\", value = 28.0))\n    PaneHeatmapChart(if (repeated) data + item else data, unit = \"次\")\n}"
+      }
+    ],
+    "params": {
+      "data": "每个 PaneChartPoint 的 series 为行、label 为列，value 是该格数值。相同坐标不可重复。",
+      "modifier": "图表整体布局。空间不足时改用可逐行选择的数据表。",
+      "title": "图表标题。留空时使用当前图形名称。",
+      "unit": "为读数和数据表中的数值附加单位。",
+      "height": "绘图区域的高度，默认 210 dp。标题、读数与展开的表格另占空间。",
+      "loading": "设为 true 时显示加载提示并隐藏原有读数。",
+      "error": "提供错误消息以显示失败状态，恢复时传入 null。",
+      "selected": "传入原始列表下标以控制选中项。省略时在组件内维护，首项下标为 0。",
+      "english": "内置提示与按钮是否使用英文。",
+      "onSelect": "指针、方向键或数据表选中项目时返回原始数据下标。"
+    },
+    "related": [
+      "PaneBarChart",
+      "PaneScatterChart"
+    ]
+  },
+  "PaneWaterfallChart": {
+    "title": "瀑布图",
+    "summary": "按顺序累加增量，查看每一步变化及对应的累计值。",
+    "advice": "将期初值作为第一项，后续传入各步增减量。缺失记录不参与累计，该处也不会连线。存在漏报时，表格中的累计仅代表已知项目之和。",
+    "usage": "val flow = listOf(\n    PaneChartPoint(\"期初\", 280.0), PaneChartPoint(\"采购\", -95.0),\n    PaneChartPoint(\"销售\", 145.0)\n)\nPaneWaterfallChart(flow, title = \"现金流\", unit = \"元\")",
+    "examples": [
+      {
+        "title": "查看库存进出",
+        "note": "调拨量从当前库存中扣除。开关模拟额外发货，检查累计值能否跨越零线。",
+        "code": "var extra by remember { mutableStateOf(false) }\nColumn {\n    PaneSwitch(extra, \"追加发货\") { extra = it }\n    val stock = listOf(PaneChartPoint(\"期初\", 40.0), PaneChartPoint(\"到货\", 24.0),\n        PaneChartPoint(\"发货\", if (extra) -72.0 else -28.0))\n    PaneWaterfallChart(stock, title = \"库存变化\", unit = \"件\")\n}"
+      },
+      {
+        "title": "留出待核对的收支",
+        "note": "缺失记录保留原位置，后续累计基于目前已知的增量计算。",
+        "code": "val amounts = listOf(PaneChartPoint(\"余额\", 120.0),\n    PaneChartPoint(\"退款\", null), PaneChartPoint(\"回款\", 36.0))\nPaneWaterfallChart(amounts, title = \"已核对金额\", unit = \"元\")"
+      }
+    ],
+    "params": {
+      "data": "每个 PaneChartPoint 的 value 是相对前一步的增量。正数增加，负数减少，null 留空。",
+      "modifier": "图表整体布局。空间不足时改用可逐行选择的数据表。",
+      "title": "图表标题。留空时使用当前图形名称。",
+      "unit": "为读数和数据表中的数值附加单位。",
+      "height": "绘图区域的高度，默认 210 dp。标题、读数与展开的表格另占空间。",
+      "loading": "设为 true 时显示加载提示并隐藏原有读数。",
+      "error": "提供错误消息以显示失败状态，恢复时传入 null。",
+      "selected": "传入原始列表下标以控制选中项。省略时在组件内维护，首项下标为 0。",
+      "english": "内置提示与按钮是否使用英文。",
+      "onSelect": "指针、方向键或数据表选中项目时返回原始数据下标。"
+    },
+    "related": [
+      "PaneBarChart",
+      "PaneAreaChart"
+    ]
+  },
+  "PanePieChart": {
+    "title": "饼图",
+    "summary": "用扇区角度比较各类别占总量的比例和原始数量。",
+    "advice": "输入单位一致且互斥的类别。零合计时保留原始记录，避免显示虚构占比。小扇区不易直接选中时，使用方向键或展开数据表。",
+    "usage": "val plans = listOf(PaneChartPoint(\"个人\", 125.0),\n    PaneChartPoint(\"团队\", 75.0), PaneChartPoint(\"企业\", 24.0))\nPanePieChart(plans, title = \"订阅方案\", unit = \"份\")",
+    "examples": [
+      {
+        "title": "检查尚未分配的席位",
+        "note": "所有记录均为零时不绘制扇区。分配席位后再比较各组占比。",
+        "code": "var ready by remember { mutableStateOf(false) }\nColumn {\n    PaneSwitch(ready, \"已分配\") { ready = it }\n    val seats = listOf(PaneChartPoint(\"研发\", if (ready) 24.0 else 0.0),\n        PaneChartPoint(\"运营\", if (ready) 8.0 else 0.0))\n    PanePieChart(seats, title = \"已分配席位\", unit = \"席\")\n}"
+      },
+      {
+        "title": "定位少量异常任务",
+        "note": "聚焦后按 End 跳到最后一项，查看不足千分之一的占比和准确数量。",
+        "code": "val jobs = listOf(PaneChartPoint(\"完成\", 6249.0),\n    PaneChartPoint(\"等待\", 123.0), PaneChartPoint(\"失败\", 1.0))\nPanePieChart(jobs, title = \"任务状态\", unit = \"个\")"
+      }
+    ],
+    "params": {
+      "data": "PaneChartPoint 提供分类名称与非负数值。缺失项不参与分母。",
+      "modifier": "图表整体布局。空间不足时改用可逐行选择的数据表。",
+      "title": "图表标题。留空时使用当前图形名称。",
+      "unit": "为读数和数据表中的数值附加单位。",
+      "height": "绘图区域的高度，默认 210 dp。标题、读数与展开的表格另占空间。",
+      "loading": "设为 true 时显示加载提示并隐藏原有读数。",
+      "error": "提供错误消息以显示失败状态，恢复时传入 null。",
+      "selected": "传入原始列表下标以控制选中项。省略时在组件内维护，首项下标为 0。",
+      "english": "内置提示与按钮是否使用英文。",
+      "onSelect": "指针、方向键或数据表选中项目时返回原始数据下标。"
+    },
+    "related": [
+      "PaneDonutChart",
+      "PaneFunnelChart"
+    ]
+  },
+  "PaneRadarChart": {
+    "title": "雷达图",
+    "summary": "在同一量表上对照多个维度，找出表现较弱的指标。",
+    "advice": "每项指标必须采用相同范围和方向。跨版本比较时传固定的 axisMax。缺失评分会断开相邻线段并取消填充，避免误读为零分。",
+    "usage": "val scores = listOf(PaneChartPoint(\"速度\", 86.0), PaneChartPoint(\"稳定\", 94.0),\n    PaneChartPoint(\"搜索\", 72.0), PaneChartPoint(\"指引\", 65.0))\nPaneRadarChart(scores, title = \"体验评分\", axisMax = 100.0)",
+    "examples": [
+      {
+        "title": "补录缺失的评分",
+        "note": "补录之前只保留已有观测点和连续线段，补齐之后再封闭图形。",
+        "code": "var done by remember { mutableStateOf(false) }\nColumn {\n    PaneSwitch(done, \"补录文档评分\") { done = it }\n    val data = listOf(PaneChartPoint(\"设计\", 4.0), PaneChartPoint(\"性能\", 3.0),\n        PaneChartPoint(\"文档\", if (done) 4.5 else null), PaneChartPoint(\"易用\", 5.0))\n    PaneRadarChart(data, axisMax = 5.0, unit = \"分\")\n}"
+      },
+      {
+        "title": "验证评分量表",
+        "note": "最高分不能超出声明的上限。更换量表后检查错误提示和各轴位置。",
+        "code": "var wrong by remember { mutableStateOf(false) }\nColumn {\n    PaneSwitch(wrong, \"使用五分上限\") { wrong = it }\n    val data = listOf(PaneChartPoint(\"支持\", 7.0),\n        PaneChartPoint(\"外观\", 9.0), PaneChartPoint(\"效率\", 8.0))\n    PaneRadarChart(data, axisMax = if (wrong) 5.0 else 10.0)\n}"
+      }
+    ],
+    "params": {
+      "data": "每个 PaneChartPoint 对应一根轴，需要至少三项指标，数值必须非负。",
+      "modifier": "图表整体布局。空间不足时改用可逐行选择的数据表。",
+      "title": "图表标题。留空时使用当前图形名称。",
+      "unit": "为读数和数据表中的数值附加单位。",
+      "height": "绘图区域的高度，默认 210 dp。标题、读数与展开的表格另占空间。",
+      "loading": "设为 true 时显示加载提示并隐藏原有读数。",
+      "error": "提供错误消息以显示失败状态，恢复时传入 null。",
+      "selected": "传入原始列表下标以控制选中项。省略时在组件内维护，首项下标为 0。",
+      "english": "内置提示与按钮是否使用英文。",
+      "axisMax": "所有轴共同使用的正数上限，不能低于最高分。省略时取最高值，全零时取 1。",
+      "onSelect": "指针、方向键或数据表选中项目时返回原始数据下标。"
+    },
+    "related": [
+      "PaneBarChart",
+      "PaneAreaChart"
+    ]
+  },
+  "PaneFunnelChart": {
+    "title": "漏斗图",
+    "summary": "按阶段展示逐步减少的人数及相对于首阶段的转化率。",
+    "advice": "同一批用户在后续阶段的人数不能超过前一阶段。每项百分比都用首阶段人数作为分母。若存在重复进入或并行分支，需要先统一统计口径。",
+    "usage": "val users = listOf(PaneChartPoint(\"浏览\", 900.0),\n    PaneChartPoint(\"注册\", 540.0), PaneChartPoint(\"付费\", 108.0))\nPaneFunnelChart(users, title = \"注册转化\", unit = \"人\")",
+    "examples": [
+      {
+        "title": "比较活动与常规用户",
+        "note": "切换不同来源的用户群体，核对各阶段相对于浏览总人数的比例。",
+        "code": "var event by remember { mutableStateOf(false) }\nColumn {\n    PaneSwitch(event, \"活动用户\") { event = it }\n    val users = listOf(PaneChartPoint(\"浏览\", 200.0),\n        PaneChartPoint(\"注册\", if (event) 172.0 else 96.0),\n        PaneChartPoint(\"订阅\", if (event) 81.0 else 34.0))\n    PaneFunnelChart(users, unit = \"人\")\n}"
+      },
+      {
+        "title": "检查异常统计",
+        "note": "模拟重复统计造成后续人数上升。更正后重新绘制漏斗。",
+        "code": "var duplicate by remember { mutableStateOf(true) }\nColumn {\n    PaneCheckbox(duplicate, \"重复计算签收\") { duplicate = it }\n    val orders = listOf(PaneChartPoint(\"下单\", 120.0),\n        PaneChartPoint(\"发货\", 94.0), PaneChartPoint(\"签收\", if (duplicate) 102.0 else 86.0))\n    PaneFunnelChart(orders, unit = \"单\")\n}"
+      }
+    ],
+    "params": {
+      "data": "PaneChartPoint 的 label 表示阶段，value 是非负且不递增的数量。首阶段须大于零。",
+      "modifier": "图表整体布局。空间不足时改用可逐行选择的数据表。",
+      "title": "图表标题。留空时使用当前图形名称。",
+      "unit": "为读数和数据表中的数值附加单位。",
+      "height": "绘图区域的高度，默认 210 dp。标题、读数与展开的表格另占空间。",
+      "loading": "设为 true 时显示加载提示并隐藏原有读数。",
+      "error": "提供错误消息以显示失败状态，恢复时传入 null。",
+      "selected": "传入原始列表下标以控制选中项。省略时在组件内维护，首项下标为 0。",
+      "english": "内置提示与按钮是否使用英文。",
+      "onSelect": "指针、方向键或数据表选中项目时返回原始数据下标。"
+    },
+    "related": [
+      "PaneWaterfallChart",
+      "PanePieChart"
+    ]
+  },
+  "PaneLiveLineChart": {
+    "title": "实时折线图",
+    "summary": "持续接收新观测值，并用可暂停的窗口查看最近样本。",
+    "advice": "按时间顺序传入带唯一时间标签的样本。暂停时固定当前列表快照，采集过程可继续运行。恢复后回到最新窗口，在数据源一侧限制历史记录长度。",
+    "usage": "var n by remember { mutableIntStateOf(10) }\nLaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(1200); n++ } }\nval samples = (n - 9..n).map { PaneChartPoint(\"#$it\", (it * 7 % 31).toDouble()) }\nPaneLiveLineChart(samples, title = \"模拟采样\", unit = \"ms\")",
+    "examples": [
+      {
+        "title": "暂停并检查历史采样",
+        "note": "暂停图形后继续追加示例记录。计数器增加时，图形仍展示暂停瞬间的样本，恢复后跳至最新窗口。",
+        "code": "var count by remember { mutableIntStateOf(10) }\nvar paused by remember { mutableStateOf(false) }\nColumn {\n    PaneSwitch(paused, \"暂停图形\") { paused = it }\n    PaneButton(\"追加记录 · 已有 $count 条\") { count++ }\n    val data = (count - 9..count).map { PaneChartPoint(\"#$it\", (it * 5 % 17).toDouble()) }\n    PaneLiveLineChart(data, windowSize = 6, paused = paused, unit = \"ms\")\n}"
+      },
+      {
+        "title": "对照不同窗口长度",
+        "note": "缩短窗口后仍可通过选择回调获取对应样本在原始列表中的下标。",
+        "code": "val data = (1..16).map { PaneChartPoint(\"#$it\", (it * 3 % 13).toDouble()) }\nvar short by remember { mutableStateOf(true) }\nvar pos by remember { mutableIntStateOf(15) }\nColumn {\n    PaneSwitch(short, \"只看最后四条\") { short = it }\n    PaneLiveLineChart(data, windowSize = if (short) 4 else 16) { pos = it }\n    PaneText(\"上次选中的原始下标 · \" + pos)\n}"
+      }
+    ],
+    "params": {
+      "data": "按时间顺序排列的 PaneChartPoint 列表，每次更新后显示最后 windowSize 项。",
+      "modifier": "图表整体布局。空间不足时改用可逐行选择的数据表。",
+      "title": "图表标题。留空时使用当前图形名称。",
+      "unit": "为读数和数据表中的数值附加单位。",
+      "height": "绘图区域的高度，默认 210 dp。标题、读数与展开的表格另占空间。",
+      "loading": "设为 true 时显示加载提示并隐藏原有读数。",
+      "error": "提供错误消息以显示失败状态，恢复时传入 null。",
+      "selected": "传入原始列表下标以控制选中项。省略时在组件内维护，首项下标为 0。",
+      "english": "内置提示与按钮是否使用英文。",
+      "windowSize": "窗口包含的最大样本数，必须大于 0，默认 12。",
+      "paused": "设为 true 时固定当前列表快照。恢复后使用最新列表，暂停期间选择回调返回快照中的下标。",
+      "onSelect": "指针、方向键或数据表选中项目时返回原始数据下标。"
+    },
+    "related": [
+      "PaneLineChart",
+      "PaneAreaChart"
+    ]
+  }
+}

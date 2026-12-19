@@ -1,0 +1,97 @@
+{
+  "PaneDrawer": {
+    "title": "侧边抽屉",
+    "summary": "小窗口打开目录，宽窗口显示常驻导航。",
+    "advice": "仅在窄屏使用遮罩面板。宽屏改用常驻侧栏，选中的项目交给外层保存。",
+    "usage": "var open by remember { mutableStateOf(false) }\nPaneButton(\"显示侧栏\") { open = true }\nPaneDrawer(\"项目\", open, { open = false }) {\n    PaneText(\"归档与收藏\")\n}",
+    "examples": [
+      {
+        "title": "右侧属性栏",
+        "note": "修改设置后关闭，再次打开时保留这次选择。",
+        "code": "var open by remember { mutableStateOf(false) }\nvar wrap by remember { mutableStateOf(true) }\nPaneButton(\"排版选项\") { open = true }\nPaneDrawer(\"文字\", open, { open = false }, end = true) {\n    PaneSwitch(wrap, \"自动换行\") { wrap = it }\n}"
+      },
+      {
+        "title": "关闭后归还焦点",
+        "note": "用键盘打开面板，按 Esc 后继续用 Tab。",
+        "code": "val origin = remember { FocusRequester() }\nvar open by remember { mutableStateOf(false) }\nPaneButton(\"项目文件\", Modifier.focusRequester(origin)) { open = true }\nPaneDrawer(\"项目文件\", open, { open = false }, returnFocus = origin) {\n    PaneButton(\"返回编辑器\") { open = false }\n}"
+      }
+    ],
+    "params": {
+      "title": "抽屉标题和辅助功能名称。",
+      "open": "显示或收起抽屉。",
+      "onDismissRequest": "请求关闭时更新状态。",
+      "end": "从布局末端打开。",
+      "width": "面板首选宽度。",
+      "returnFocus": "关闭后恢复焦点的触发控件。",
+      "closeLabel": "本地化关闭按钮文字。",
+      "content": "标题下方的内容。"
+    },
+    "related": [
+      "PaneScaffold",
+      "PaneDialog"
+    ]
+  },
+  "PaneMasterDetail": {
+    "title": "列表与详情",
+    "summary": "宽屏并排，窄屏显示列表或详情。",
+    "advice": "把列表滚动和输入状态放在两栏之外，才能在其中一栏离开组合后继续使用。",
+    "usage": "var show by remember { mutableStateOf(false) }\nPaneMasterDetail(show, Modifier.fillMaxWidth().height(152.dp),\n    list = { PaneButton(\"查看详情\") { show = true } },\n    detail = { PaneButton(\"返回目录\") { show = false } })",
+    "examples": [
+      {
+        "title": "保留草稿",
+        "note": "在详情里输入，返回后再次打开。",
+        "code": "var edit by remember { mutableStateOf(false) }\nval draft = remember { TextFieldState(\"待办事项\") }\nPaneMasterDetail(edit, Modifier.fillMaxWidth().height(160.dp), list = {\n    PaneButton(\"修改\") { edit = true }\n}, detail = {\n    Column {\n        PaneTextField(draft)\n        PaneButton(\"完成\") { edit = false }\n    }\n})"
+      },
+      {
+        "title": "自定义断点",
+        "note": "拖到 460 dp 以下，列表会占据整个面板。",
+        "code": "var show by remember { mutableStateOf(false) }\nPaneMasterDetail(show, Modifier.fillMaxWidth().height(140.dp), breakpoint = 460.dp,\n    listWidth = 150.dp, list = { PaneButton(\"统计\") { show = true } },\n    detail = { PaneButton(\"64 条记录 · 返回\") { show = false } })"
+      }
+    ],
+    "params": {
+      "showDetail": "窄屏时显示详情。",
+      "modifier": "请指定有限宽度和高度。",
+      "breakpoint": "并排显示的最小容器宽度。",
+      "listWidth": "列表首选宽度，不超过总宽的一半。",
+      "list": "列表栏。",
+      "detail": "详情栏。"
+    },
+    "related": [
+      "PaneList",
+      "AdaptivePane"
+    ]
+  },
+  "PaneMultiSplit": {
+    "title": "多面板分栏",
+    "summary": "在水平或垂直方向排列三个独立面板。",
+    "advice": "传入首尾面板占比，设为 0 即可收起。比例由应用持有，跨会话时可保存这两个数值。",
+    "usage": "var edges by remember { mutableStateOf(.2f to .3f) }\nPaneMultiSplit(edges.first, edges.second, { a, b -> edges = a to b },\n    Modifier.fillMaxWidth().height(160.dp),\n    start = { PaneText(\"左\") }, center = { PaneText(\"内容\") }, end = { PaneText(\"右\") })",
+    "examples": [
+      {
+        "title": "垂直日志区",
+        "note": "上下方向键会按 12 dp 步进。",
+        "code": "var edges by remember { mutableStateOf(.25f to .3f) }\nPaneMultiSplit(edges.first, edges.second, { a, b -> edges = a to b },\n    Modifier.fillMaxWidth().height(290.dp), vertical = true, minSize = 40.dp,\n    start = { PaneText(\"构建\") }, center = { PaneText(\"日志\") }, end = { PaneText(\"问题\") })"
+      },
+      {
+        "title": "切换导航",
+        "note": "收起时保留上一次的宽度偏好。",
+        "code": "var show by remember { mutableStateOf(true) }\nvar first by remember { mutableFloatStateOf(.3f) }\nColumn {\n    PaneSwitch(show, \"文件\") { show = it }\n    PaneMultiSplit(if (show) first else 0f, 0f, { a, _ -> first = a },\n        Modifier.fillMaxWidth().height(140.dp), start = { PaneText(\"目录\") },\n        center = { PaneText(\"文档\") }, end = {})\n}"
+      }
+    ],
+    "params": {
+      "first": "首栏比例，为零时收起。",
+      "last": "末栏比例，为零时收起。",
+      "onResize": "拖动或按键改变比例时接收新的两个值。",
+      "modifier": "需给出有限尺寸。",
+      "vertical": "改为上下分栏。",
+      "minSize": "单个分栏的最小尺寸，空间不足时自动均分。",
+      "start": "首栏内容。",
+      "center": "中间区域。",
+      "end": "末栏内容。"
+    },
+    "related": [
+      "SplitPane",
+      "PaneScaffold"
+    ]
+  }
+}
