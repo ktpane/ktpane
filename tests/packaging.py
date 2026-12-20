@@ -18,7 +18,7 @@ OUT = ROOT / "target/package-qa"
 PACKAGE = tomllib.loads((ROOT / "Cargo.toml").read_text("utf-8"))["package"]
 NAME = f"{PACKAGE['name']}-{PACKAGE['version']}"
 FONT = "examples/ime-lab/webApp/composeResources/files/"
-FONT_LICENSES = ("OFL.txt", "OFL-emoji.txt", "OFL-symbols.txt")
+FONT_LICENSES = ("OFL.txt", "OFL-emoji.txt", "OFL-symbols.txt", "OFL-devanagari.txt")
 TAURI = "templates/base/src-tauri/"
 CANARY = b"ktpane-packaging-canary-do-not-embed"
 EXE = "ktpane.exe" if os.name == "nt" else "ktpane"
@@ -32,6 +32,7 @@ def check(ok, message):
 def package(temp):
     # Check the literal allowlist before Cargo has a chance to follow symlinks.
     included = set()
+    originals = {}
     for path in PACKAGE["include"]:
         check(re.fullmatch(r"(/[a-zA-Z0-9_.-]+)+", path), f"nonliteral package path: {path}")
         file = ROOT
@@ -40,6 +41,12 @@ def package(temp):
             check(part not in (".", "..") and not file.is_symlink(), f"unsafe path: {path}")
         check(file.is_file(), f"missing package file: {path}")
         included.add(path[1:])
+        # Read every input before packaging, including cloud-backed files.
+        # A tar header alone does not prove the corresponding data was read.
+        data = file.read_bytes()
+        check(len(data) == file.stat().st_size, f"incomplete read: {path}")
+        original = "Cargo.toml.orig" if path == "/Cargo.toml" else path[1:]
+        originals[original] = hashlib.sha256(data).digest()
 
     # Required even if someone removes a path from the allowlist by accident.
     required = {
@@ -58,6 +65,7 @@ def package(temp):
         *(FONT + name for name in FONT_LICENSES),
         FONT + "noto-emoji.woff2",
         FONT + "noto-symbols.woff2",
+        FONT + "noto-devanagari.woff2",
         FONT + "noto-sc.woff2",
         "kotlin/ktpane-sdk/tests/Bridge.kt",
         "kotlin/ktpane-sdk/tests/bridge.mjs",
@@ -109,7 +117,11 @@ def package(temp):
             seen.add(path)
             dest = temp / NAME / path
             dest.parent.mkdir(parents=True, exist_ok=True)
-            dest.write_bytes(crate.extractfile(member).read())
+            data = crate.extractfile(member).read()
+            # Cargo generates the normalized manifest and VCS metadata.
+            if path in originals:
+                check(hashlib.sha256(data).digest() == originals[path], f"changed Cargo input: {path}")
+            dest.write_bytes(data)
     check(expected <= seen, f"files omitted by Cargo: {sorted(expected - seen)}")
     print(f"Verified {len(seen)} source files", flush=True)
     return temp / NAME, included

@@ -36,7 +36,7 @@ python3 -B website/check.py
 
 静态生成器会检查生成的 Kotlin 工程、九份配方、UI、SDK、运行时和 CLI 版本是否对应同一份 Wasm 静态包。验证覆盖打包后的脚本、资源和两个 Wasm 模块。缩略图使用浏览器比较真实渲染与现有 WebP，源码或版本变化后按[缩略图检查流程](../README.md#更新真实组件缩略图)重新核验。`website/check.py` 重新读取页面的源码文本并校验 SHA-256。实际执行的组件或配方分支通过 `window.ktpanePreview` 返回 `component`、`sample`、`digest`、`version` 和 `source`。配方使用入口函数名作为 component，sample 为空。文档页发现不匹配时明确提示。用 `tests/catalog-preview.mjs` 对本地站点抽查真实运行、未知编号和离线工作台的复制结果。
 
-交付前还可传入本次编译的 CLI。第一条命令运行官网列出的四个创建命令，对照版本、锁文件快照、各模板的应用入口和 Showcase 预览输入。第二条将生成网页中的综合示例、用法、场景和配方提取到新建的 minimal 工程中运行 `ktpane web`。该测试共用一个项目，验证这些代码不依赖 Showcase 未展示的实现。
+交付前还可传入本次编译的 CLI。第一条命令运行官网列出的四个模板创建命令，对照版本、锁文件快照、各模板的应用入口和 Showcase 预览输入。它还会从模板概览里的命令生成 Fieldnotes 和 Studio 两个离线工程，检查默认页面、主窗口权限与工作台源码，不启动桌面窗口。第二条将生成网页中的综合示例、用法、场景和配方提取到新建的 minimal 工程中运行 `ktpane web`。该测试共用一个项目，验证这些代码不依赖 Showcase 未展示的实现。
 
 ```sh
 python3 -B website/check.py --cli target/debug/ktpane

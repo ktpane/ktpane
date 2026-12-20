@@ -50,7 +50,7 @@ async function compileApp() {
 // This is local to the dev module. Never patch window.fetch or other URLs.
 function preloadFonts() {
   const requests = new Map();
-  for (const font of ["noto-sc", "noto-emoji", "noto-symbols"]) {
+  for (const font of ["noto-sc", "noto-emoji", "noto-symbols", "noto-devanagari"]) {
     const url = new URL(`./composeResources/webapp.generated.resources/files/${font}.woff2`, import.meta.url);
     const controller = new AbortController();
     const response = fetch(url, {signal: controller.signal}).catch(() => null);

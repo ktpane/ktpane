@@ -39,6 +39,7 @@ TARGETS = {
     f"{FONT_PATH}/noto-sc.woff2": "font/woff2",
     f"{FONT_PATH}/noto-emoji.woff2": "font/woff2",
     f"{FONT_PATH}/noto-symbols.woff2": "font/woff2",
+    f"{FONT_PATH}/noto-devanagari.woff2": "font/woff2",
 }
 
 

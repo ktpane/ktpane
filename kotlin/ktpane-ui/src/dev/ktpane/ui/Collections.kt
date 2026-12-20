@@ -92,3 +92,32 @@ fun PaneBadge(text: String, modifier: Modifier = Modifier) {
         PaneText(text, color = colors.accent, size = LocalPaneMetrics.current.caption, weight = FontWeight.Medium, maxLines = 1)
     }
 }
+
+/** Offset is relative to the unoccluded list viewport, in physical pixels. */
+data class PaneReadingAnchor(
+    val key: Any, val offset: Int, val index: Int = 0,
+    /** Nearest visible neighbours, in order of preference, for a removed row. */
+    val neighbours: List<Any> = emptyList(),
+)
+
+fun LazyListState.readingAnchor(): PaneReadingAnchor? {
+    val view = layoutInfo
+    val item = view.visibleItemsInfo.firstOrNull {
+        it.offset >= view.viewportStartOffset && it.offset + it.size <= view.viewportEndOffset
+    } ?: view.visibleItemsInfo.firstOrNull { it.offset + it.size > view.viewportStartOffset } ?: return null
+    val neighbours = view.visibleItemsInfo.filter { it.index != item.index }
+        .sortedWith(compareBy({ kotlin.math.abs(it.index - item.index) }, { -it.index }))
+        .map { it.key }
+    return PaneReadingAnchor(item.key, item.offset - view.viewportStartOffset, item.index, neighbours)
+}
+
+/** Restore by key, falling back to the next surviving row if it was removed. */
+suspend fun LazyListState.restoreAnchor(anchor: PaneReadingAnchor, keys: List<Any>) {
+    if (keys.isEmpty()) return
+    val exact = keys.indexOf(anchor.key)
+    val index = if (exact >= 0) exact else anchor.neighbours.firstNotNullOfOrNull { key ->
+        keys.indexOf(key).takeIf { it >= 0 }
+    }
+    if (index == null) scrollToItem(anchor.index.coerceIn(keys.indices))
+    else scrollToItem(index, -anchor.offset)
+}

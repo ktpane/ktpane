@@ -9,7 +9,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -17,9 +16,10 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.*
 import androidx.compose.ui.focus.*
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerIcon
@@ -182,39 +182,23 @@ fun PanePrompt(
     val metrics = LocalPaneMetrics.current
     val source = remember { MutableInteractionSource() }
     val shape = RoundedCornerShape(metrics.radius)
-    var held by remember(state, enabled) { mutableStateOf(false) }
     val count = state.text.length
     fun canSubmit() = enabled && state.composition == null && state.text.isNotBlank() && state.text.length <= maxLength
     fun submit() {
-        if (canSubmit()) onSubmit(state.text.toString())
+        if (canSubmit() && !state.isComposing()) onSubmit(state.text.toString())
     }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(metrics.gap)) {
-        BasicTextField(state = state, enabled = enabled, interactionSource = source,
+        PaneEditor(state = state, enabled = enabled, interactionSource = source,
             textStyle = LocalTextStyle.current.copy(color = colors.ink),
             lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 2, maxHeightInLines = 5),
-            cursorBrush = SolidColor(colors.accent),
+            onSubmit = ::submit,
             modifier = Modifier.fillMaxWidth().border(1.dp, if (count > maxLength) colors.danger else colors.line, shape)
                 .controlFrame(source, enabled).pointerHoverIcon(PointerIcon.Text)
                 .semantics {
                     contentDescription = placeholder
                     if (count > maxLength) error("$count / $maxLength")
                 }
-                .onFocusChanged { if (!it.isFocused) held = false }
-                .onPreviewKeyEvent { event ->
-                    if (event.key != Key.Enter && event.key != Key.NumPadEnter) return@onPreviewKeyEvent false
-                    if (event.type == KeyEventType.KeyUp) {
-                        val consumed = held
-                        held = false
-                        return@onPreviewKeyEvent consumed
-                    }
-                    if (!enabled || state.composition != null || !(event.isCtrlPressed || event.isMetaPressed) ||
-                        event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                    if (!held) {
-                        held = true
-                        submit()
-                    }
-                    true
-                }.padding(metrics.gap + 4.dp),
+                .padding(metrics.gap + 4.dp),
             decorator = { field ->
                 Box {
                     if (state.text.isEmpty()) PaneText(placeholder, color = colors.muted, maxLines = 1)
@@ -418,6 +402,97 @@ fun PaneRating(
                         style = Stroke(1.4.dp.toPx()))
                 }
             }
+        }
+    }
+}
+
+/** The reader's intent, kept outside the scrolling surface to survive a route change. */
+@Stable
+class PaneReadingState(followInitially: Boolean = true) {
+    var following by mutableStateOf(followInitially)
+        private set
+    fun follow() { following = true }
+    fun pause() { following = false }
+}
+
+/**
+ * A bounded conversation viewport. Measure the bottom of the rendered tail,
+ * including an item taller than the viewport, even when its key never changes.
+ */
+@Composable
+fun <T> PaneMessageScroller(
+    items: List<T>,
+    key: (T) -> Any,
+    modifier: Modifier = Modifier,
+    state: LazyListState = rememberLazyListState(),
+    reading: PaneReadingState,
+    latestLabel: String = "回到底部",
+    emptyText: String = "暂无消息",
+    content: @Composable (T) -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    val interaction = remember { MutableInteractionSource() }
+    val observer = remember(state, reading) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (source == NestedScrollSource.UserInput && available.y > 0f && state.canScrollBackward)
+                    reading.pause()
+                return Offset.Zero
+            }
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                // Programmatic anchor restoration or a content shrink is not
+                // a new request from the reader to follow future messages.
+                if (source == NestedScrollSource.UserInput && consumed.y < 0f && !state.canScrollForward)
+                    reading.follow()
+                return Offset.Zero
+            }
+        }
+    }
+    LaunchedEffect(state, reading) {
+        snapshotFlow {
+            if (!reading.following) return@snapshotFlow null
+            val view = state.layoutInfo
+            val tail = view.visibleItemsInfo.lastOrNull() ?: return@snapshotFlow null
+            val end = view.totalItemsCount - 1
+            val gap = tail.offset + tail.size - view.viewportEndOffset
+            when {
+                tail.index < end -> end to null
+                gap > 0 -> end to gap
+                else -> null
+            }
+        }.collect { target ->
+            if (target == null || !reading.following) return@collect
+            val (index, distance) = target
+            if (distance == null) state.scrollToItem(index)
+            else state.scrollBy(distance.toFloat())
+        }
+    }
+    Box(modifier.fillMaxWidth()) {
+        if (items.isEmpty()) PaneText(emptyText, Modifier.align(Alignment.Center), color = LocalPaneColors.current.muted)
+        else PaneList(items, key, Modifier.fillMaxSize().nestedScroll(observer)
+            .onKeyEvent { event ->
+                if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
+                when (event.key) {
+                    Key.MoveEnd -> reading.follow()
+                    Key.MoveHome -> {
+                        reading.pause()
+                        scope.launch { state.scrollToItem(0) }
+                    }
+                    Key.PageUp, Key.PageDown -> {
+                        reading.pause()
+                        val direction = if (event.key == Key.PageDown) 1f else -1f
+                        scope.launch {
+                            state.scrollBy(state.layoutInfo.viewportSize.height * direction)
+                            if (!state.canScrollForward) reading.follow()
+                        }
+                    }
+                    else -> return@onKeyEvent false
+                }
+                true
+            }.focusable(interactionSource = interaction), state = state, content = content)
+        if (!reading.following && state.canScrollForward) {
+            PaneButton(latestLabel, Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp),
+                style = PaneButtonStyle.Secondary) { reading.follow() }
         }
     }
 }

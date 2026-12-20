@@ -1,3 +1,5 @@
 **/kotlin text eol=lf
 *.bat text eol=crlf
 *.woff2 binary
+# Preserve the upstream OFL byte for byte, including its line ending spaces.
+examples/ime-lab/webApp/composeResources/files/OFL-devanagari.txt -text whitespace=-blank-at-eol

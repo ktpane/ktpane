@@ -713,6 +713,15 @@ private val controls = listOf(
     Control("PaneSortable", "Editing", "拖动或按键排序", "Reorder a list with drag or keys",
         "拖住左侧手柄排序，按 Esc 取消拖动。手柄聚焦后也可按上下键移动，或用行尾按钮逐项调整。",
         "Drag the grip, or press Escape to cancel. With a grip focused, use arrow keys or move rows using the side buttons.") { PaneSortableExample(it) },
+    Control("PaneWorkspace", "Workbench", "保留主区的多栏工作区", "A workspace with a protected center",
+        "收起目录或打开详情，缩小窗口时检查主栏和分隔线。",
+        "Toggle navigation and details, then resize to inspect the center and dividers.") { PaneWorkspaceExample(it) },
+    Control("PaneComposer", "Workbench", "带来源的编辑器", "Compose with references",
+        "输入 @ 选择一位同名成员。查看底部的来源与成员编号，删除引用再撤销。",
+        "Type @ to pick a member. Check the source and ID, delete a reference and undo.") { PaneComposerExample(it) },
+    Control("PaneAsyncImage", "Workbench", "异步加载与稳定占位", "Reserve image space while loading",
+        "切换色卡观察尺寸和淡入。加载器用本地颜色模拟解码结果。",
+        "Switch swatches to see the reserved space and fade. This local loader returns colors.") { PaneAsyncImageExample(it) },
 )
 
 @Composable

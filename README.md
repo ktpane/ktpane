@@ -4,7 +4,7 @@ English · [简体中文](README.zh-CN.md) · [Website](https://ktpane.aporia.to
 
 Build desktop apps in Kotlin. [Compose Multiplatform](https://www.jetbrains.com/compose-multiplatform/) renders the UI with Kotlin/Wasm and Skiko inside the system WebView. [Tauri 2](https://v2.tauri.app/) owns the native window and exposes desktop operations through a Kotlin SDK. The Rust CLI runs the Kotlin Toolchain and Cargo builds. Kotlin modules and dependencies live in YAML, with no Gradle setup.
 
-**KtPane 1.1.0-rc.1** is a [local release candidate](docs/rc-1.md). The primary development platform is macOS on Apple silicon. Linux ARM64 desktop and installer results apply to 1.0. Windows support is experimental. See [compatibility and upgrades](docs/compatibility.md) and [verification results](docs/verification.md).
+**KtPane 1.2.0-alpha.2** is a [local preview](docs/alpha2-1.2.md). Try the [desktop workbenches](examples/workbench/README.md) to send signed replies through a loopback Nostr relay or submit a file reference to a durable Tauri inbox. The model, tool and approval demonstrations use recorded events. The [1.1.0-rc.1 baseline](docs/rc-1.md) remains available for migration tests. The primary development platform is macOS on Apple silicon. Linux ARM64 desktop and installer results apply to 1.0. Windows support is experimental. See [compatibility and upgrades](docs/compatibility.md) and [verification results](docs/verification.md).
 
 ![KtPane UI showcase with appearance controls on the left and a live workspace preview on the right](docs/ui-showcase.png)
 
@@ -106,7 +106,7 @@ Packaging uses `cargo tauri` by default. Alternatively, set `KTPANE_TAURI_CLI` t
 - **macOS on Apple silicon** — Local testing covered generating standalone projects, changing a native window title, refreshing the frontend in the same process and building `hello` and Notes as `.app` bundles. Chinese input was tested manually in the Compose pane of the [IME lab](docs/ui-and-ime.md).
 - **Linux ARM64** — Installed Notes from a `.deb` in an isolated Debian desktop. Tested cancelling, opening, saving a copy and reopening it with the GTK file picker while offline, then uninstalled the app.
 - **Still to verify** — Windows desktop execution, macOS native file picker interaction and candidate window placement across displays and scale factors. See the [verification record](docs/verification.md) and [roadmap](docs/roadmap.md).
-- **Fonts** — Templates bundle a Noto Sans SC subset, Noto Color Emoji and selected Noto Sans Symbols 2 glyphs for offline rendering. Check rare characters and additional scripts against the [bundled fonts](examples/ime-lab/webApp/composeResources/files).
+- **Fonts** — Templates bundle a Noto Sans SC subset, Noto Color Emoji, selected Noto Sans Symbols 2 glyphs and a [Noto Sans Devanagari subset](docs/a2-fonts.md) for offline rendering. Check rare characters and additional scripts against the [bundled fonts](examples/ime-lab/webApp/composeResources/files).
 
 To run the CLI and input adapter tests from this checkout, use `cargo test --locked` and `node --test tests/compose-ime.test.mjs`. For a manual comparison of Compose and native WebView editing, run `ktpane --project examples/ime-lab dev`. The CLI also selects this lab by default from the repository root.
 

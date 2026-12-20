@@ -22,7 +22,8 @@ def check_files(project, report):
     receipt = project / "build/ktpane/release-assets.json"
     web = project / "build/ktpane/web"
     data = json.loads(receipt.read_bytes())
-    assert data["version"] == "1.1.0-rc.1" and data["variant"] == "release"
+    assert data["version"] == json.loads((project / "ktpane.lock").read_bytes())["version"]
+    assert data["variant"] == "release"
     entries = data["files"]
     assert set(entries) == {
         path.relative_to(web).as_posix() for path in web.rglob("*") if path.is_file()

@@ -144,7 +144,7 @@ fun PaneMultiSplit(
         val count = 1 + (if (hasStart) 1 else 0) + (if (hasEnd) 1 else 0)
         val total = if (vertical) maxHeight else maxWidth
         val grip = minOf(16.dp, total / (2 * count))
-        val usable = (total - grip * (count - 1)).coerceAtLeast(0.dp)
+        val usable = paneBudget(total, grip * (count - 1), 0.dp)
         val limit = minOf(minSize, usable / count)
         val reserved = if (hasEnd) limit else 0.dp
         val a = if (!hasStart) 0.dp else (usable * first.coerceAtMost(1f))

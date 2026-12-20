@@ -61,7 +61,7 @@
   "PaneMessage": {
     "title": "对话消息",
     "summary": "将作者、时间、正文气泡和可选操作放在一起。",
-    "advice": "元信息和操作来自应用状态。消息正文支持选中文字，附加按钮可以使用 Tab 与回车操作。按钮较多时使用 FlowRow 允许窄屏换行。",
+    "advice": "作者、时间和操作来自应用状态。纯文本气泡支持选中文字。回复包含多个段落、代码或工具卡时，使用 messageId 重载，在 content 中组合各段并保持消息标识不变。",
     "usage": "PaneMessage(\"小林\", \"校对版放在共享目录了。\", metadata = \"09:15\")",
     "examples": [
       {
@@ -81,7 +81,9 @@
       "modifier": "控制整个组件的尺寸、间距或位置。",
       "outgoing": "设置为 true 将消息和其下方操作靠末端排列。",
       "metadata": "跟在名称后的补充信息，例如时间或处理状态。",
-      "actions": "在气泡下方组合按钮、附件等控件的插槽。"
+      "actions": "在气泡下方组合按钮、附件等控件的插槽。",
+      "messageId": "消息的稳定标识。追加片段时保持不变。",
+      "content": "自定义正文，可放入段落、代码块或工具详情。"
     },
     "related": [
       "PaneBubble",
@@ -91,7 +93,7 @@
   "PaneMessageScroller": {
     "title": "消息滚动区",
     "summary": "按时间顺序惰性显示记录，在历史消息与最新内容之间切换。",
-    "advice": "按从早到晚的顺序提供稳定的唯一键。跟随模式在最后一条的键变化时跳到底部。想保留用户正在阅读的历史位置时请关闭跟随。聚焦滚动区后，Home 和 End 跳到首尾，Page Up 与 Page Down 翻页。",
+    "advice": "按从早到晚的顺序提供稳定的唯一键。用 followLatest 跟随新增消息。同一条回答持续变长时用 reading 跟随内容末端，手动向上滚动即可暂停。聚焦滚动区后，Home 和 End 跳到首尾，Page Up 与 Page Down 翻页。",
     "usage": "val ids = (1..30).toList()\nPaneMessageScroller(ids, key = { it }) { id ->\n    PaneBubble(\"片段 $id\", outgoing = id % 2 == 0)\n}",
     "examples": [
       {
@@ -103,17 +105,23 @@
         "title": "标记阅读位置",
         "note": "外置 LazyListState，向上翻页时查看第一条可见消息的编号。",
         "code": "val state = rememberLazyListState()\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneText(\"当前从第 ${state.firstVisibleItemIndex + 1} 条开始\")\n    PaneMessageScroller((1..60).toList(), key = { it },\n        modifier = Modifier.height(240.dp), state = state) { n ->\n        PaneMessage(\"工作日志\", \"第 $n 次修改\")\n    }\n}"
+      },
+      {
+        "title": "用 PaneReadingState 跟随长回复",
+        "note": "点击「追加三行」观察列表跟随末端。向上滚动后再追加，阅读位置会保持不变。点击「回到底部」恢复跟随。",
+        "code": "val reading = remember { PaneReadingState() }\nvar lines by remember { mutableIntStateOf(12) }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneMessageScroller(\n        items = listOf(\"reply-1\"), key = { it },\n        modifier = Modifier.height(168.dp), reading = reading\n    ) { id ->\n        PaneMessage(messageId = id) {\n            repeat(lines) { PaneText(\"第 ${it + 1} 行 · 整理工作笔记\") }\n        }\n    }\n    PaneButton(\"追加三行\") { lines += 3 }\n}"
       }
     ],
     "params": {
       "items": "从早到晚排列的记录列表。",
       "key": "为每条记录生成稳定、互不重复的键。",
-      "modifier": "限制整个滚动区的高度。未指定时最高 274 dp。",
+      "modifier": "followLatest 重载默认高度上限为 274 dp。reading 重载需要提供有界高度，例如在 Column 中使用 Modifier.weight(1f)。",
       "state": "可外置的 LazyListState，用于读取或控制滚动位置。",
       "followLatest": "开启后，初次显示和最后一条的键变化时会定位到末尾。",
       "latestLabel": "手动跳至底部的按钮文案。",
       "emptyText": "列表为空时的提示。",
-      "content": "接收单条记录，组合自定义消息界面。"
+      "content": "接收单条记录，组合自定义消息界面。",
+      "reading": "按可见内容高度跟随末端，手动上翻时暂停。该重载需提供有界高度。"
     },
     "related": [
       "PaneMessage",
@@ -123,7 +131,7 @@
   "PanePrompt": {
     "title": "多行消息输入",
     "summary": "编辑受控草稿，处理中文组词、长度校验与键盘提交。",
-    "advice": "普通回车插入换行。按 Ctrl 或 ⌘ 加回车提交，输入法组词期间保留选词操作。只有结束组词、正文非空且不超过长度上限才可提交。组件保留原文，由调用方决定何时清空。",
+    "advice": "普通回车插入换行。按 Ctrl 或 ⌘ 加回车提交，输入法组词期间保留选词操作。只有结束组词、正文非空且不超过长度上限才可提交。组件保留原文，由调用方决定何时清空。需要提及成员或补全指令时，可复用这份 TextFieldState，改用 PaneComposer 配置候选来源。",
     "usage": "val draft = remember { TextFieldState() }\nvar saved by remember { mutableStateOf(\"\") }\nColumn {\n    PanePrompt(draft) { saved = it }\n    if (saved.isNotEmpty()) PaneBubble(saved)\n}",
     "examples": [
       {
@@ -135,6 +143,11 @@
         "title": "确认前锁定草稿",
         "note": "输入超过上限时会保留原文并停止提交。确认后锁定输入，仍可重新编辑。",
         "code": "val text = remember { TextFieldState(\"周六在美术馆集合\") }\nvar locked by remember { mutableStateOf(false) }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PanePrompt(text, enabled = !locked, maxLength = 16, submitLabel = \"确认\") {\n        locked = true\n    }\n    if (locked) PaneButton(\"重新编辑\") { locked = false }\n}"
+      },
+      {
+        "title": "用 PaneComposer 提及同名成员",
+        "note": "输入 @，用方向键选择成员，回车确认，Esc 关闭。试试直接粘贴「@小满」和从候选中选择，只有后者会附加成员标识。",
+        "code": "val draft = remember { TextFieldState() }\nval refs = remember { PaneReferences() }\nval sources = remember {\n    listOf(PaneSuggestionSource('@', \"成员\") { query ->\n        listOf(\"xiaoman\", \"mika\").filter { query in it || query in \"小满\" }\n            .map { PaneSuggestion(it, \"小满\", it, insert = \"@小满\") }\n    })\n}\nColumn(Modifier.heightIn(min = 220.dp)) {\n    PaneComposer(\n        draft, sources, references = refs, placeholder = \"输入 @ 提及成员\",\n        fieldModifier = Modifier.border(1.dp, LocalPaneColors.current.line,\n            RoundedCornerShape(10.dp)).padding(12.dp)\n    )\n    PaneText(\"已引用：\" + refs.items.joinToString { it.id }.ifEmpty { \"无\" })\n}"
       }
     ],
     "params": {
@@ -188,7 +201,7 @@
   "PaneTrace": {
     "title": "步骤记录",
     "summary": "查看由应用提供的步骤标题、状态和具体输出。",
-    "advice": "用 PaneTraceStep(title, detail, status, failed) 描述一条记录。展开集合由页面持有，支持同时比较多个步骤。按 Tab 在步骤间移动，回车或空格切换详情。查看记录不会触发任务。",
+    "advice": "顺序固定时，用 PaneTraceStep 描述每一步。需要插入、重排或嵌套时，传入 key 和自定义标题、详情。按 Tab 在步骤间移动，回车或空格切换详情。查看记录不会触发任务。",
     "usage": "val steps = listOf(\n    PaneTraceStep(\"整理\", \"找到 6 条笔记\", \"完成\"),\n    PaneTraceStep(\"核对\", \"缺少目录页\", \"需补充\", failed = true)\n)\nvar open by remember { mutableStateOf(setOf(1)) }\nPaneTrace(steps, open) { open = it }",
     "examples": [
       {
@@ -200,13 +213,21 @@
         "title": "每次查看一步",
         "note": "通过比较新旧集合，仅保留刚展开的项目。再次点击同一步可收起。",
         "code": "val steps = listOf(\n    PaneTraceStep(\"第一步\", \"从北站乘车。\"),\n    PaneTraceStep(\"第二步\", \"在公园站下车。\"),\n    PaneTraceStep(\"第三步\", \"向东步行五分钟。\")\n)\nvar open by remember { mutableStateOf(setOf(0)) }\nPaneTrace(steps, open) { next -> open = next - open }"
+      },
+      {
+        "title": "插入步骤后保留展开项",
+        "note": "展开「校对」后在列表开头补入历史步骤。展开状态按标识保存，插入或移除记录都不会展开别的步骤。",
+        "code": "var history by remember { mutableStateOf(false) }\nvar expanded by remember { mutableStateOf(setOf(\"校对\")) }\nval steps = if (history) listOf(\"整理\", \"校对\") else listOf(\"校对\")\nColumn {\n    PaneSwitch(history, \"显示历史步骤\") { history = it }\n    PaneTrace(\n        steps = steps, key = { it },\n        expanded = expanded, onExpandedChange = { expanded = it },\n        header = { PaneText(it, Modifier.weight(1f)) },\n        detail = { PaneText(if (it == \"校对\") \"已核对标题\" else \"收集了 6 条笔记\") }\n    )\n}"
       }
     ],
     "params": {
-      "steps": "步骤列表。detail 为展开后的文本，status 是简短状态，failed 用于突出错误状态。",
-      "expanded": "当前展开的步骤下标集合。",
+      "steps": "步骤列表。可使用 PaneTraceStep，也可通过 key 重载展示自己的数据类型。",
+      "expanded": "当前展开的步骤下标集合。使用 key 时传入步骤标识集合。",
       "modifier": "控制整个组件的尺寸、间距或位置。",
-      "onExpandedChange": "返回切换后的下标集合，页面可进一步限制同时展开的数量。"
+      "onExpandedChange": "返回切换后的集合，页面可进一步限制同时展开的数量。",
+      "key": "步骤的稳定标识，父子步骤共用展开集合时须全局唯一。",
+      "header": "步骤标题和状态，点击标题行切换展开。",
+      "detail": "展开后呈现的自定义详情。"
     },
     "related": [
       "PaneMessage",

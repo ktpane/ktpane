@@ -8,10 +8,11 @@ from urllib.parse import urlsplit
 from tempfile import TemporaryDirectory
 import json
 import subprocess
+import sys
 
 import catalog_index
 from build import DIST, HERE, INDEX, ORDER, CAT, SRC, RECIPES, read_catalog
-from guides import TEMPLATES, app_source, code, template_command
+from guides import TEMPLATES, WORKBENCHES, app_source, code, template_command, workbench_args, workbench_commands
 from sections import NAV
 from comparison import REFERENCES
 from catalog_images import TONES, TILES, dimensions, name as sheet_name, verify_thumbnails
@@ -87,7 +88,7 @@ class Page(HTMLParser):
 
 
 def check_cli(executable):
-    """Use the real documented commands, with no package downloads or host launches."""
+    """Use the real documented commands, without launching a host. Use CARGO_NET_OFFLINE with a primed cache."""
     executable = executable.resolve(strict=True)
     version = subprocess.check_output([executable, "--version"], text=True).strip()
     if version != f"ktpane {catalog.VERSION}":
@@ -116,9 +117,39 @@ def check_cli(executable):
                         expected = expected.replace(b"\r\n", b"\n")
                     if actual != expected:
                         raise ValueError(f"CLI and preview sources differ for {dest}")
+        for page in WORKBENCHES:
+            (script, *args), (_, _, dest, _) = workbench_args(page, str(executable))
+            creator = HERE.parent / script
+            project = Path(tmp) / dest
+            subprocess.run([sys.executable, creator, *args], cwd=tmp, check=True, capture_output=True)
+            html = (project / "web-static/index.html").read_text()
+            if f'<meta name="workbench" content="{page}">' not in html:
+                raise ValueError(f"Unexpected workbench route for {page}")
+            policy = json.loads((project / "src-tauri/capabilities/main.json").read_text())
+            commands = {
+                "feed": ["feed_relay"],
+                "chat": ["replay_steps", "studio_submit", "studio_inbox"],
+            }[page]
+            permissions = catalog_index.template_permissions("minimal") + [
+                "allow-" + name.replace("_", "-") for name in commands
+            ]
+            if (policy.get("windows") != ["main"] or "remote" in policy
+                    or sorted(policy["permissions"]) != sorted(permissions)):
+                raise ValueError(f"Unexpected workbench permissions for {page}")
+            modules = ["feed.rs"] if page == "feed" else ["replay.rs", "studio.rs", "studio_store.rs"]
+            for module in modules:
+                if (project / "src-tauri/src" / module).read_bytes() != (creator.parent / module).read_bytes():
+                    raise ValueError(f"Stale host module {module}")
+            if page == "feed":
+                for source in (creator.parent / "relay/src").glob("*.rs"):
+                    if (project / "src-tauri/relay/src" / source.name).read_bytes() != source.read_bytes():
+                        raise ValueError(f"Stale relay module {source.name}")
+            for source in (creator.parent / "src").glob("*.kt"):
+                if (project / "webApp/src" / source.name).read_bytes() != source.read_bytes():
+                    raise ValueError(f"Stale {page} example source {source.name}")
     if len(snapshots) != 1:
         raise ValueError("Templates disagree on framework snapshot")
-    print(f"{version} · {len(TEMPLATES)} template commands · framework snapshot {snapshots.pop()}")
+    print(f"{version} · {len(TEMPLATES)} template commands · {len(WORKBENCHES)} workbenches · framework snapshot {snapshots.pop()}")
 
 
 def check():
@@ -133,6 +164,9 @@ def check():
     }
     pages["/"] = Page(DIST / "index.html")
     assert set.union(*(page.recipes for page in pages.values())) == set(RECIPES)
+    overview = (DIST / "templates/index.html").read_text()
+    for page in WORKBENCHES:
+        assert code(workbench_commands(page)) in overview, f"Stale {page} workbench commands"
     for key, (name, _, _) in TEMPLATES.items():
         page = (DIST / f"templates/{key}/index.html").read_text()
         assert code(app_source(key, name), "App.kt") in page, f"Stale {key} template source"
@@ -161,7 +195,7 @@ def check():
             assert dimensions(image) == (1280, 384 * SHEET_ROWS), file
             assert (DIST / "assets/previews" / file).read_bytes() == image, file
     bundled = HERE.parent / "examples/ime-lab/webApp/composeResources/files"
-    for suffix in ("", "-emoji", "-symbols"):
+    for suffix in ("", "-emoji", "-symbols", "-devanagari"):
         font = "noto" + (suffix or "-sc") + ".woff2"
         for name in (font, f"OFL{suffix}.txt"):
             assert (packaged / name).read_bytes() == (bundled / name).read_bytes(), name

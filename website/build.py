@@ -66,6 +66,7 @@ EXTRA_GROUPS = {
     "Motion": ("动态呈现", "用数字、动效与图形传达状态。"),
     "Visual": ("比较与流向", "比较配对数据、比例、目标和流向。"),
     "Plot": ("进阶图形", "用不同形状展示分布、关系和实时变化。"),
+    "Workbench": ("多栏与编辑", "为多栏桌面应用保留阅读空间，编辑引用并异步展示内容。"),
 }
 catalog_source = (SRC / "App.kt").read_text()
 for key, (label, text) in EXTRA_GROUPS.items():
@@ -319,7 +320,7 @@ def library_source():
 def overloads(name):
     parts = []
     source = library_source()
-    for m in re.finditer(r"(?m)^fun (?:<T> )?" + name + r"\(", source):
+    for m in re.finditer(r"(?m)^fun (?:<T(?: : Any)?> )?" + name + r"\(", source):
         pos = m.end()
         depth = 1
         while depth:

@@ -74,7 +74,7 @@ test("WebKit dev overlaps app compilation and local fonts with Skiko, then binds
   assert.deepEqual(app.responses, ["/webApp.mjs", "/webApp.wasm"]);
   assert.deepEqual(app.events, ["ime", "js-string", "'"]);
   assert.deepEqual(app.fonts.map(node => node.url.pathname.split("/").pop()),
-    ["noto-sc.woff2", "noto-emoji.woff2", "noto-symbols.woff2"]);
+    ["noto-sc.woff2", "noto-emoji.woff2", "noto-symbols.woff2", "noto-devanagari.woff2"]);
   const fetchFont = app.js_code["org.jetbrains.compose.resources.jsFetchWithSignal"];
   assert.equal(fetchFont("custom"), "original:custom");
   const cancel = new AbortController();

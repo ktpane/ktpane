@@ -55,9 +55,9 @@ def custom_module(previous, current, out):
     bundled = (
         app / "build/ktpane/web/composeResources/webclient.generated.resources/files"
     )
-    assert len(contents(files)) == 8 and contents(files) == contents(bundled)
+    assert len(contents(files)) == 10 and contents(files) == contents(bundled)
     print(
-        "custom-font PASS webClient, preserved entry and 8 packaged resources",
+        "custom-font PASS webClient, preserved entry and 10 packaged resources",
         flush=True,
     )
 
@@ -91,9 +91,11 @@ def build(source, current, out, template, migrate):
         "noto-sc.woff2",
         "noto-emoji.woff2",
         "noto-symbols.woff2",
+        "noto-devanagari.woff2",
         "OFL.txt",
         "OFL-emoji.txt",
         "OFL-symbols.txt",
+        "OFL-devanagari.txt",
     ]:
         assert (app / "webApp/composeResources/files" / leaf).read_bytes() == (
             files / leaf

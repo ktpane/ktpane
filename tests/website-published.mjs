@@ -21,6 +21,7 @@ async page => {
     ["boot.mjs",["application/javascript","text/javascript"]],
     ["webApp.wasm",["application/wasm"]],["skiko.wasm",["application/wasm"]],
     ["noto-sc.woff2",["font/woff2"]],["noto-emoji.woff2",["font/woff2"]],["noto-symbols.woff2",["font/woff2"]],
+    ["noto-devanagari.woff2",["font/woff2"]],
     ["search.json",["application/json"]]
   ]);
   await context.route("**/*",route=>{
@@ -99,7 +100,7 @@ async page => {
     await tab.goto(origin+"/components/",{waitUntil:"domcontentloaded"});
 
     const cards=tab.locator(".catalog-card"), count=await cards.count();
-    check(count===159,"Catalog count "+count);
+    check(count===162,"Catalog count "+count);
     await tab.locator("#filter").fill("PaneRadioGroup");
     check(await tab.locator(".catalog-card:visible").count()===1,"Catalog filter");
     const card=tab.locator('.catalog-card[data-component="PaneRadioGroup"]');

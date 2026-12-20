@@ -130,6 +130,20 @@ def template_command(key):
     return "ktpane new " + name + ("" if key == "minimal" else " --template " + key)
 
 
+WORKBENCHES = {"feed": "fieldnotes", "chat": "studio"}
+
+
+def workbench_args(page, cli="target/debug/ktpane"):
+    dest = f"target/{WORKBENCHES[page]}"
+    create = ["examples/workbench/create.py", dest, "--page", page, "--cli", cli]
+    return create, [cli, "--project", dest, "dev"]
+
+
+def workbench_commands(page):
+    create, dev = workbench_args(page)
+    return f"python3 {' '.join(create)}\n{' '.join(dev)}"
+
+
 def env_choice():
     return select("system", "目标平台", SYSTEMS)
 
@@ -853,7 +867,7 @@ def delivery(pages):
                     + disclosure(
                         "查看原始 1.0.0 升到 alpha 的差异示例",
                         code(
-                            f"KtPane 1.0.0 → {VERSION}\n~ webApp/src/Main.kt\n+ webApp/composeResources/files/OFL-emoji.txt\n+ webApp/composeResources/files/noto-emoji.woff2\n~ web-static/ktpane.mjs\n~ ktpane.lock\nDry run. No files written.",
+                            f"KtPane 1.0.0 → {VERSION}\n~ webApp/src/Main.kt\n+ webApp/composeResources/files/OFL-devanagari.txt\n+ webApp/composeResources/files/OFL-emoji.txt\n+ webApp/composeResources/files/noto-devanagari.woff2\n+ webApp/composeResources/files/noto-emoji.woff2\n~ web-static/ktpane.mjs\n~ ktpane.lock\nDry run. No files written.",
                             "输出示意 · 节选",
                         ),
                     )
@@ -890,7 +904,7 @@ def delivery(pages):
                     "原样保留。应用从 0.1.0 独立编号，模板后续修改需要手工合并。",
                 ),
                 (
-                    "所选模块下的三份字体、三份 OFL 许可和预载入口",
+                    "所选模块下的四份字体（简体中文、Emoji、符号、天城文）、四份 OFL 许可和预载入口",
                     "补齐资源，同名异内容先处理冲突。只迁移内容完全匹配旧模板的 Main.kt。自定义入口请对照新模板接入预载。",
                 ),
                 ("本地与框架对同一文件都有不同修改", "写入前停止，先人工对照。"),
@@ -1018,7 +1032,7 @@ def templates(pages):
         pages,
         "/templates/",
         "模板概览",
-        "从空白应用、Studio 工作区或 Notes 文本编辑器起步。想试用组件可以直接浏览官网，离线复测时再创建 Showcase。",
+        "从空白应用、三栏工作区或 Notes 文本编辑器起步。也可以从源码运行 Fieldnotes 和 Studio 两套本地示例。",
         sec(
             "create",
             "生成创建命令",
@@ -1059,6 +1073,34 @@ def templates(pages):
             "可选的离线示例",
             p(f"Showcase 包含 {count} 个组件的综合示例，启用窗口和事件权限。需要在目标系统复测 WebView 行为时，可用 `--template showcase` 建立本地对照。"),
             links(("/templates/showcase/", "创建离线 Showcase")),
+        ),
+        sec(
+            "workbench",
+            "在桌面窗口中体验 Fieldnotes 和 Studio",
+            p(
+                "这两份示例位于源码仓库的 `examples/workbench/`，由脚本基于 minimal 生成。"
+                "在仓库根目录编译 CLI，再选择一个示例。两者都要运行时，请分别打开终端。目标目录必须尚不存在，首次构建需要下载依赖。"
+            ),
+            code("cargo build --locked"),
+            options(
+                "本地工作台",
+                (
+                    "Fieldnotes · 动态流",
+                    p("在「本机中继」回复第二条评论，输入 @ 选择同名成员。发送后点击提及并重开核对。签名文字只经本机 WebSocket 收发。切到「发现」可验证离线长列表和示例附件。")
+                    + code(workbench_commands("feed"))
+                    + links(("/components/aspect-ratio/#example-3", "异步封面"), ("/components/prompt/#example-3", "同名候选")),
+                ),
+                (
+                    "Studio · 会话",
+                    p("输入 @Notes 选择第二份同名文件，点击发送并打开「收件箱」核对宿主读取的路径、内容和会话。试用拒收和延迟回执。回答、工具和审批仍为本地回放，不请求模型或执行工具。")
+                    + code(workbench_commands("chat"))
+                    + links(("/components/message-scroller/#example-3", "跟随长回复"), ("/components/trace/#example-3", "保持展开状态")),
+                ),
+            ),
+            p(
+                "以上为 macOS 和 Linux 命令。再次打开已有示例时，只需运行对应的最后一行。"
+                "Fieldnotes 的本地主窗口新增 `allow-feed-relay`。Studio 仅新增 `allow-studio-submit`、`allow-studio-inbox` 和 `allow-replay-steps`。测试身份仅用于本机，密钥未加密，请勿导入个人密钥或使用保密内容。"
+            ),
         ),
     )
 

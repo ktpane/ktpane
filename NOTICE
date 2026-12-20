@@ -21,4 +21,9 @@ See OFL-emoji.txt and OFL-symbols.txt next to the fonts.
 https://github.com/google/fonts/tree/main/ofl/notocoloremoji
 https://github.com/google/fonts/tree/main/ofl/notosanssymbols2
 
+Noto Sans Devanagari, Copyright 2022 The Noto Project Authors, is bundled
+as a regular-weight Devanagari subset under the SIL Open Font License 1.1.
+See OFL-devanagari.txt next to noto-devanagari.woff2.
+https://github.com/google/fonts/tree/main/ofl/notosansdevanagari
+
 Dependencies fetched when building a project retain their respective licenses.

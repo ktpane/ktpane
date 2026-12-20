@@ -33,22 +33,28 @@ class ReleaseAuditTests(unittest.TestCase):
         self.write("assets/social-card.png", b"\x89PNG\r\n\x1a\n")
         self.write("assets/logo.svg", b"<svg/>")
         self.write("showcase/index.html")
+        self.write(release.RESOURCES + "noto-devanagari.woff2")
+        self.assertIn(release.RESOURCES + "OFL-devanagari.txt", release.LICENSES)
         for name in release.LICENSES:
             self.write(name)
         examples = release.public_examples()
-        self.assertEqual(len(examples), 22)
+        self.assertEqual(len(examples), 23)
+        self.assertIn(release.RESOURCES + "WorkbenchExamples.kt.txt", examples)
         for name, src in examples.items():
             self.write(name, src.read_bytes())
         result = release.audit(self.root)
-        self.assertEqual(result["examples"], 22)
-        self.assertEqual(result["files"], 38)
+        self.assertEqual(result["examples"], len(examples))
         sizes = [f.stat().st_size for f in self.root.rglob("*") if f.is_file()]
+        self.assertEqual(result["files"], len(sizes))
         self.assertEqual(result["bytes"], sum(sizes))
         self.assertEqual(result["largest_bytes"], max(sizes))
         self.assertEqual((self.root / result["largest"]).stat().st_size, max(sizes))
-        (self.root / "showcase/vendors/@js-joda/core/LICENSE").unlink()
-        with self.assertRaisesRegex(ValueError, "Missing license"):
-            release.audit(self.root)
+        for name in ("showcase/vendors/@js-joda/core/LICENSE", release.RESOURCES + "OFL-devanagari.txt"):
+            with self.subTest(name=name):
+                (self.root / name).unlink()
+                with self.assertRaisesRegex(ValueError, "Missing license"):
+                    release.audit(self.root)
+                self.write(name)
 
     def test_rejects_unknown_sheet_numbers(self):
         self.write("assets/previews/jade-99999.webp")

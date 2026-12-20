@@ -1,0 +1,104 @@
+{
+  "PaneWorkspace": {
+    "title": "多栏工作区",
+    "summary": "将导航、正文和详情放进同一个有界窗口，侧栏收起后正文接管空出的宽度。",
+    "advice": "根据窗口断点控制两侧宽度，空间不足时优先关闭详情。把选中项、编辑器和阅读位置保存在栏外，收起再展开时按稳定 ID 恢复。",
+    "usage": "PaneWorkspace(Modifier.fillMaxWidth().height(160.dp), 96.dp, 0.dp,\n    navigation = { PaneText(\"收件箱\") }, details = {}) {\n    PaneText(\"选择一封信\", Modifier.align(Alignment.Center))\n}",
+    "examples": [
+      {
+        "title": "按可用宽度切换",
+        "note": "拉窄窗口时先移除属性，再收起目录，正文始终可读。",
+        "code": "BoxWithConstraints(Modifier.fillMaxWidth().height(180.dp)) {\n    PaneWorkspace(navigationWidth = if (maxWidth >= 390.dp) 106.dp else 0.dp,\n        detailsWidth = if (maxWidth >= 520.dp) 100.dp else 0.dp,\n        navigation = { PaneText(\"最近打开\") }, details = { PaneText(\"已同步\") }) {\n        PaneText(\"阅读区\", Modifier.align(Alignment.Center))\n    }\n}"
+      },
+      {
+        "title": "收起后保留选择",
+        "note": "在主栏切换所选项目，再隐藏和恢复列表，观察标题。",
+        "code": "var selected by remember { mutableIntStateOf(1) }\nvar open by remember { mutableStateOf(true) }\nPaneWorkspace(Modifier.fillMaxWidth().height(150.dp), if (open) 84.dp else 0.dp, 0.dp,\n    navigation = { PaneText(\"第 \" + selected + \" 篇\") }, details = {}) {\n    Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {\n        PaneButton(\"文章 \" + selected + \" · 下一篇\") { selected++ }\n        PaneButton(\"切换目录\") { open = !open }\n    }\n}"
+      }
+    ],
+    "params": {
+      "modifier": "必须提供有界的可用宽度和高度。",
+      "navigationWidth": "左侧期望宽度，非负有限值。0.dp 收起。",
+      "detailsWidth": "右侧期望宽度。组件先为正文保留 240 dp 与总宽 75% 中较小的值，再依次分配导航与详情。",
+      "navigation": "左侧内容。收起结束后退出组合。",
+      "details": "右侧辅助内容。建议把跨开合状态提升到外层。",
+      "content": "主栏的 BoxScope。负责管理自己的滚动区域。"
+    },
+    "related": [
+      "PaneSidebar",
+      "PaneMultiSplit"
+    ]
+  },
+  "PaneComposer": {
+    "title": "引用编辑器",
+    "summary": "在多行输入中选择成员、文件或命令，保留来源、真实编号和引用的位置。",
+    "advice": "为各提供方分配稳定且唯一的来源。保存草稿时连同选区和引用一起取快照，按版本确认提交。正在组词时不要覆盖正文或触发发送。",
+    "usage": "val state = remember { TextFieldState() }\nval sources = remember {\n    listOf(PaneSuggestionSource('@', \"文档\", \"docs\") { query ->\n        listOf(PaneSuggestion(\"p1\", \"Notes\", insert = \"@Notes\"))\n            .filter { it.label.startsWith(query, true) }\n    })\n}\nPaneComposer(state, sources, placeholder = \"输入 @ 查找文档\")",
+    "examples": [
+      {
+        "title": "保存并恢复当前引用",
+        "note": "输入 @ 选择文档并保存，再修改正文。点恢复后核对引用编号。",
+        "code": "val text = remember { TextFieldState() }\nval refs = remember { PaneReferences() }\nvar saved by remember { mutableStateOf<PaneEditorSnapshot?>(null) }\nval sources = remember { listOf(PaneSuggestionSource('@', \"文件\", \"files\") {\n    listOf(PaneSuggestion(\"f02\", \"Plan\", insert = \"@Plan\"))\n}) }\nColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {\n    PaneComposer(text, sources, references = refs, placeholder = \"输入 @\")\n    PaneText(\"文件 \" + refs.items.joinToString { it.id })\n    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {\n        PaneButton(\"保存\", enabled = !text.isPaneComposing) {\n            saved = text.paneEditorSnapshot(refs, (saved?.revision ?: 0L) + 1)\n        }\n        PaneButton(\"恢复\", enabled = saved != null && !text.isPaneComposing) {\n            saved?.restoreInto(text, refs)\n        }\n    }\n}"
+      },
+      {
+        "title": "给命令单独的来源",
+        "note": "输入斜杠选择命令。命令只插入文本，菜单固定在编辑器附近。",
+        "code": "val state = remember { TextFieldState() }\nval commands = remember { listOf(PaneSuggestionSource('/', \"操作\", \"commands\") {\n    listOf(PaneSuggestion(\"summary\", \"摘要\", insert = \"/summary\", reference = false))\n}) }\nPaneComposer(state, commands, anchor = PaneSuggestionAnchor.Editor, placeholder = \"输入 / 选择命令\")"
+      }
+    ],
+    "params": {
+      "state": "调用方持有的 TextFieldState，包含文本和选区。",
+      "sources": "按触发字符查找的提供方。组标题可翻译，来源 ID 应保持不变。",
+      "modifier": "外层容器的尺寸与背景。",
+      "anchor": "候选列表跟随插入点或贴近输入区。",
+      "fieldModifier": "仅应用于内部文本框。",
+      "placeholder": "空值时的输入提示。",
+      "minLines": "最少可见行数，至少 1。",
+      "maxLines": "最多可见行数，超过后内部滚动。",
+      "references": "引用及区间的受控集合。与当前编辑状态成对保存和恢复。",
+      "enabled": "禁用后停止编辑。",
+      "onSuggestionsVisible": "通知菜单可见性，便于外层协调快捷键。",
+      "submitOnEnter": "启用后回车可提交，Shift+Enter 换行。候选和组合输入优先处理。",
+      "onSubmit": "外层取快照并提交。由调用方依据回执决定何时清空。",
+      "onPick": "返回带来源的已选建议项。",
+      "onCaret": "报告光标位置。",
+      "header": "编辑区顶部插槽，可显示回复目标。",
+      "footer": "编辑区底部插槽，可放置引用回读或提交按钮。"
+    },
+    "related": [
+      "PaneTextArea",
+      "PanePrompt"
+    ]
+  },
+  "PaneAsyncImage": {
+    "title": "异步图像容器",
+    "summary": "先按宽高比留出空间，再按实测像素尺寸加载内容，支持出错重试和淡入。",
+    "advice": "由调用方提供具体下载或解码逻辑，并在资源变化时更换键。示例只生成本地色卡和尺寸读数。长列表应搭配稳定的行键和可取消的加载器。",
+    "usage": "PaneAsyncImage(\"card\", 3f, load = { size ->\n    delay(220)\n    size.width.toString() + \" × \" + size.height + \" px\"\n}, placeholder = { PaneText(\"加载中\") }) { label ->\n    PaneText(label, Modifier.align(Alignment.Center))\n}",
+    "examples": [
+      {
+        "title": "失败后重试",
+        "note": "第一次加载返回错误，点重试后显示成功结果，前后保持相同高度。",
+        "code": "var first by remember { mutableStateOf(true) }\nPaneAsyncImage(\"retry\", 3f, load = {\n    if (first) {\n        first = false\n        error(\"资源暂不可用\")\n    }\n    \"就绪\"\n}, failure = { error, retry ->\n    PaneButton(error.message.orEmpty() + \" · 重试\", onClick = retry)\n}) { value -> PaneText(value, Modifier.align(Alignment.Center)) }"
+      },
+      {
+        "title": "快速切换资源",
+        "note": "连续切换冷暖色，较慢的旧加载不能覆盖当前色卡。",
+        "code": "var warm by remember { mutableStateOf(false) }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    val requested = warm\n    PaneAsyncImage(requested, 4f, load = {\n        delay(if (requested) 180L else 900L)\n        if (requested) Color(0xffa05c40) else Color(0xff276b88)\n    }, placeholder = { PaneText(\"准备中\") }) { color ->\n        Box(Modifier.fillMaxSize().background(color))\n    }\n    PaneButton(\"切换冷暖\") { warm = !warm }\n}"
+      }
+    ],
+    "params": {
+      "resourceKey": "资源身份。更换键时移除旧结果并取消对应任务。",
+      "ratio": "正的有限宽高比。",
+      "load": "挂起加载函数，输入实测像素尺寸，返回非空结果。",
+      "modifier": "容器可用宽度等布局修饰。",
+      "placeholder": "加载中显示的占位内容。",
+      "failure": "接收错误和重试函数。",
+      "content": "绘制已加载的结果。"
+    },
+    "related": [
+      "PaneAspectRatio",
+      "PaneSkeleton"
+    ]
+  }
+}

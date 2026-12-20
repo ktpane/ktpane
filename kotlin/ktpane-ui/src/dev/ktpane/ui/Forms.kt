@@ -4,7 +4,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.LocalTextStyle
@@ -14,7 +13,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.*
@@ -37,10 +35,9 @@ fun PaneAutoTextArea(
     require(minLines in 1..maxLines)
     val colors = LocalPaneColors.current
     val interactions = remember { MutableInteractionSource() }
-    BasicTextField(
+    PaneEditor(
         state = state, modifier = modifier.fieldStyle(interactions, enabled, label),
         interactionSource = interactions, enabled = enabled,
-        cursorBrush = SolidColor(colors.accent),
         lineLimits = TextFieldLineLimits.MultiLine(minLines, maxLines),
         textStyle = LocalTextStyle.current.copy(color = colors.ink),
         decorator = { input -> FieldContents(state.text.isEmpty(), placeholder, input, Alignment.TopStart) }

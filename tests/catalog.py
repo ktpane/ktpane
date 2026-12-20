@@ -40,6 +40,9 @@ class CatalogTest(unittest.TestCase):
             "PaneChip": "label selected modifier enabled onSelectedChange",
             "PaneStat": "label modifier detail icon badge value",
             "PaneSteps": "steps current modifier vertical english onSelect",
+            "PaneMessage": "messageId modifier outgoing actions content",
+            "PaneTrace": "steps key expanded onExpandedChange modifier header detail",
+            "PaneMessageScroller": "items key modifier state reading latestLabel emptyText content",
             "PaneCommandDock": "label query results modifier onSelect",
         }
         self.assertEqual({n for n in self.items if len(build.overloads(n)) > 1}, set(expected))
@@ -52,8 +55,8 @@ class CatalogTest(unittest.TestCase):
                     self.assertEqual(keys, expected[name].split())
 
     def test_default_and_documented_ids(self):
-        self.assertEqual(len(self.items), 159)
-        self.assertEqual(sum(len(c["samples"]) for c in self.items.values()), 658)
+        self.assertEqual(len(self.items), 162)
+        self.assertEqual(sum(len(c["samples"]) for c in self.items.values()), 674)
         for name, entry in self.items.items():
             self.assertIn(f"fun {name}Example(", entry["samples"][""])
             self.assertEqual(entry["usage"], entry["samples"]["usage"])
@@ -61,6 +64,25 @@ class CatalogTest(unittest.TestCase):
         for sample in ["-1", "00", "unknown", "999"]:
             with self.assertRaises(ValueError):
                 build.live("PaneButton", sample, 200)
+
+    def test_workbench_examples_are_copyable(self):
+        expected = {
+            "PaneMessageScroller": ("PaneReadingState()", "PaneMessage(messageId"),
+            "PaneTrace": ("onExpandedChange", "key ="),
+            "PanePrompt": ("PaneComposer(", "PaneSuggestionSource(", "PaneReferences()"),
+            "PaneAspectRatio": ("PaneAsyncImage(", "placeholder ="),
+        }
+        dispatch = catalog.dispatch(self.items)
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "example.html"
+            for name, tokens in expected.items():
+                with self.subTest(name=name):
+                    path.write_text(build.live(name, "2", 300))
+                    copied = Page(path).snippets[name, "2"]
+                    self.assertEqual(copied, catalog.SAMPLE_IMPORTS + "\n\n" + self.items[name]["samples"]["2"])
+                    self.assertIn(self.items[name]["digests"]["2"], dispatch)
+                    for token in tokens:
+                        self.assertIn(token, copied)
 
     def test_changed_source_and_helpers(self):
         with TemporaryDirectory() as tmp:

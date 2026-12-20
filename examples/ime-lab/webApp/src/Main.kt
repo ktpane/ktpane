@@ -54,6 +54,7 @@ suspend fun main() {
     val font = FontFamily(Font("Lab SC", Res.readBytes("files/noto-sc.woff2")))
     val emoji = FontFamily(Font("KtPane Emoji", Res.readBytes("files/noto-emoji.woff2")))
     val symbols = FontFamily(Font("KtPane Symbols", Res.readBytes("files/noto-symbols.woff2")))
+    val devanagari = FontFamily(Font("KtPane Devanagari", Res.readBytes("files/noto-devanagari.woff2")))
     ComposeViewport(viewportContainerId = "app", configure = { fontFallbackUrl = null }) {
         // Register local fallbacks before the first paragraph is measured, including editable text.
         val resolver = LocalFontFamilyResolver.current
@@ -61,6 +62,7 @@ suspend fun main() {
         LaunchedEffect(resolver) {
             resolver.preload(emoji)
             resolver.preload(symbols)
+            resolver.preload(devanagari)
             fontsReady.value = true
         }
         if (!fontsReady.value) return@ComposeViewport

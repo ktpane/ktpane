@@ -4,7 +4,7 @@
 
 KtPane 让你用 Kotlin 开发桌面应用。[Tauri 2](https://v2.tauri.app/) 管理原生窗口和系统 WebView，[Compose Multiplatform](https://www.jetbrains.com/compose-multiplatform/) 通过 Kotlin/Wasm 和 Skiko 绘制界面。应用从 Kotlin SDK 调用桌面功能。Rust CLI 负责调度 Kotlin Toolchain 和 Cargo，Kotlin 模块和依赖用 YAML 声明，无需配置 Gradle。
 
-**KtPane 1.1.0-rc.1** 是[本地候选版](docs/rc-1.md)。主要验证平台为 Apple 芯片的 macOS。Linux ARM64 的桌面安装记录来自 1.0，Windows 仍处于实验阶段。详见[兼容范围与升级说明](docs/compatibility.md)和[验证记录](docs/verification.md)。
+**KtPane 1.2.0-alpha.2** 是[本地预览版](docs/alpha2-1.2.md)。用[两个桌面示例](examples/workbench/README.md)体验签名回复经本机 Nostr 中继收发、文件引用经 Tauri 宿主保存和重开。模型回答、工具和审批使用回放数据。[1.1.0-rc.1](docs/rc-1.md) 保留为迁移基线。主要验证平台为 Apple 芯片的 macOS。Linux ARM64 的桌面安装记录来自 1.0，Windows 仍处于实验阶段。详见[兼容范围与升级说明](docs/compatibility.md)和[验证记录](docs/verification.md)。
 
 ![KtPane UI 示例，左侧调整工作区设置，右侧实时预览效果](docs/ui-showcase.png)
 
@@ -104,7 +104,7 @@ ktpane add documents
 - **macOS Apple 芯片**已实测创建独立项目、修改原生窗口标题、在同一桌面进程里刷新前端，以及为 `hello` 和 Notes 生成 `.app`。在[输入法对照台](docs/ui-and-ime.md)里，左侧 Compose 文本框也已通过真实中文输入测试。
 - **Linux ARM64** 在隔离的 Debian 桌面中安装了 Notes 的 `.deb`。断网后通过真实 GTK 文件对话框验证了取消、打开、另存为、再次读取与退出，并验证了卸载。
 - **仍待验证**的部分包括 Windows 桌面运行、macOS 系统文件选择器、跨屏和不同缩放比例下的候选窗定位。进度见[验证记录](docs/verification.md)和[路线图](docs/roadmap.md)。
-- **离线字体**。模板内置 Noto Sans SC 子集、Noto Color Emoji 和 Noto Sans Symbols 2 常用符号，附有[字体许可](examples/ime-lab/webApp/composeResources/files)。使用罕见汉字或其他文字时，请单独检查字形覆盖。
+- **离线字体**。模板内置 Noto Sans SC 子集、Noto Color Emoji、Noto Sans Symbols 2 常用符号和 [Noto Sans Devanagari 子集](docs/a2-fonts.md)，附有[字体许可](examples/ime-lab/webApp/composeResources/files)。使用罕见汉字或其他文字时，请单独检查字形覆盖。
 
 在本仓库根目录执行 `cargo test --locked` 和 `node --test tests/compose-ime.test.mjs` 可以检查 CLI 与输入法适配逻辑。要对比 Compose 和 WebView 原生文本编辑，请运行 `ktpane --project examples/ime-lab dev`。在仓库根目录直接运行 `ktpane dev` 也会默认选择这个示例。
 

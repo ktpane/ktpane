@@ -12,7 +12,7 @@ WEB_PARTS = (
     "skiko",
     "app_wasm",
     "entry_ipc",
-    "primary_font",  # beta.3 waits here for all three concurrent font reads
+    "primary_font",  # includes all concurrent font reads since beta.3
     "viewport",
     "fallback_fonts",
     "compose",
@@ -34,7 +34,7 @@ START = """
         if (file === "webApp.wasm" || file === "skiko.wasm") {
           wasm[file] = r.duration;
           if (Number.isFinite(r.transferSize)) parallel.transfers[file] = r.transferSize;
-        } else if (["noto-sc.woff2","noto-symbols.woff2","noto-emoji.woff2"].includes(file)) {
+        } else if (["noto-sc.woff2","noto-symbols.woff2","noto-emoji.woff2","noto-devanagari.woff2"].includes(file)) {
           (parallel.fonts[file] ??= []).push([r.startTime, r.duration]);
         }
       }
@@ -85,7 +85,8 @@ def instrument_stages(app, main, host, replace_once):
     anchor = "suspend fun main() {"
     code = replace_once(code, anchor, KOTLIN + anchor + "\n    pageMark()")
     for anchor in (
-        "val (primary, emoji, symbols) = coroutineScope",
+        "val (primary, fallbacks) = coroutineScope" if "val (primary, fallbacks)" in code
+        else "val (primary, emoji, symbols) = coroutineScope",
         "ComposeViewport(viewportContainerId",
         "for ((family, file)",
         "fontsReady.value = true",

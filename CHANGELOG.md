@@ -1,5 +1,22 @@
 # KtPane changelog
 
+## 1.2.0-alpha.2
+
+- Keep macOS Pinyin on the new line in WKWebView, and package [Devanagari glyphs and shaping tables](docs/a2-fonts.md) for offline editors. Upgrade unchanged template entries and preserve customized ones.
+- Trace Chromium node growth to [undo history and active list items](docs/a2-retention.md). Exercise history eviction, session disposal and a plain editable control.
+- Preserve reference identity, directed selections, attachment order and revision when editing or restoring a document. Handle rapid candidate selection, repeated Enter and grapheme deletion in the WebView.
+- Reserve space for the main pane, draw dividers to both edges and prefer a surviving neighbour when a reader’s anchor disappears.
+- Send signed replies via Fieldnotes’ local WebSocket relay. Studio now accepts messages through a session-scoped Rust inbox and resolves sample files at submission time. The workbenches keep their separate command permissions.
+- Add three [catalog examples](templates/showcase/webApp/src/WorkbenchExamples.kt), [independent consumers](tests/consumer/README.md) and [migration and local test results](docs/alpha2-1.2.md). The previous local preview remains a supported upgrade source.
+
+## 1.2.0-alpha.1 · local preview
+
+- Add [Fieldnotes and Studio](examples/workbench/README.md), two offline Wasm workbenches in separate Tauri hosts. Only Studio registers a local command that returns a fixed sequence of integers.
+- Add a responsive workspace, keyed reading anchors and an opt-in message scroller that follows changes in the last item's height until the reader scrolls away.
+- Share text composition and key handling across editors. Add grouped suggestions at the caret or editor, structured references, async image slots, keyed trace expansion and persistent code scroll state.
+- Add scoped subscriptions with sequence recovery and a single-use decision object. Applications own transports, draft persistence and authority to execute actions.
+- Recognize the frozen 1.1.0-rc.1 template. Keep existing entry points and permissions in place. Add [local acceptance tests](docs/alpha-1.2.md) and four interactive catalog examples.
+
 ## 1.1.0-rc.1 · local release candidate
 
 - Wait for the app to exit normally before applying native edits. Keep the last page while a close is cancelled or a mixed build fails. Notes surfaces failed close subscriptions through the new Kotlin `watchCloseRequests` API.

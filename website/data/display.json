@@ -63,7 +63,7 @@
   "PaneAspectRatio": {
     "title": "宽高比容器",
     "summary": "为封面、缩略图或预览区域保留固定宽高比。",
-    "advice": "在分栏布局中按可用宽度推算封面高度，避免同时指定相互冲突的固定宽高。容器负责尺寸和圆角裁切，图片的缩放方式由插槽内的内容决定。",
+    "advice": "在分栏布局中按可用宽度推算封面高度，避免同时指定相互冲突的固定宽高。容器负责尺寸和圆角裁切，图片的缩放方式由插槽内的内容决定。异步加载时，可用 PaneAsyncImage 直接预留比例，并按实测像素尺寸准备内容。",
     "usage": "PaneAspectRatio(16f / 9, Modifier.width(240.dp)) {\n    PaneText(\"视频封面\")\n}",
     "examples": [
       {
@@ -75,6 +75,11 @@
         "title": "右下角时长标记",
         "note": "利用 BoxScope 的对齐能力，把时长放到缩略图角落，调整窗口宽度时保持相对位置。",
         "code": "PaneAspectRatio(4f / 3, Modifier.width(224.dp)) {\n    Box(Modifier.fillMaxSize().background(LocalPaneColors.current.tint))\n    PaneText(\"海岸漫步\")\n    PaneBadge(\"03:18\", Modifier.align(Alignment.BottomEnd).padding(8.dp))\n}"
+      },
+      {
+        "title": "用 PaneAsyncImage 预留封面位置",
+        "note": "切换封面时，PaneAsyncImage 保留 16∶9 的位置。这里用本地绘图和短暂延时模拟加载，不请求网络。",
+        "code": "var night by remember { mutableStateOf(false) }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneAsyncImage(\n        resourceKey = night, ratio = 16f / 9f,\n        modifier = Modifier.width(280.dp),\n        load = { pixels ->\n            delay(450)\n            val sky = if (night) Color(0xff233756) else Color(0xffd97954)\n            sky to pixels.height * 0.2f\n        },\n        placeholder = { PaneText(\"准备封面…\") }\n    ) { (sky, radius) ->\n        Canvas(Modifier.fillMaxSize().background(sky)) {\n            drawCircle(Color(0xffffe4ac), radius)\n            drawRect(Color(0xff284857), topLeft = center.copy(x = 0f, y = size.height * 0.6f))\n        }\n    }\n    PaneSwitch(night, \"夜色\") { night = it }\n}"
       }
     ],
     "params": {
@@ -154,7 +159,10 @@
       "wrap": "是否自动折行，默认关闭。较长内容在 260.dp 高度内纵向滚动。",
       "copyLabel": "复制按钮的初始文字。",
       "copiedLabel": "写入剪贴板成功后短暂显示的反馈文字。",
-      "failedLabel": "浏览器或 WebView 拒绝写入剪贴板时显示的手动复制提示。"
+      "failedLabel": "浏览器或 WebView 拒绝写入剪贴板时显示的手动复制提示。",
+      "blockKey": "追加内容时沿用同一标识，切换到另一代码块时更换。",
+      "horizontalState": "可选的横向滚动状态。换行模式下不使用。",
+      "verticalState": "可选的纵向滚动状态。"
     },
     "related": [
       "PaneKbd",

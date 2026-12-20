@@ -32,7 +32,7 @@ fn creates_a_standalone_kotlin_app_without_acquiring_file_access() {
     let actual: serde_json::Value =
         serde_json::from_slice(&fs::read(root.join("ktpane.lock")).unwrap()).unwrap();
     let expected: serde_json::Value =
-        serde_json::from_str(include_str!("fixtures/ktpane-1.1.0-rc.1.json")).unwrap();
+        serde_json::from_str(include_str!("fixtures/ktpane-1.2.0-alpha.2.json")).unwrap();
     assert_eq!(actual, expected, "review the version and migration path");
     for file in [
         "project.yaml",
@@ -311,7 +311,7 @@ fn showcase_pairs_each_preview_with_its_compiled_kotlin_source() {
             }
         }
     }
-    assert_eq!(examples.len(), 159);
+    assert_eq!(examples.len(), 162);
 
     let catalog = fs::read_to_string(web.join("src/App.kt")).unwrap();
     for entry in catalog.split("Control(\"").skip(1) {
@@ -391,6 +391,8 @@ fn preview_migrations_require_the_frozen_manifest_and_preserve_local_changes() {
         "1.1.0-beta.1",
         "1.1.0-beta.2",
         "1.1.0-beta.3",
+        "1.1.0-rc.1",
+        "1.2.0-alpha.1",
     ] {
         check_preview_migration(version);
     }
@@ -418,7 +420,28 @@ fn doctor_identifies_upgrade_conflicts_and_repairs_without_writing() {
     assert!(report(false).contains("missing ktpane.lock"));
     assert!(!lock.exists());
     fs::write(&lock, beta).unwrap();
-    assert!(report(true).contains("Framework  upgrade available"));
+    // This verified historical snapshot predates the Devanagari pair.
+    // Doctor must distinguish a planned addition from a damaged install.
+    let files = app.join("webApp/composeResources/files");
+    let devanagari = files.join("noto-devanagari.woff2");
+    let notice = files.join("OFL-devanagari.txt");
+    let original = fs::read(&devanagari).unwrap();
+    let license = fs::read(&notice).unwrap();
+    fs::remove_file(&devanagari).unwrap();
+    fs::remove_file(&notice).unwrap();
+    let pending = report(true);
+    assert!(pending.contains("Framework  upgrade available"));
+    assert!(
+        pending.contains("upgrade adds font webApp/composeResources/files/noto-devanagari.woff2")
+    );
+    assert!(!devanagari.exists() && !notice.exists());
+    fs::write(&devanagari, original).unwrap();
+    // A supplied font without its required notice must still fail.
+    assert!(
+        report(false)
+            .contains("missing font license webApp/composeResources/files/OFL-devanagari.txt")
+    );
+    fs::write(&notice, license).unwrap();
     assert_eq!(fs::read(&lock).unwrap(), beta);
     let conflicts = [
         "ktpane-sdk/src/dev/ktpane/sdk/Interactions.kt",
@@ -440,10 +463,16 @@ fn doctor_identifies_upgrade_conflicts_and_repairs_without_writing() {
         assert_eq!(fs::read(&lock).unwrap(), beta);
     }
     fs::write(&lock, current).unwrap();
+    fs::remove_file(&devanagari).unwrap();
+    fs::remove_file(&notice).unwrap();
     let font = app.join("webApp/composeResources/files/noto-emoji.woff2");
     fs::remove_file(&font).unwrap();
     let missing = report(false);
     assert!(missing.contains("Framework  repair available"));
+    assert!(missing.contains("missing font webApp/composeResources/files/noto-devanagari.woff2"));
+    assert!(
+        missing.contains("missing font license webApp/composeResources/files/OFL-devanagari.txt")
+    );
     assert!(missing.contains("2 local changes kept"));
     assert!(!font.exists());
 }
@@ -455,13 +484,15 @@ fn check_preview_migration(version: &str) {
     let lock = app.join("ktpane.lock");
     let current = fs::read(&lock).unwrap();
     let fixture = match version {
+        "1.2.0-alpha.1" => include_str!("fixtures/ktpane-1.2.0-alpha.1.json"),
+        "1.1.0-rc.1" => include_str!("fixtures/ktpane-1.1.0-rc.1.json"),
         "1.1.0-beta.3" => include_str!("fixtures/ktpane-1.1.0-beta.3.json"),
         _ => include_str!("../src/upgrade/ktpane-1.1.0-alpha.1.json"),
     };
     let mut original: serde_json::Value = serde_json::from_str(fixture).unwrap();
     original["version"] = version.into();
     let previous = serde_json::to_vec(&original).unwrap();
-    let runtime = app.join("ktpane-sdk/src/dev/ktpane/sdk/Interactions.kt");
+    let runtime = app.join("ktpane-ui/src/dev/ktpane/ui/Messages.kt");
     let original_runtime = fs::read(&runtime).unwrap();
     fs::write(&runtime, "// user's local change").unwrap();
     // Even a manifest with exactly the right files needs a known release,
@@ -484,7 +515,7 @@ fn check_preview_migration(version: &str) {
         }
     }
     fs::write(&lock, &previous).unwrap();
-    // rc.1 changes the SDK. Local conflicts must stop the migration.
+    // The new message API changes a managed UI file. Local conflicts must stop the migration.
     assert!(!cli(&app, &["upgrade"]).status.success());
     assert_eq!(fs::read(&lock).unwrap(), previous);
     assert_eq!(fs::read(&runtime).unwrap(), b"// user's local change");
@@ -593,7 +624,7 @@ fn unknown_snapshot_or_format_is_read_only_even_with_semver_metadata() {
                 edited["version"] = format!("{}+other", env!("CARGO_PKG_VERSION")).into();
                 edited["snapshot"] = "e".repeat(64).into();
             }
-            "downgrade" => edited["version"] = "1.1.0".into(),
+            "downgrade" => edited["version"] = "1.2.0".into(),
             _ => {
                 edited =
                     serde_json::from_str(include_str!("../src/upgrade/ktpane-1.0.0-original.json"))

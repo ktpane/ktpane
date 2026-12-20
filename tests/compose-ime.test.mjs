@@ -96,6 +96,36 @@ test("correct a snapped caret only on the next matching edit of the same field",
   assert.equal(node.data, "abc\n");
 });
 
+for (const adapter of ["Blink", "WebKit"]) {
+  test(adapter + " expands partial deletions in the Compose field without altering preedit or an unrelated DOM range", () => {
+    const imports = { js_code: { [key]: () => {}, [rangesKey]: e => e.ranges } };
+    const ime = { composing: false };
+    if (adapter === "Blink") protectTrailingNewline(imports);
+    else protectComposition(imports, null, ime);
+    for (const glyph of ["a\u0301", "👩🏽‍💻", "🇨🇳", "❤️", "#️⃣", "👩‍👩‍👦‍👦"]) {
+      const node = { nodeType: 3, data: "甲" + glyph + "乙", length: 2 + glyph.length,
+        parentElement: {matches: selector => selector === ".compose-backing-field"} };
+      const ranges = [{ startContainer: node, endContainer: node, startOffset: glyph.length,
+        endOffset: 1 + glyph.length }];
+      const read = (params = {}) => imports.js_code[rangesKey]({ inputType: "deleteContentBackward", ranges, ...params });
+      assert.deepEqual(read(), [{startOffset: 1, endOffset: glyph.length + 1}]);
+      assert.equal(read({isComposing: true}), ranges);
+      assert.equal(read({inputType: "deleteWordBackward"}), ranges);
+      assert.equal(read({inputType: "insertText"}), ranges);
+      ranges[0].startOffset = 1;
+      ranges[0].endOffset = 2;
+      assert.deepEqual(read({inputType: "deleteContentForward"}), [{startOffset: 1, endOffset: glyph.length + 1}]);
+      if (adapter === "WebKit") {
+        ime.composing = true;
+        assert.equal(read(), ranges);
+        ime.composing = false;
+      }
+      node.parentElement.matches = () => false;
+      assert.equal(read(), ranges);
+    }
+  });
+}
+
 test("leave unsnapped, intentional and unrelated ranges intact", () => {
   const { select, input, node } = blink();
   select(4, 4);
@@ -112,7 +142,7 @@ test("leave unsnapped, intentional and unrelated ranges intact", () => {
   assert.deepEqual(input(3, 3), [3, 3]);
 });
 
-test("only a plain multiline Enter checkpoint runs ahead of the next native event", async () => {
+test("multiline Shift and Enter checkpoints run before the next native input", async () => {
   const js = { [key]() {}, [rangesKey]: e => e.ranges, [frameKey]: () => 42 };
   protectTrailingNewline({ js_code: js });
   const listeners = {};
@@ -133,17 +163,20 @@ test("only a plain multiline Enter checkpoint runs ahead of the next native even
     return id;
   }
   for (const opts of [{ key: "a" }, { ctrlKey: true }, { metaKey: true }, { isComposing: true },
+    { key: "Shift", isComposing: true }, { key: "Shift", ctrlKey: true },
     { keyCode: 229 }, { defaultPrevented: true }]) {
     assert.equal(dispatch(opts), 42);
   }
   assert.equal(dispatch({}), 0);
+  assert.equal(dispatch({ key: "Shift" }), 0);
+  assert.equal(dispatch({ key: "Enter", shiftKey: true }), 0);
   assert.equal(js[frameKey](globalThis, () => {}), 42);
   assert.deepEqual(seen, []);
   await Promise.resolve();
-  assert.deepEqual(seen, ["processed"]);
+  assert.deepEqual(seen, ["processed", "processed", "processed"]);
 });
 
-test("line-end protection owns only its marker and releases it on blur or navigation", () => {
+for (const engine of ["Blink", "WebKit"]) test(engine + " owns only its line-end marker and releases it on edit, blur or navigation", () => {
   const field = new EventTarget();
   field.matches = s => s === "div.compose-backing-field";
   const selection = {};
@@ -162,19 +195,32 @@ test("line-end protection owns only its marker and releases it on blur or naviga
   const js = {
     [rangesKey]: event => event.ranges,
     [key](s, anchor, start, focus, end) {
-      const actual = i => i === node.length && node.data.endsWith("\n") ? i - 1 : i;
+      // WebKit reports the correct selection even when the next target is stale.
+      const actual = i => engine === "Blink" && i === node.length && node.data.endsWith("\n") ? i - 1 : i;
       Object.assign(s, { anchorNode: anchor, focusNode: focus, anchorOffset: actual(start),
         focusOffset: actual(end), isCollapsed: start === end });
     },
   };
-  protectTrailingNewline({ js_code: js });
+  if (engine === "WebKit") protectComposition({ js_code: js }, null, { composing: false });
+  else protectTrailingNewline({ js_code: js });
   const select = (a, b) => js[key](selection, node, a, node, b);
   select(3, 3);
   select(3, 3);
   assert.equal(selection.anchorOffset, 3);
   assert.equal(node.data, original + "\u200b");
+  let prevented = false;
+  const deleted = js[rangesKey]({
+    inputType: "deleteContentForward", preventDefault() { prevented = true; },
+    ranges: [{ startContainer: node, endContainer: node, startOffset: 3, endOffset: 4 }],
+  });
+  assert.deepEqual(deleted, []);
+  assert(prevented);
+  field.dispatchEvent(new Event("input"));
+  assert.equal(node.data, original);
+  select(3, 3);
   field.dispatchEvent(new Event("blur"));
   assert.equal(node.data, original);
+  select(3, 3);
   select(0, 3);
   assert.equal(selection.focusOffset, 3);
   select(1, 1);
@@ -238,6 +284,18 @@ function inputPage() {
   }
   return {doc, down, dispatch, input, field, root, frames, focused, canvas};
 }
+
+test("recognize a new Enter even without CMP keyup, excluding repeats and non-Compose targets", () => {
+  const {field, input, dispatch, canvas} = inputPage();
+  const target = field();
+  dispatch("keydown", target, {key:"Enter"});
+  dispatch("keydown", target, {key:"Enter", repeat:true});
+  dispatch("keydown", target, {key:"Shift"});
+  dispatch("keydown", canvas, {key:"Enter"});
+  assert.equal(input.enterSequence, 1);
+  dispatch("keydown", target, {key:"Enter"});
+  assert.equal(input.enterSequence, 2);
+});
 
 test("only the current composing target can end its session, including a blur inside a shadow root", () => {
   const {doc, input, field, dispatch} = inputPage();

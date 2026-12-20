@@ -1,6 +1,8 @@
-"""Exercise beta.3 → rc.1 and a complete backup restore on four custom apps.
+"""Exercise beta.3 → rc.1, rc.1 → 1.2.0-alpha.1 or alpha.1 → alpha.2 with backup restore on four custom apps.
 
-python3 -B tests/upgrade_rc.py BETA3 RC1 NEW_OUTPUT_DIRECTORY [--build]
+python3 -B tests/upgrade_rc.py OLD_CLI NEW_CLI NEW_OUTPUT_DIRECTORY [--build]
+Historical beta and rc argument names in the logs refer to the source and
+destination CLIs respectively. Each template records both exact versions.
 Requires the local development toolchain and cached Cargo dependencies.
 With --build, compile the Wasm UI and test the native command after both
 upgrade and restore. Use an absolute CARGO_TARGET_DIR for shared host builds.
@@ -90,11 +92,17 @@ def exercise(beta, rc, sample, template, output, compile_apps):
     with tempfile.TemporaryDirectory(dir=work) as tmp:
         tmp = Path(tmp)
         app, target = tmp / "my-app", tmp / "fresh/my-app"
-        for cli, path, version in [(beta, app, "beta.3"), (rc, target, "rc.1")]:
+        for cli, path in [(beta, app), (rc, target)]:
             run(cli, tmp, "new", path, "--template", template)
-            fixture = HERE / f"fixtures/ktpane-1.1.0-{version}.json"
+            version = read_lock(path)["version"]
+            fixture = HERE / f"fixtures/ktpane-{version}.json"
             assert read_lock(path) == json.loads(fixture.read_text(encoding="utf-8"))
         origin, destination = read_lock(app), read_lock(target)
+        assert (origin["version"], destination["version"]) in {
+            ("1.1.0-beta.3", "1.1.0-rc.1"), ("1.1.0-rc.1", "1.2.0-alpha.1"),
+            ("1.2.0-alpha.1", "1.2.0-alpha.2"),
+        }
+        needs_notice = template == "editor" and origin["version"] == "1.1.0-beta.3"
         customize(beta, app, sample)
         backup = shutil.copytree(app, tmp / "backup")
         before = contents(backup)
@@ -104,10 +112,16 @@ def exercise(beta, rc, sample, template, output, compile_apps):
         assert "Framework  upgrade available" in doctor and "4 local changes kept" in doctor
         preview = run(rc, app, "upgrade", "--dry-run")
         assert contents(app) == before
-        assert ("watchCloseRequests" in preview) == (template == "editor")
+        assert ("watchCloseRequests" in preview) == needs_notice
         changes = [line[2:] for line in preview.splitlines() if line.startswith(("+ ", "~ "))]
         changed = sorted(p for p, d in destination["files"].items() if origin["files"].get(p) != d)
-        assert changes == changed + ["ktpane.lock"]
+        # Main.kt is application-owned. Only exact historical template
+        # entries can be migrated to the additional offline font fallback.
+        entry = "webApp/src/Main.kt"
+        migrated = [entry] if origin["version"] == "1.2.0-alpha.1" else []
+        assert changes == migrated + changed + ["ktpane.lock"]
+        if migrated:
+            assert b"noto-devanagari.woff2" in (target / entry).read_bytes()
         (work / "preview.log").write_text(doctor + preview, encoding="utf-8")
 
         # One diagnostic must identify every conflict, even with other clean edits pending.
@@ -121,10 +135,15 @@ def exercise(beta, rc, sample, template, output, compile_apps):
             assert "upgrade conflict" in error and all(p in error for p in conflicts)
             assert contents(app) == dirty
         for path in conflicts:
-            shutil.copy2(backup / path, app / path)
+            if (backup / path).exists():
+                shutil.copy2(backup / path, app / path)
+            else:
+                # The simulated collision is a new file in this temporary tree.
+                assert (app / path).read_bytes() == b"// edited locally\n"
+                (app / path).unlink()
         assert contents(app) == before
         applied = run(rc, app, "upgrade")
-        assert ("watchCloseRequests" in applied) == (template == "editor")
+        assert ("watchCloseRequests" in applied) == needs_notice
         upgraded = contents(app)
         assert upgraded == {**before, **{p: stock[p] for p in changes}}
         assert read_lock(app) == destination
@@ -150,7 +169,7 @@ def exercise(beta, rc, sample, template, output, compile_apps):
         if compile_apps:
             result["upgraded_build"] = build(rc, app, work / "upgraded.log")
 
-        # A downgrade command is unsafe. Restore the whole tree and check it with beta.3.
+        # A downgrade command is unsafe. Restore the whole tree and check it with the corresponding CLI.
         app.rename(tmp / "quarantine")
         shutil.copytree(backup, app)
         assert read_lock(app) == origin

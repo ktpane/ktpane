@@ -1,5 +1,7 @@
 # KtPane 从 1.0 到桌面应用工作台
 
+[1.2.0-alpha.2 本地验收](alpha2-1.2.md)从[alpha.1 离线样本](alpha-1.2.md)推进到结构化编辑、本机中继收发和宿主收件。追踪[研究基线与证据](replication/README.md)时，仍需分别核对原版媒体、外部服务、系统输入与可信审批。Notes 继续承担文件工作流验收。
+
 2026-12-20 · [1.1.0-rc.1](rc-1.md) 聚焦宿主重启、构建和升级。上一阶段见 [1.1.0-beta.3 首改预热、主动刷新和 IR 对照](beta-3.md)。早期结果见 [Beta.2 阶段计时](beta-2.md)、[Beta.1 前台跑测](beta-1.md)和 [Alpha 本地验收](alpha-1.md)。后续时间窗和目标仍为建议，正式交付状态见[变更记录](../CHANGELOG.md)与[兼容说明](compatibility.md)。
 
 **一个人用 Kotlin 开发桌面工具，应该能从一个空目录开始，做出可以长期使用、可以安全升级的应用。** 主路径保持 Tauri 2 宿主、Compose Multiplatform Web/Wasm 界面、Kotlin Toolchain 的 YAML 工程和 Rust CLI。应用可阅读和修改框架源码。单仓库维护 CLI、SDK、UI、运行时、模板和静态官网。

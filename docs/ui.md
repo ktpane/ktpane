@@ -4,6 +4,44 @@
 
 在生成工程的 `webApp/src/App.kt` 中导入 `dev.ktpane.ui.*`。组件源码随工程放在本地模块 `ktpane-ui`，可直接阅读和修改。UI 模块面向 Compose Web/Wasm，支持在普通浏览器中调试。调用系统文件对话框等桌面能力还需要 [KtPane SDK](sdk.md) 和 Tauri 宿主。
 
+## 组合工作区和编辑器
+
+在 alpha.2 中，[空白消费工程](../tests/consumer/README.md)只替换 App.kt 就能运行以下能力。另有[三份交互示例](../templates/showcase/webApp/src/WorkbenchExamples.kt)，可将各自函数与文件开头的导入一起复制。
+
+| 使用场景 | 组件负责 | 调用方负责 |
+| --- | --- | --- |
+| 有界多栏窗口 | `PaneWorkspace` 让正文获得至少 240 dp 和总宽 75% 中较小的值。先分配导航再分配详情，零宽时在动画结束后移除对应栏 | 在断点主动关栏，选择单栏路由。把选中项、草稿和滚动状态提升到外层，保留各栏独立的 `LazyListState` |
+| 读到一半缩窗或前插 | `readingAnchor()` 优先选全可见行，记录像素偏移及相邻稳定键。`restoreAnchor` 先找原键，再找最近可见邻项，等距优先后项，最后截断到可用序号 | 在数据变化前取锚点，变化后传入与列表同顺序的唯一键。长文按段落分键，重排后验证同段仍可见。不要把像素偏移当字符位置 |
+| 对话尾部增高 | `PaneMessageScroller` 结合 `PaneReadingState` 跟踪最后一项的实际下边缘。上滚暂停，主动回到底部恢复跟随 | 每个会话持有独立状态。区分“正在阅读”和“请求跟随”，切页和前插期间不要自行滚到末尾 |
+| 带引用的草稿 | `PaneComposer` 负责候选、键盘确认、引用区间和可见性，`PaneEditorSnapshot` 保存正文、双向选区、引用、版本和有序附件元数据 | 为每个来源和对象分配稳定 ID。版本由调用方递增。保存到带账号、会话和回复目标的键。收到确认后只清理与发送快照一致的版本 |
+| 异步内容 | `PaneAsyncImage` 预留宽高比，按实测像素尺寸请求资源，切换键取消旧任务，出错可重试 | 编写可取消的加载器，负责解码、缓存、授权与内容绘制。示例色卡只演示状态 |
+
+在编辑器里输入 `@` 并选中候选。下例让同名项具有不同来源。还原时先等待组合输入结束，附件状态从 `saved.attachments` 恢复，重新访问实际文件必须由宿主授权。
+
+```kotlin
+val state = remember { TextFieldState() }
+val refs = remember { PaneReferences() }
+val sources = remember {
+    listOf("archive", "review").map { source ->
+        PaneSuggestionSource('@', source, source) {
+            listOf(PaneSuggestion("42", "样品", source, "@样品"))
+        }
+    }
+}
+var saved by remember { mutableStateOf<PaneEditorSnapshot?>(null) }
+Column {
+    PaneComposer(state, sources, references = refs, placeholder = "输入 @")
+    PaneButton("保存", enabled = !state.isPaneComposing) {
+        saved = state.paneEditorSnapshot(refs, (saved?.revision ?: 0L) + 1)
+    }
+    PaneButton("恢复", enabled = saved != null && !state.isPaneComposing) {
+        saved?.restoreInto(state, refs)
+    }
+}
+```
+
+区间以 UTF-16 计数，起点包含、终点不包含。引用必须按位置排序、互不重叠，且正文片段匹配。便捷构造函数以组标题作为来源，已有调用可以继续使用。涉及持久化或多语言时应显式传稳定的 `source`。撤销与重做的身份记录最多 16 步，前后文本合计超过 65,536 个 UTF-16 单元时不保留该步的身份历史。删除后粘贴同名纯文本不会自动绑定对象。输入法组合期间禁止用快照覆盖文档。
+
 ## 浏览组件
 
 [官网目录](https://ktpane.aporia.top/components/)提供预览、不同状态和可复制代码。[Blocks](https://ktpane.aporia.top/blocks/)展示完整布局。
@@ -27,7 +65,7 @@ ktpane dev
 
 ![PaneSelect 示例，左侧选择图片格式和背景，右侧查看对应的 Kotlin 函数](ui-example.png)
 
-159 个综合示例分组放在生成工程的 `webApp/src/*Examples.kt` 中。CLI 创建工程时会将这些文件的副本放入 `webApp/composeResources/files/` 供离线显示。新模板在 `ExamplePage.kt` 用一行 `// ktpane:publish-showcase-sources` 开启同步。`dev`、`preview`、`web` 和 `build` 只在本次暂存目录刷新已列入 CLI 清单且已有对应资源的示例文本。编辑前确认代码可以公开，删掉标记可停用。旧 Showcase 需自行加标记并对照[新版示例页](../templates/showcase/webApp/src/ExamplePage.kt)合并辅助函数提取逻辑。直接运行 Kotlin Toolchain 仍要手工同步 `.kt.txt`。保留独立的 `@Composable` 行、`fun 组件名Example(` 声明和顶格结束的右花括号。
+162 个综合示例分组放在生成工程的 `webApp/src/*Examples.kt` 中。CLI 创建工程时会将这些文件的副本放入 `webApp/composeResources/files/` 供离线显示。新模板在 `ExamplePage.kt` 用一行 `// ktpane:publish-showcase-sources` 开启同步。`dev`、`preview`、`web` 和 `build` 只在本次暂存目录刷新已列入 CLI 清单且已有对应资源的示例文本。编辑前确认代码可以公开，删掉标记可停用。旧 Showcase 需自行加标记并对照[新版示例页](../templates/showcase/webApp/src/ExamplePage.kt)合并辅助函数提取逻辑。直接运行 Kotlin Toolchain 仍要手工同步 `.kt.txt`。保留独立的 `@Composable` 行、`fun 组件名Example(` 声明和顶格结束的右花括号。
 
 ## 按场景查找组件
 
@@ -85,7 +123,7 @@ fun App() {
 
 `PaneTheme()` 默认跟随系统外观，也可传入 `colors = LightPaneColors.copy(...)`。在控件外部用 `LocalPaneColors.current` 读取颜色。组件的动效会跟随系统的“减少动态效果”偏好，自定义过渡可以读取 `paneReduceMotion()`。
 
-主题沿用 `LocalTextStyle` 的字体。模板在首次显示内容前加载本地的 Noto Sans SC 子集、Noto Color Emoji 和 Noto Sans Symbols 2 常用符号。Wasm 文本和输入框可以离线回退到这些字体。自定义入口请保留 [Main.kt](../templates/base/webApp/src/Main.kt) 中的字体预加载和对应的资源及许可。其他文字和罕见汉字仍需单独检查。
+主题沿用 `LocalTextStyle` 的字体。模板在首次显示内容前加载本地的 Noto Sans SC 子集、Noto Color Emoji、Noto Sans Symbols 2 常用符号和 [Noto Sans Devanagari 子集](a2-fonts.md)。Wasm 文本和输入框可以离线回退到这些字体。自定义入口请保留 [Main.kt](../templates/base/webApp/src/Main.kt) 中的字体预加载和对应的资源及许可。其他文字和罕见汉字仍需单独检查。
 
 ## 图标和动效
 

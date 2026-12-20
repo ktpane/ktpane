@@ -1,0 +1,68 @@
+行号	原版组	动作	原版实测范围	Fieldnotes	Studio	KtPane候选	责任与差距	工单
+D01	J01	双栏下钻、作者返回	前 JR7–8	L2 帖子、作者槽和锚点	L2 对话与轨迹往返	C160 PaneWorkspace / C013 PaneList	UI 保存页面键和分栏状态，应用补多级路由、淘汰及重建	W02
+D02	J02	历史分页与实时归并	源	L2 整数去重，无历史游标	L2 回放前插	C013 PaneList / C092 PaneMessageScroller	协议层分来源、修订与转发，UI 保锚	W11
+D03	J03	新帖头像与提示	源	L2 显示 100，原版为 99+	—	C068 PaneAvatarGroup / C003 PaneBadge	应用先过滤再计数，组件单测四人、百条、窄屏	W11
+D04	J04	正文内实体及嵌套引用	本 JR2、前 JR8	L2 正则着色及样本引用	L1 文字与固定代码	C002 PaneText / C091 PaneMessage	内容层解析为可寻址区间，路由分发点击	W05
+D05	J05	异步占位、重试	前 JR8	L2 延迟绘画与失败注入	—	C162 PaneAsyncImage / C069 PaneAspectRatio	UI 接入真实图片解码、取消和缓存	W06
+D06	J06	大图、图库导航	源	L2 本地图浮层	—	C018 PaneDialog / C070 PaneCarousel	媒体层验证顺序、变焦、拖拽、返回焦点	W06
+D07	J07	中文组词、候选、预览	前 JR9、本 JR4	L2 提及和预览	L3 系统拼音限已测入口	C007 PaneTextArea / C161 PaneComposer	输入层复用组合区保护，跨入口补系统候选位置	W03
+D08	J07	同名提及发送后能点对人	前 JR9 仅编辑	L0 发送未存目标 ID	L0 仅留路径等正文	C161 PaneComposer	应用保留结构化实体，第二端按身份解析	W12
+D09	J08	提及机器人后的命令	待证	待证	—	C161 PaneComposer	原版当前提交未定位，先核版本和触发条件	W01
+D10	J09	查看讨论分类与父子关系	本 JR2、前 JR8	L2 合成评论	—	C012 PaneTabs / C013 PaneList	业务层按根和直接父建图，区分未知、删除和屏蔽	W11
+D11	J10	长文创作与阅读定位	本 JR4 入口	L0 长文本无专用文档	L0 无长文路由	C112 PaneTableOfContents / C007 PaneTextArea	内容层补文档块，应用处理目录、修订和草稿	W16
+D12	J11	中继配置、观测和会员	源	L0	—	C030 PaneDataTable / C102 PaneStatusBar	中继适配器提供连接状态和资格，UI 不推断权限	W10
+D13	J12	订阅、取消和重连	源	L0 本地注入	—	C013 PaneList	协议适配器区分断线、历史结束、取消及重放	W10
+D14	J13	私信与跨设备已读	源	L0	—	C091 PaneMessage / C092 PaneMessageScroller	应用另设身份边界、消息存储和已读同步	W15
+D15	J14	侧栏折叠、单双栏和吸顶	前 JR7–8	L2 偏好与窄窗切换	L2 抽屉与检查器	C160 PaneWorkspace / C111 PaneScrollHeader	布局层提供约束，应用记录 680 与原版断点差异	W02
+D16	J15	草稿保存、重开、退出	前 JR9、本 JR6	L3 本地存储及选区	L3 本地草稿	C161 PaneComposer / C083 PaneAlertDialog	文档层保版本，已存草稿与新修改分别处理	W03
+D17	J15	同根不同父回复发送后能追溯	源	L0 草稿保留父 ID，发出时丢失	—	C161 PaneComposer	应用把已有草稿的父 ID 传至发送记录，接收端核对目标	W12
+D18	J16	时钟、解码、播放及倍速	本 JR3 仅控件	L0	L0	C069 PaneAspectRatio / C035 PaneSlider	Runtime 比较 DOM 与画布，UI 订阅真实事件	W07
+D19	J16	滚出、焦点、画中画和音频互斥	源	L0	—	C013 PaneList / C160 PaneWorkspace	应用协调器按媒体实例移交所有权	W07
+D20	J17	点赞、转发、互动及撤销	本 JR2 仅展示	L2 本地喜欢，转发 L0	—	C080 PaneToggle / C027 PaneMenu	业务层关联原事件、撤销与服务回执	W13
+D21	J18	访客拦截和身份切换	前 JR7	L2 切换样本用户	—	C018 PaneDialog / C067 PaneAvatar	应用分身份隔离草稿、关注与互动	W09
+D22	J18	签名、拒绝与只读身份	源	L0	—	C083 PaneAlertDialog	宿主限定签名意图，拒绝后保留草稿	W09
+D23	J19	资料、关注和关注包	前 JR8 仅作者返回	L2 作者页和本地关注	—	C067 PaneAvatar / C068 PaneAvatarGroup	业务层验证资料版本、真实关系和部分导入	W13
+D24	J20	多源搜索与探索	本 JR1	L2 本地关键词	L2 固定引用候选	C041 PaneSearchField / C012 PaneTabs	应用索引区分查询代次、来源和空结果	W14
+D25	J21	通知、未读与系统跳转	源	L0	—	C100 PaneNotification / C003 PaneBadge	应用聚合与宿主通知权限分别验证	W15
+D26	J22	收藏与内容可见性	本 JR2 仅入口	L2 收藏，屏蔽 L0	—	C080 PaneToggle / C049 PaneAlert	阅读策略先于媒体加载，收藏按身份隔离	W13
+D27	J23	Unicode 选择、搜索、变体	本 JR5	L2 自绘八项，无完整数据	L0 无专用选择器	C128 PaneEmojiPicker / C161 PaneComposer	UI 扩展数据源，Runtime 分别核对字体和字素	W04
+D28	J23	短码集合和行内图片	本 JR2 仅展示	L0	L0	C128 PaneEmojiPicker / C162 PaneAsyncImage	应用保存集合与地址，内容层提供替代文本	W04
+D29	J23	GIF 检索、分页、插入	本 JR5 入口	L0	—	C128 PaneEmojiPicker / C162 PaneAsyncImage	提供方处理取消，旧页不追加到新查询	W04
+D30	J24	粘贴、拖放、上传和取消	本 JR4 入口	L2 文件名，上传 L0	L2 文件名引用	C089 PaneAttachment / C016 PaneProgress	SDK 发资源票据，上传适配器记录真实字节、错误和重试	W08
+D31	J25	发布目标、签收和重启重试	本 JR4 仅入口	L2 本地追加，远端 L0	—	C087 PaneProgressButton / C049 PaneAlert	持久队列保留每端结果，重试核对原事件	W12
+D32	J26	钱包、打闪及收据	本 JR2 仅计数	L0	—	C124 PaneCurrencyInput / C083 PaneAlertDialog	独立业务适配，仅隔离无价值测试，不能由按钮推断结算	W17
+D33	J27	切换动态源、摘要与作者聚合	源	L2 固定标签，摘要 L0	—	C012 PaneTabs / C068 PaneAvatarGroup	业务层按来源和策略建立独立游标	W14
+D34	J28	翻译、链接预览、外部讨论	源	L0	—	C055 PaneHoverCard / C091 PaneMessage	应用按来源授权、取消和缓存，失败保原文	W14
+D35	J29	偏好、外观与更新	源	L0 无完整设置	L0 无产品更新	C005 PaneTheme / C164 paneReduceMotion	主题与系统能力分开，升级策略归应用	W18
+D36	J30	投票和特殊事件	本 JR4 入口	L0	—	C094 PaneQuestionnaire / C010 PaneRadioGroup	应用分别处理可投、过期、重复与未知事件	W16
+D37	H01	启动、账户、更新检查	本 HR1 仅已启动	—	L0 无对应账户流程	C022 PaneScaffold / C049 PaneAlert	应用分开首启、认证失效、更新与离线启动	W18
+D38	H02	新建工作区、选择目录和远程	前 HR5 仅工作区	—	L0 无目录连接	C046 PaneTree / C027 PaneMenu	宿主限定工作目录，远程身份和连接另验	W19
+D39	H03	会话列表、新建、切换	本 HR1	—	L2 样本会话	C058 PaneSidebar / C023 PaneDrawer	UI 恢复键盘焦点，业务层按工作区分组	W02
+D40	H03	退出后恢复真实历史	本 HR1 仅历史可读	—	L0 仅草稿真实落盘	C013 PaneList / C092 PaneMessageScroller	应用持久历史与连接状态分开，不能依赖 resume 重播	W20
+D41	H04	窗口适配、主题与键盘	前 HR5	L2 侧栏与双栏	L2 固定输入和抽屉	C160 PaneWorkspace / C023 PaneDrawer / C164 paneReduceMotion	布局层按高度与宽度降级，验焦点、快捷键、动效	W02
+D42	H05	空白到第一轮、编辑草稿	前 HR5–6	L3 本地草稿	L3 文本重启恢复	C161 PaneComposer / C098 PaneAutoTextArea	UI 保留选区、附件、组合和变更版本	W03
+D43	H05	提交与拒收恢复	前 HR6 仅成功	L2 本地发送	L2 调用后即清空	C161 PaneComposer / C087 PaneProgressButton	应用取得受理回执再清对应版本，重试不重复入队	W20
+D44	H06	斜杠、技能、文件和会话	前 HR5、本 HR8	L2 同名提及	L2 候选和插入路径	C161 PaneComposer / C028 PaneCommand	候选按来源分键，执行层核验目录、指令和引用解析	W20
+D45	H07	文件、粘贴与拖放	本 HR8 仅入口	L2 样本附件	L2 仅路径引用	C089 PaneAttachment / C016 PaneProgress	SDK 验证大小、权限和正文顺序，适配器传输真实内容	W08
+D46	H08	模型、推理与预设	本 HR8 仅菜单	—	L2 菜单选择	C129 PaneModelPicker / C027 PaneMenu	读取真实可选项，回读当轮生效值和不可用原因	W20
+D47	H09	访问模式与工作区隔离	前 HR5、本 HR8	—	L2 只改本地菜单	C027 PaneMenu / C083 PaneAlertDialog	宿主读取有效策略，菜单与单次决策分离	W19
+D48	H10	长回答、阅读、回底	前 HR6	L2 新帖缓冲	L2 样本文本分批追加	C092 PaneMessageScroller / C013 PaneList	UI 区分追随意图、选择中、历史阅读和未读	W02
+D49	H10	实时增量、排队、停止和重试	前 HR6 局部	—	L2 本地回放	C092 PaneMessageScroller / C052 PaneSpinner	适配器区分请求超时、停止订阅和真实执行终止	W20
+D50	H11	Markdown、代码、图片与选区	前 HR6 仅长正文	L1 正则片段	L1 固定文本和代码	C071 PaneCodeBlock / C091 PaneMessage / C162 PaneAsyncImage	内容层保证流尾未闭合、跨段复制和整篇一致	W05
+D51	H12	摘要、步骤、工具详情	前 HR6、本 HR4	—	L2 固定结构和参数	C095 PaneTrace / C056 PaneCollapsible	UI 按调用键建树，未知工具也可查看安全字段	W21
+D52	H12	并发工具结果及重试	源	—	L0 未接执行器	C095 PaneTrace / C060 PaneInspector	适配器追踪尝试、子调用、退出码和迟到结果	W21
+D53	H13	审批、拒绝、取消	前 HR7 未触发	—	L2 本地计数	C083 PaneAlertDialog / C094 PaneQuestionnaire	SDK 按请求关联，宿主回执和动作日志独立验证	W22
+D54	H13	结构化提问与失效	源	—	L0	C094 PaneQuestionnaire / C029 PaneFormField	保留问题 ID 和答案，关闭与停止不能批准工具	W22
+D55	H14	轨迹定位、检查器、返回	本 HR4、前 HR6	—	L2 耗时条和固定详情	C095 PaneTrace / C060 PaneInspector / C012 PaneTabs	按调用定位，检查器复用同一事实记录	W23
+D56	H14	缩放、搜索与时标	本 HR4 仅开关	—	L0	C117 PaneCanvas / C041 PaneSearchField	UI 对照比例尺、折叠、焦点与筛选命中	W23
+D57	H15	用量、缓存比例、成本	本 HR2–3、HR9	—	L1 样本与未知	C130 PaneUsage / C074 PaneStat	适配器保留精度、来源与缺失值，禁止反推真实账单	W24
+D58	H15	上下文占用和压缩	本 HR3 仅占用	—	L0	C130 PaneUsage / C016 PaneProgress	业务层单独处理容量、近似分项与压缩边界	W24
+D59	H16	文件树、差异与产物	源	—	L0	C046 PaneTree / C071 PaneCodeBlock / C061 PaneDocumentTabs	宿主读取授权版本，差异视图可核行号、冲突和截断	W25
+D60	H17	终端、浏览器与文档预览	源	—	L0 只有固定日志	C060 PaneInspector / C061 PaneDocumentTabs	区分只读预览和可执行会话，限定资源与生命周期	W25
+D61	H18	目标、计划、Todo 和工作流	本 HR8 仅菜单	—	L0 只有命令名	C076 PaneSteps / C008 PaneCheckbox	任务层建立运行状态，重开后核对步骤与产物	W26
+D62	H19	子代理与团队	本 HR8 仅开关	—	L0 子行无真实子会话	C095 PaneTrace / C068 PaneAvatarGroup	适配器按父子会话和提供方映射，不推断远端结束	W26
+D63	H20	后台任务与调度	本 HR1 仅入口	—	L0	C131 PaneDateTimePicker / C102 PaneStatusBar	应用持久化调度，核对重复触发和取消	W26
+D64	H21	插件、市场与 MCP	本 HR1 仅入口	—	L0	C027 PaneMenu / C049 PaneAlert	按能力注册视图、权限、错误和卸载清理	W27
+D65	H22	设置、反馈和隐私	本 HR8 仅反馈入口	—	L0	C099 PaneForm / C113 PaneFeedback	应用区分本机与工作区设置，外发前核对数据范围	W18
+D66	H23	SDK 连接、恢复、重连	本 HR1 仅历史	—	L2 IPC 回放序号	C102 PaneStatusBar / C049 PaneAlert	宿主校验版本、游标、代次、历史来源与重连清理	W19
+D67	H24	实验扩展和平台差异	源	—	待证	C049 PaneAlert / C164 paneReduceMotion	区分编译、注册、启用、实际可操作四步	W27

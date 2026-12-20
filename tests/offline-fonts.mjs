@@ -9,7 +9,7 @@ async page => {
   const errors = [], loaded = new Set(), remote = [];
   const check = (ok, msg) => { if (!ok) throw Error(msg); };
   const custom = url.searchParams.get("font") === "custom";
-  const expect = [custom ? "app-sc.woff2" : "noto-sc.woff2", "noto-emoji.woff2", "noto-symbols.woff2"];
+  const expect = [custom ? "app-sc.woff2" : "noto-sc.woff2", "noto-emoji.woff2", "noto-symbols.woff2", "noto-devanagari.woff2"];
   const settle = () => tab.waitForTimeout(230);
   let missing = false, emojiPixels;
   tab.setDefaultTimeout(8000);
@@ -46,7 +46,7 @@ async page => {
     await tab.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
     await settle();
     const input = tab.locator(".compose-backing-field").first();
-    const sample = "中文 😀 ✓ ↔";
+    const sample = "中文 😀 ✓ ↔ कि";
     await tab.keyboard.press("ControlOrMeta+a");
     await tab.keyboard.insertText(sample);
     await settle();

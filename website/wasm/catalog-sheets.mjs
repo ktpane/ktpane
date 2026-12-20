@@ -21,7 +21,7 @@ async page => {
   const tones=(q.get("tones")||"jade,ink,orange,blue,rose").split(",");
   const sheets=q.has("sheets") ? q.get("sheets").split(",").map(Number)
     : Array.from({length:Math.ceil(names.length/rows)},(_,i)=>i);
-  if(names.length!==159 || new Set(names).size!==names.length ||
+  if(names.length!==162 || new Set(names).size!==names.length ||
       tones.some(t=>!["jade","ink","orange","blue","rose"].includes(t))) throw Error("Review catalog inventory");
   const verify=q.has("verify"), results=[], images={}, errors=[];
   const ctx=await page.context().browser().newContext({

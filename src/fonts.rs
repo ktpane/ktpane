@@ -10,6 +10,8 @@ const EXPANDED: &str = "a7ca6fcded71a394af9a1aa4d009686c395be39f25be74cf2643aaa7
 // Unchanged across alpha.1, beta.1 and beta.2. A project may customize
 // Main.kt independently of the 59 files managed by its manifest.
 const SERIAL_ENTRY: &str = "a23936c540430e29b2a7f2c55fbd406aeefc0c252fde05a8a3d5eb2d6dba45f3";
+// Three-font parallel preload used by 1.1.0-beta.3 through 1.2.0-alpha.1.
+const PARALLEL_ENTRY: &str = "e24b34333d377177c56381fd54362c1b7f59b2255f6afbb6ab85390a6260ca60";
 const FILES: &[&str] = &[
     "noto-sc.woff2",
     "OFL.txt",
@@ -17,6 +19,8 @@ const FILES: &[&str] = &[
     "OFL-emoji.txt",
     "noto-symbols.woff2",
     "OFL-symbols.txt",
+    "noto-devanagari.woff2",
+    "OFL-devanagari.txt",
 ];
 
 pub fn resource<'a>(path: &'a str, module: &str) -> Option<&'a str> {
@@ -30,6 +34,7 @@ pub enum EntrySource {
     User,
     Legacy,
     Serial,
+    Parallel,
 }
 
 pub fn plan_entry(plan: &mut Changes<'_>, module: &str, source: EntrySource) -> Result<()> {
@@ -43,10 +48,11 @@ pub fn plan_entry(plan: &mut Changes<'_>, module: &str, source: EntrySource) -> 
         EntrySource::User => false,
         EntrySource::Legacy => matches!(digest.as_deref(), Some(ORIGINAL | EXPANDED)),
         EntrySource::Serial => digest.as_deref() == Some(SERIAL_ENTRY),
+        EntrySource::Parallel => digest.as_deref() == Some(PARALLEL_ENTRY),
     };
     if module == "webApp" && migratable {
         println!(
-            "Fonts  migrate unchanged template entry {path} (offline SC, emoji and symbols, bounded preload)"
+            "Fonts  migrate unchanged template entry {path} (offline SC, emoji, symbols and Devanagari, bounded preload)"
         );
         let mut entry = ENTRY.to_vec();
         if before
@@ -61,7 +67,7 @@ pub fn plan_entry(plan: &mut Changes<'_>, module: &str, source: EntrySource) -> 
         plan.plan(&path, before, entry);
     } else {
         println!(
-            "Fonts  custom entry preserved. To enable local fallbacks, compare {path} with webApp/src/Main.kt from 'ktpane new font-example'. Use your module's generated Res and preload emoji and symbols before App()."
+            "Fonts  custom entry preserved. To enable local fallbacks, compare {path} with webApp/src/Main.kt from 'ktpane new font-example'. Use your module's generated Res and preload emoji, symbols and Devanagari before App()."
         );
     }
     Ok(())
@@ -74,6 +80,7 @@ fn requires_template_notice(plan: &Changes<'_>, module: &str, name: &str) -> Res
         "OFL.txt" => "noto-sc.woff2",
         "OFL-emoji.txt" => "noto-emoji.woff2",
         "OFL-symbols.txt" => "noto-symbols.woff2",
+        "OFL-devanagari.txt" => "noto-devanagari.woff2",
         _ => return Ok(false),
     };
     let path = format!("{module}/composeResources/files/{font}");
@@ -82,12 +89,20 @@ fn requires_template_notice(plan: &Changes<'_>, module: &str, name: &str) -> Res
 
 /// Inspect the files without executing the Kotlin wrapper or inferring what a
 /// custom font resolver actually renders.
-pub fn inspect(root: &Path, module: &str, mut issue: impl FnMut(bool, String)) -> Result<()> {
+pub fn inspect(
+    root: &Path,
+    module: &str,
+    new_fonts: &[String],
+    mut issue: impl FnMut(bool, String),
+) -> Result<()> {
     let plan = Changes::new(root);
     let entry = plan.read(&format!("{module}/src/Main.kt"))?;
     let digest = entry.as_deref().map(fingerprint);
     let template = digest.as_deref() == Some(&fingerprint(ENTRY));
-    let legacy = matches!(digest.as_deref(), Some(ORIGINAL | EXPANDED | SERIAL_ENTRY));
+    let legacy = matches!(
+        digest.as_deref(),
+        Some(ORIGINAL | EXPANDED | SERIAL_ENTRY | PARALLEL_ENTRY)
+    );
     for name in FILES {
         let path = format!("{module}/composeResources/files/{name}");
         let kind = if name.starts_with("OFL") {
@@ -96,10 +111,14 @@ pub fn inspect(root: &Path, module: &str, mut issue: impl FnMut(bool, String)) -
             "font"
         };
         let Some(bytes) = plan.read(&path)? else {
-            issue(
-                true,
-                format!("missing {kind} {path}. Check ktpane upgrade --dry-run"),
-            );
+            if new_fonts.contains(&path) && !requires_template_notice(&plan, module, name)? {
+                println!("Fonts  upgrade adds {kind} {path}");
+            } else {
+                issue(
+                    true,
+                    format!("missing {kind} {path}. Check ktpane upgrade --dry-run"),
+                );
+            }
             continue;
         };
         let expected = crate::scaffold::font(name)?;
@@ -111,7 +130,7 @@ pub fn inspect(root: &Path, module: &str, mut issue: impl FnMut(bool, String)) -
         }
     }
     if template {
-        println!("Fonts  offline template preload (SC, emoji, symbols)");
+        println!("Fonts  offline template preload (SC, emoji, symbols, Devanagari)");
     } else if legacy {
         issue(
             false,
@@ -133,7 +152,7 @@ pub fn inspect(root: &Path, module: &str, mut issue: impl FnMut(bool, String)) -
 }
 
 /// Kotlin may reuse an old resource tree. Compare the staged files with the
-/// app's actual fonts (which can be customized), including all three notices.
+/// app's actual fonts (which can be customized), including every notice.
 pub fn verify_staged(root: &Path, module: &str, staged: &Path) -> Result<()> {
     use anyhow::{Context, ensure};
     let project = Changes::new(root);

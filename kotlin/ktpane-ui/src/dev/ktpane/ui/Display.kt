@@ -64,7 +64,11 @@ fun PaneAspectRatio(
         contentAlignment = Alignment.Center, content = content)
 }
 
-/** Keep manual text selection available even in a WebView that denies clipboard writes. */
+/**
+ * Keep manual selection available when clipboard writes are denied. Supply a stable
+ * [blockKey] for append-only output. A replacement block still starts at the origin.
+ * Hoist the scroll states when the block can leave composition, for example in a list.
+ */
 @Composable
 fun PaneCodeBlock(
     code: String,
@@ -74,6 +78,9 @@ fun PaneCodeBlock(
     copyLabel: String = "复制代码",
     copiedLabel: String = "已复制",
     failedLabel: String = "请选中代码后手动复制",
+    blockKey: Any = code,
+    horizontalState: ScrollState? = null,
+    verticalState: ScrollState? = null,
 ) {
     val colors = LocalPaneColors.current
     val metrics = LocalPaneMetrics.current
@@ -96,9 +103,9 @@ fun PaneCodeBlock(
             PaneText(failedLabel, Modifier.padding(metrics.gap).semantics { liveRegion = LiveRegionMode.Polite },
                 color = colors.danger, size = metrics.caption)
         }
-        key(code) {
-            val x = rememberScrollState()
-            val y = rememberScrollState()
+        key(blockKey) {
+            val x = horizontalState ?: rememberScrollState()
+            val y = verticalState ?: rememberScrollState()
             Box(Modifier.fillMaxWidth().heightIn(max = 260.dp).background(colors.canvas)
                 .verticalScroll(y).then(if (wrap) Modifier else Modifier.horizontalScroll(x))
                 .padding(metrics.gap + 4.dp)) {

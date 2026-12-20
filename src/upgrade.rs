@@ -53,7 +53,7 @@ const RENDERED: [(&str, &str); 3] = [
     ),
 ];
 
-// All releases through beta.3 used these inputs. Never reinterpret a
+// All releases through 1.2.0-alpha.1 used these inputs. Never reinterpret a
 // previous manifest with the current host dependencies or boot loader.
 const LEGACY_RENDERED: [(&str, &str); 3] = [
     (
@@ -70,7 +70,7 @@ const LEGACY_RENDERED: [(&str, &str); 3] = [
     ),
 ];
 
-const LEGACY: [(&str, &str); 5] = [
+const LEGACY: [(&str, &str); 7] = [
     ("0.1.0", include_str!("upgrade/ktpane-0.1.0.json")),
     (
         "1.0.0-original",
@@ -88,9 +88,14 @@ const LEGACY: [(&str, &str); 5] = [
         "1.1.0-beta.3",
         include_str!("upgrade/ktpane-1.1.0-beta.3.json"),
     ),
+    ("1.1.0-rc.1", include_str!("upgrade/ktpane-1.1.0-rc.1.json")),
+    (
+        "1.2.0-alpha.1",
+        include_str!("upgrade/ktpane-1.2.0-alpha.1.json"),
+    ),
 ];
 
-// Frozen manifests use webApp. Only the six font assets are module-relative.
+// Frozen manifests use webApp. Only font assets are module-relative.
 fn resource_path(path: &str, from: &str, to: &str) -> String {
     match fonts::resource(path, from) {
         Some(file) => format!("{to}/composeResources/files/{file}"),
@@ -168,7 +173,7 @@ fn identify(
             // templates from releases that used the old preload can migrate.
             return Ok(Some(match baseline {
                 "1.1.0-alpha.1" => fonts::EntrySource::Serial,
-                "1.1.0-beta.3" => fonts::EntrySource::User,
+                "1.1.0-beta.3" | "1.1.0-rc.1" | "1.2.0-alpha.1" => fonts::EntrySource::Parallel,
                 _ => fonts::EntrySource::Legacy,
             }));
         }
@@ -227,16 +232,18 @@ pub fn record(files: &mut BTreeMap<String, Vec<u8>>, name: &str, module: &str) -
 }
 
 pub fn run(root: &Path, dry_run: bool) -> Result<()> {
-    prepare(root)?.apply(dry_run)
+    let (plan, _) = prepare(root)?;
+    plan.apply(dry_run)
 }
 
 /// Doctor evaluates the same identities, rendered paths and local conflicts
 /// as upgrade. Only the upgrade command can commit the resulting file plan.
-pub fn inspect(root: &Path) -> Result<()> {
-    prepare(root).map(drop)
+/// Missing assets newly introduced by the upgrade are not broken installs.
+pub fn inspect(root: &Path) -> Result<Vec<String>> {
+    prepare(root).map(|(_, new_fonts)| new_fonts)
 }
 
-fn prepare(root: &Path) -> Result<Changes<'_>> {
+fn prepare(root: &Path) -> Result<(Changes<'_>, Vec<String>)> {
     let mut plan = Changes::new(root);
     let before = plan.read(LOCK)?.context(
         "missing ktpane.lock, cannot establish which framework files are safe to replace",
@@ -312,6 +319,7 @@ fn prepare(root: &Path) -> Result<Changes<'_>> {
     }
     let mut conflicts = Vec::new();
     let mut kept = 0;
+    let mut new_fonts = Vec::new();
     let mut pending = 0;
     for (path, target) in &next.files {
         let base = previous.files.get(path);
@@ -329,6 +337,9 @@ fn prepare(root: &Path) -> Result<Changes<'_>> {
         {
             conflicts.push(path.as_str());
             continue;
+        }
+        if base.is_none() && fonts::resource(path, &module).is_some() {
+            new_fonts.push(path.clone());
         }
         pending += 1;
         plan.plan(
@@ -365,5 +376,5 @@ fn prepare(root: &Path) -> Result<Changes<'_>> {
     if upgrading {
         plan.plan(LOCK, Some(before), after);
     }
-    Ok(plan)
+    Ok((plan, new_fonts))
 }

@@ -115,7 +115,7 @@ def attached(versions, work):
         run(versions["alpha"], root, "upgrade")
         lock = read_lock(root)
         assert lock["snapshot"] == read_lock(work / "my-app")["snapshot"]
-        assert sum(k.startswith("webClient/") for k in lock["files"]) == 6
+        assert sum(k.startswith("webClient/") for k in lock["files"]) == 8
         assert all((root / path).is_file() for path in lock["files"])
         assert not (root / "webApp").exists()
         assert entry.read_text() == "fun main() {}"

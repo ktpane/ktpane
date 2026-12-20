@@ -15,7 +15,7 @@ python3 tests/packaging.py
 | 产物 | 用途 |
 | --- | --- |
 | `package/ktpane-<version>.crate` | Cargo 源码包。脚本从这个包解压源码并执行本机 Release 安装 |
-| `dist/ktpane-<version>-<host>.tar.gz` | 解压即可运行的 CLI、Apache-2.0 许可证、NOTICE 和三份字体许可（`OFL.txt`、`OFL-emoji.txt`、`OFL-symbols.txt`） |
+| `dist/ktpane-<version>-<host>.tar.gz` | 解压即可运行的 CLI、Apache-2.0 许可证、NOTICE 和四份字体许可（`OFL.txt`、`OFL-emoji.txt`、`OFL-symbols.txt`、`OFL-devanagari.txt`） |
 | `dist/ktpane-<version>-<host>.tar.gz.sha256` | 在同一个目录校验压缩包的 SHA-256 |
 
 下面的命令在 macOS 上校验并解压到独立的临时目录。Linux 可以用 `sha256sum -c` 替换 `shasum -a 256 -c`。Windows 上的可执行文件名为 `ktpane.exe`。
@@ -36,7 +36,7 @@ tar -xzf "$archive" -C "$dest" &&
 
 ## 检查范围
 
-1. 先逐项检查 `package.include`，拒绝通配符、目录、缺失文件和路径中的符号链接。解压 Cargo 源码包时，只接受清单中的普通文件以及 Cargo 自动写入的原始清单和可选版本控制信息。
+1. 先逐项检查 `package.include`，拒绝通配符、目录、缺失文件和路径中的符号链接。预读每份输入并比对包内原文摘要，清单按 `Cargo.toml.orig` 核对。解压 Cargo 源码包时，只接受清单中的普通文件以及 Cargo 自动写入的原始清单和可选版本控制信息。
 2. 在解压副本中放入含有测试标记的模拟密钥、额外脚本和 Kotlin 文件。安装后检查可执行文件中是否混入标记或本机构建路径。这项检查无法判断已列入清单的源码是否写入了真实密钥，仍需人工审查变更。
 3. 移走安装时的源码目录，调用安装好的 CLI 分别生成 `minimal`、`desktop`、`editor` 和 `showcase`。检查文件集合、替换后的模板内容、编辑器文件访问权限、许可证和包装器执行权限。用 `cargo metadata --offline --locked --no-deps` 解析生成的宿主工程。
 4. 通过检查后，按固定顺序、权限和时间戳写入压缩包。保持源码、依赖、工具链和构建环境一致，连续运行两次脚本即可比较两次输出的摘要。摘要用于检验内容一致性。跨机器、跨工具链构建和签名分发需要额外验证。

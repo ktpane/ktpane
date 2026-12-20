@@ -43,7 +43,7 @@ private fun Modifier.disclosure(open: Boolean, toggle: () -> Unit) = semantics {
 }
 
 @Composable
-private fun DisclosureMark(open: Boolean) {
+internal fun DisclosureMark(open: Boolean) {
     val color = LocalPaneColors.current.muted
     val reveal = selectionProgress(open, PaneMotion.Expand)
     Canvas(Modifier.size(14.dp).graphicsLayer { rotationZ = 90f * reveal }) {

@@ -2,6 +2,27 @@ const selectionImport = "androidx.compose.ui.platform.setBaseAndExtent_$external
 const rangesImport = "androidx.compose.ui.platform.getTargetRanges_$external_fun";
 const frameImport = "org.w3c.dom.requestAnimationFrame_$external_fun";
 
+// A WebView can report only the last combining mark as the range for
+// Backspace. Send the complete grapheme through CMP's own edit transaction
+// so that a single native Undo restores both the text and its selection.
+const graphemes = typeof Intl.Segmenter === "function"
+  ? new Intl.Segmenter(undefined, { granularity: "grapheme" }) : null;
+
+function deletionRanges(event, ranges) {
+  if (!graphemes || event.isComposing || ranges.length !== 1 ||
+      (event.inputType !== "deleteContentBackward" && event.inputType !== "deleteContentForward")) return ranges;
+  const { startContainer: node, endContainer, startOffset: start, endOffset: end } = ranges[0];
+  if (node !== endContainer || node?.nodeType !== 3 || start >= end || end > node.length ||
+      !node.parentElement?.matches(".compose-backing-field")) return ranges;
+  const segments = graphemes.segment(node.data);
+  const left = segments.containing(start);
+  const right = segments.containing(end - 1);
+  if (!left || !right) return ranges;
+  const stop = right.index + right.segment.length;
+  if (left.index === start && stop === end) return ranges;
+  return [{startOffset: left.index, endOffset: stop}];
+}
+
 // Composition events cross a shadow boundary. A blur between the field and
 // its canvas does not, so observe the end of the session on the target itself.
 function trackComposition(app) {
@@ -34,6 +55,15 @@ function trackComposition(app) {
 export function trackInput(doc) {
   const input = trackComposition(doc);
   const view = doc.defaultView;
+  // CMP can consume a keydown while omitting the corresponding keyup.
+  // Distinguish a fresh press from OS key repeat at the source.
+  input.enterSequence = 0;
+  doc.addEventListener("keydown", event => {
+    if (event.key === "Enter" && !event.repeat &&
+        event.composedPath()[0]?.matches?.(".compose-backing-field")) {
+      input.enterSequence = (input.enterSequence + 1) | 0;
+    }
+  }, true);
   let pending = null;
   function clear() { pending = null; }
   doc.addEventListener("pointerdown", event => {
@@ -75,17 +105,41 @@ export function protectComposition(importObject, app, input = trackComposition(a
     return;
   }
 
+  const observe = separateEnterCheckpoint(importObject.js_code);
+  let held = null;
   importObject.js_code[selectionImport] = (selection, anchor, start, focus, end) => {
     const composing = input.target;
     if (composing?.matches?.(".compose-backing-field") && composing.contains(anchor) && composing.contains(focus)) return;
+    const field = anchor?.nodeType === 3 ? anchor.parentElement : null;
+    observe?.(field);
+    if (held && (held.node !== anchor || anchor !== focus || start !== held.offset || end !== start)) {
+      held.release();
+    }
+    // WKWebView reports the requested offset after a final LF, but macOS
+    // Pinyin's first beforeinput can still target the preceding line.
+    // Keep a caret stop in the same node until the first edit or blur.
+    if (!held && field?.matches("div.compose-backing-field") && start === end &&
+        anchor === focus && end === anchor.length && anchor.data.endsWith("\n") &&
+        field.firstChild === anchor && !anchor.nextSibling) {
+      held = holdLineEnd(anchor, () => { held = null; });
+    }
     return setSelection(selection, anchor, start, focus, end);
   };
+  const getRanges = importObject.js_code[rangesImport];
+  if (typeof getRanges === "function") {
+    importObject.js_code[rangesImport] = event => {
+      const ranges = getRanges(event);
+      if (input.composing) return ranges;
+      return deletesMarker(held, event, ranges) ? [] : deletionRanges(event, ranges);
+    };
+  }
 }
 
 // CMP 1.13 groups input by frame and ignores keydowns in a batch containing
 // preedit. When Enter and the first syllable land in that same frame, finish
 // the Enter checkpoint before the next native event can join it. Only the
-// Wasm request made inside the field's Enter listener is eligible.
+// Wasm request made inside the field's Enter or bare Shift listener is eligible.
+// Shift can schedule the frame first, preventing Shift+Enter from scheduling its own.
 function separateEnterCheckpoint(js) {
   const frame = js[frameImport];
   if (typeof frame !== "function") return;
@@ -98,7 +152,7 @@ function separateEnterCheckpoint(js) {
     return 0;
   };
   function capture(event) {
-    if (event.key === "Enter" && !event.isComposing && event.keyCode !== 229 &&
+    if ((event.key === "Enter" || event.key === "Shift") && !event.isComposing && event.keyCode !== 229 &&
         !event.defaultPrevented && !event.ctrlKey && !event.metaKey && !event.altKey) {
       enter = event;
     }
@@ -141,6 +195,15 @@ function holdLineEnd(node, clear) {
   field.addEventListener("input", release);
   field.addEventListener("blur", release);
   return { node, offset, release };
+}
+
+function deletesMarker(held, event, ranges) {
+  if (!held || ranges.length !== 1 || !event.inputType.startsWith("delete")) return false;
+  const [range] = ranges;
+  if (range.startContainer !== held.node || range.endContainer !== held.node ||
+      range.startOffset !== held.offset || range.endOffset !== held.offset + 1) return false;
+  event.preventDefault();
+  return true;
 }
 
 export function protectTrailingNewline(importObject) {
@@ -196,16 +259,11 @@ export function protectTrailingNewline(importObject) {
     const range = ranges[0];
     // Delete at the logical end must be a no-op. Removing just the marker
     // makes Blink insert a <br> and changes the next offset to a child index.
-    if (held && ranges.length === 1 && event.inputType.startsWith("delete") &&
-        range.startContainer === held.node && range.endContainer === held.node &&
-        range.startOffset === held.offset && range.endOffset === held.offset + 1) {
-      event.preventDefault();
-      return [];
-    }
+    if (deletesMarker(held, event, ranges)) return [];
     if (!prior || ranges.length !== 1 || range.startContainer !== prior.node ||
         range.endContainer !== prior.node || range.endOffset !== prior.offset ||
         prior.node.length !== prior.offset + 1 || !prior.node.data.endsWith("\n")) {
-      return ranges;
+      return deletionRanges(event, ranges);
     }
     const backspace = event.inputType === "deleteContentBackward" || event.inputType === "deleteWordBackward";
     if (!backspace && (!event.inputType.startsWith("insert") || range.startOffset !== range.endOffset)) {

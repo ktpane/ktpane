@@ -1,6 +1,6 @@
 [package]
 name = "ktpane"
-version = "1.1.0-rc.1"
+version = "1.2.0-alpha.2"
 edition = "2024"
 rust-version = "1.89"
 publish = false
@@ -36,6 +36,8 @@ include = [
     "/src/upgrade/ktpane-1.0.0-expanded.json",
     "/src/upgrade/ktpane-1.1.0-alpha.1.json",
     "/src/upgrade/ktpane-1.1.0-beta.3.json",
+    "/src/upgrade/ktpane-1.1.0-rc.1.json",
+    "/src/upgrade/ktpane-1.2.0-alpha.1.json",
     "/src/upgrade/legacy/Cargo.toml.in",
     "/src/upgrade/legacy/Cargo.lock.in",
     "/src/upgrade/legacy/boot.mjs",
@@ -45,18 +47,22 @@ include = [
     "/examples/ime-lab/webApp/composeResources/files/OFL.txt",
     "/examples/ime-lab/webApp/composeResources/files/OFL-emoji.txt",
     "/examples/ime-lab/webApp/composeResources/files/OFL-symbols.txt",
+    "/examples/ime-lab/webApp/composeResources/files/OFL-devanagari.txt",
     "/examples/ime-lab/webApp/composeResources/files/noto-emoji.woff2",
     "/examples/ime-lab/webApp/composeResources/files/noto-sc.woff2",
     "/examples/ime-lab/webApp/composeResources/files/noto-symbols.woff2",
+    "/examples/ime-lab/webApp/composeResources/files/noto-devanagari.woff2",
     "/kotlin/ktpane-sdk/module.yaml",
     "/kotlin/ktpane-sdk/src/dev/ktpane/sdk/Interactions.kt",
     "/kotlin/ktpane-sdk/src/dev/ktpane/sdk/KtPane.kt",
+    "/kotlin/ktpane-sdk/src/dev/ktpane/sdk/Streams.kt",
     "/kotlin/ktpane-sdk/tests/Bridge.kt",
     "/kotlin/ktpane-sdk/tests/bridge.mjs",
     "/kotlin/ktpane-ui/module.yaml",
     "/kotlin/ktpane-ui/src/dev/ktpane/ui/Actions.kt",
     "/kotlin/ktpane-ui/src/dev/ktpane/ui/AdaptivePane.kt",
     "/kotlin/ktpane-ui/src/dev/ktpane/ui/AvatarGroup.kt",
+    "/kotlin/ktpane-ui/src/dev/ktpane/ui/AsyncImage.kt",
     "/kotlin/ktpane-ui/src/dev/ktpane/ui/Carousel.kt",
     "/kotlin/ktpane-ui/src/dev/ktpane/ui/Charts.kt",
     "/kotlin/ktpane-ui/src/dev/ktpane/ui/Chip.kt",
@@ -82,9 +88,11 @@ include = [
     "/kotlin/ktpane-ui/src/dev/ktpane/ui/Selection.kt",
     "/kotlin/ktpane-ui/src/dev/ktpane/ui/SplitPane.kt",
     "/kotlin/ktpane-ui/src/dev/ktpane/ui/Steps.kt",
+    "/kotlin/ktpane-ui/src/dev/ktpane/ui/Suggestions.kt",
     "/kotlin/ktpane-ui/src/dev/ktpane/ui/Theme.kt",
     "/kotlin/ktpane-ui/src/dev/ktpane/ui/ThinkingOrbs.kt",
     "/kotlin/ktpane-ui/src/dev/ktpane/ui/Tools.kt",
+    "/kotlin/ktpane-ui/src/dev/ktpane/ui/TraceTree.kt",
     "/kotlin/ktpane-ui/src/dev/ktpane/ui/Visuals.kt",
     "/kotlin/ktpane-ui/src/dev/ktpane/ui/Workspace.kt",
     "/runtime/web/compose-ime.mjs",
@@ -137,6 +145,7 @@ include = [
     "/templates/showcase/webApp/src/ToolExamples.kt",
     "/templates/showcase/webApp/src/VisualExamples.kt",
     "/templates/showcase/webApp/src/WorkspaceExamples.kt",
+    "/templates/showcase/webApp/src/WorkbenchExamples.kt",
 ]
 
 [build-dependencies]

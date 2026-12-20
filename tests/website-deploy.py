@@ -226,6 +226,7 @@ class SiteVerificationTests(unittest.TestCase):
             ("/showcase/webApp.wasm", "application/wasm", 0),
             ("/assets/previews/jade-0.webp", "image/webp", 300),
             (site_verify.FONT_PATH + "/noto-sc.woff2", "font/woff2", 300),
+            (site_verify.FONT_PATH + "/noto-devanagari.woff2", "font/woff2", 300),
         ]:
             with self.subTest(path=path):
                 headers = self.headers()

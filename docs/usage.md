@@ -63,7 +63,7 @@ ktpane init --module webApp
 ktpane dev
 ```
 
-预览列出拟写入的文件。已有 `project.yaml` 和 `webApp/module.yaml` 会加入本地模块和依赖，`webApp/src/` 保持不变。生成的 `ktpane.toml` 指定 Web 模块，`ktpane.lock` 供后续升级使用。三份离线字体和对应许可将添加到所选模块的 `composeResources/files/`。自定义入口请对照[字体与升级说明](compatibility.md)检查接入。
+预览列出拟写入的文件。已有 `project.yaml` 和 `webApp/module.yaml` 会加入本地模块和依赖，`webApp/src/` 保持不变。生成的 `ktpane.toml` 指定 Web 模块，`ktpane.lock` 供后续升级使用。四份离线字体和对应许可将添加到所选模块的 `composeResources/files/`。自定义入口请对照[字体与升级说明](compatibility.md)检查接入。
 
 接入后，`ktpane dev` 应直接显示原有界面。`./kotlin run -m webApp` 仍能在浏览器运行。原项目无需改写 Compose 入口。只有想使用桌面能力时，才需在业务代码里调用 SDK。
 

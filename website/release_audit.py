@@ -14,7 +14,7 @@ RESOURCES = "showcase/composeResources/webapp.generated.resources/files/"
 LICENSES = {
     "showcase/licenses/ktpane/LICENSE", "showcase/licenses/ktpane/NOTICE",
     "showcase/vendors/@js-joda/core/LICENSE",
-    *(RESOURCES + name for name in ("OFL.txt", "OFL-emoji.txt", "OFL-symbols.txt")),
+    *(RESOURCES + name for name in ("OFL.txt", "OFL-emoji.txt", "OFL-symbols.txt", "OFL-devanagari.txt")),
 }
 
 # Only files the static site serves. A new file copied into assets/ by a sync
@@ -31,7 +31,7 @@ PUBLIC_FILES = {
         "webApp.mjs", "webApp.import-object.mjs", "webApp.js-builtins.mjs", "webApp.wasm",
         "vendors/@js-joda/core/dist/js-joda.esm.js",
     )),
-    *(RESOURCES + name for name in ("noto-sc.woff2", "noto-emoji.woff2", "noto-symbols.woff2")),
+    *(RESOURCES + name for name in ("noto-sc.woff2", "noto-emoji.woff2", "noto-symbols.woff2", "noto-devanagari.woff2")),
 }
 ROUTE = re.compile(r"/(?:docs|components|blocks|layouts|charts|sdk|themes|templates)/(?:[a-z0-9-]+/)?")
 SHEET = re.compile(r"assets/previews/(?:jade|ink|blue|orange|rose)-(?:0|[1-9][0-9]*)\.webp")

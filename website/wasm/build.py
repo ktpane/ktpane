@@ -132,8 +132,8 @@ def package(dest, source):
         write(dest / name, (RELEASE / name).read_bytes())
     resources = Path("composeResources/webapp.generated.resources/files")
     for name in (
-        "noto-sc.woff2", "noto-emoji.woff2", "noto-symbols.woff2",
-        "OFL.txt", "OFL-emoji.txt", "OFL-symbols.txt",
+        "noto-sc.woff2", "noto-emoji.woff2", "noto-symbols.woff2", "noto-devanagari.woff2",
+        "OFL.txt", "OFL-emoji.txt", "OFL-symbols.txt", "OFL-devanagari.txt",
         *sorted(catalog.EXAMPLE_FILES),
     ):
         if name.endswith(".kt"):

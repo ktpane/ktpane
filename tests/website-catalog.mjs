@@ -32,7 +32,7 @@ async page => {
   };
   try {
     await tab.goto(origin+"/components/");
-    if(records.length!==159 || await tab.locator(".compose-card").count()!==records.length) throw Error("Catalog inventory");
+    if(records.length!==162 || await tab.locator(".compose-card").count()!==records.length) throw Error("Catalog inventory");
     const initial=await tab.locator(".compose-card img[src]").count();
     if(initial===records.length || await tab.locator("iframe").count()) throw Error("Eager catalog");
     // The center column lands on a fractional pixel at this viewport. A CSS

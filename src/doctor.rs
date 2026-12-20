@@ -268,9 +268,10 @@ fn project_files(root: &Path, managed: bool, report: &mut Report) -> Result<Valu
         );
     }
     if managed {
-        if let Err(e) = crate::upgrade::inspect(root) {
+        let new_fonts = crate::upgrade::inspect(root).unwrap_or_else(|e| {
             report.issue(true, format_args!("Framework  {e:#}"));
-        }
+            Vec::new()
+        });
         project::check_modules(&project, &config, &module)?;
         for package in ["ktpane-ui", "ktpane-sdk"] {
             ensure!(
@@ -289,7 +290,9 @@ fn project_files(root: &Path, managed: bool, report: &mut Report) -> Result<Valu
             );
         }
         println!("Local modules  ktpane-ui + ktpane-sdk");
-        crate::fonts::inspect(root, &module, |required, msg| report.issue(required, msg))?;
+        crate::fonts::inspect(root, &module, &new_fonts, |required, msg| {
+            report.issue(required, msg)
+        })?;
     } else {
         report.issue(
             false,

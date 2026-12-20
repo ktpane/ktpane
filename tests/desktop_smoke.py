@@ -115,12 +115,12 @@ import androidx.compose.foundation.layout.Box
     return kotlin
 
 
-def run(cli, folder, watch, existing):
+def run(cli, folder, watch, existing, template='minimal', once=False, release=False):
     app = folder / "desktop-check"
     if existing:
         kotlin = attach(cli, app)
     else:
-        subprocess.run([cli, "new", app.name], cwd=folder, check=True)
+        subprocess.run([cli, "new", app.name, "--template", template], cwd=folder, check=True)
         kotlin = app / "webApp/src/App.kt"
     host = app / "src-tauri/src/main.rs"
     marker = ".invoke_handler("
@@ -129,13 +129,25 @@ def run(cli, folder, watch, existing):
     host.write_text(source.replace(marker, OBSERVER.replace("__WATCH__", str(watch).lower()) + marker), encoding="utf-8")
     source = kotlin.read_text(encoding="utf-8")
     assert source.count("fun App() {") == 1
-    initial = source.replace("fun App() {", "fun App() {" + PROBE) + STYLE_CHECK
+    if template == "showcase":
+        source = source.replace("import androidx.compose.runtime.*", "import androidx.compose.runtime.*\nimport dev.ktpane.sdk.*")
+    # Let Notes finish setting its initial document title before observing IPC.
+    probe = PROBE.replace("withFrameNanos { }", "withFrameNanos { }\n        kotlinx.coroutines.delay(550)") if template == "editor" else PROBE
+    initial = source.replace("fun App() {", "fun App() {" + probe) + STYLE_CHECK
     kotlin.write_text(initial, encoding="utf-8")
-    if watch:
-        command = [cli, "dev"]
-    else:
-        command = [build_release(cli, app)]
+    # Reuse the project's Kotlin caches when checking both targets. Each mode
+    # still starts a fresh process and must produce its own IPC observations.
+    if once:
+        print(f"Starting {template} dev --no-watch", flush=True)
+        observe([cli, "dev", "--no-watch"], app, kotlin, initial, False)
+    elif watch:
+        observe([cli, "dev"], app, kotlin, initial, True)
+    if release or not (once or watch):
+        print(f"Starting {template} release", flush=True)
+        observe([build_release(cli, app)], app, kotlin, initial, False)
 
+
+def observe(command, app, kotlin, initial, watch):
     observed = []
     with subprocess.Popen(command, cwd=app, text=True, encoding="utf-8", errors="replace",
                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as child:
@@ -155,8 +167,11 @@ def run(cli, folder, watch, existing):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("cli", type=Path)
-    parser.add_argument("--release", action="store_true")
+    parser.add_argument("--release", action="store_true", help="launch release, after dev if combined with --once")
+    parser.add_argument("--once", action="store_true", help="verify a single dev build without watching")
+    parser.add_argument("--template", choices=["minimal", "desktop", "editor", "showcase"], default="minimal")
     parser.add_argument("--existing", action="store_true", help="attach an existing Compose app using init")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="ktpane-e2e-") as temp:
-        run(args.cli.resolve(), Path(temp), not args.release, args.existing)
+        run(args.cli.resolve(), Path(temp), not (args.release or args.once), args.existing,
+            args.template, args.once, args.release)

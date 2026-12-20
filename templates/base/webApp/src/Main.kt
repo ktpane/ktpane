@@ -15,6 +15,7 @@ import androidx.compose.ui.text.platform.Font
 import androidx.compose.ui.window.ComposeViewport
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withTimeoutOrNull
 import webapp.generated.resources.Res
@@ -33,13 +34,15 @@ private suspend fun localFont(label: String, file: String): FontFamily? = try {
 }
 
 suspend fun main() {
-    // Start all three local reads together. Preserve the resolver's fallback
-    // order even when the smaller symbol font arrives before the emoji font.
-    val (primary, emoji, symbols) = coroutineScope {
+    // Read all fonts in parallel. awaitAll keeps the requested fallback order.
+    val (primary, fallbacks) = coroutineScope {
         val sc = async { localFont("KtPane SC", "noto-sc.woff2") }
-        val color = async { localFont("KtPane Emoji", "noto-emoji.woff2") }
-        val marks = async { localFont("KtPane Symbols", "noto-symbols.woff2") }
-        Triple(sc.await(), color.await(), marks.await())
+        val fonts = listOf(
+            "KtPane Emoji" to "noto-emoji.woff2",
+            "KtPane Symbols" to "noto-symbols.woff2",
+            "KtPane Devanagari" to "noto-devanagari.woff2",
+        ).map { (label, file) -> async { localFont(label, file) to file } }
+        sc.await() to fonts.awaitAll()
     }
     val font = primary ?: FontFamily.Default
     ComposeViewport(viewportContainerId = "app", configure = { fontFallbackUrl = null }) {
@@ -47,7 +50,7 @@ suspend fun main() {
         val resolver = LocalFontFamilyResolver.current
         val fontsReady = remember(resolver) { mutableStateOf(false) }
         LaunchedEffect(resolver) {
-            for ((family, file) in listOf(emoji to "noto-emoji.woff2", symbols to "noto-symbols.woff2")) {
+            for ((family, file) in fallbacks) {
                 try {
                     if (family != null) withTimeoutOrNull(3000) { resolver.preload(family) }
                 } catch (cancelled: CancellationException) {

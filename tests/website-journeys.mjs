@@ -37,7 +37,9 @@ async page => {
     check("search",await el("h1").textContent().then(x=>x.includes("PaneDataTable")));
     await open("/docs/component-map/");
     const mapRows = tab.locator(".component-map li:visible");
-    check("catalog references", await mapRows.count() === 159);
+    // Count external references separately from KtPane's own component catalog.
+    check("PanelUI Web, PanelUI Charts and shadcn/ui references", await mapRows.count() === 72 + 21 + 66);
+    check("distinct KtPane targets", new Set(await mapRows.locator("code").allTextContents()).size === 126);
     await el(".component-map select").selectOption("shadcn/ui");
     check("shadcn/ui", await mapRows.count() === 66);
     await el(".component-map input").fill("Dropdown Menu");

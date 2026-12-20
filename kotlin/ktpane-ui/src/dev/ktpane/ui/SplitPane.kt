@@ -73,6 +73,9 @@ internal fun PaneDivider(
                 onFinished(target)
             }),
         contentAlignment = Alignment.Center) {
+        val line = LocalPaneColors.current.line
+        Spacer((if (vertical) Modifier.fillMaxWidth().height(1.dp)
+            else Modifier.fillMaxHeight().width(1.dp)).background(line))
         grip(active)
     }
 }
@@ -92,7 +95,7 @@ fun SplitPane(
     BoxWithConstraints(modifier) {
         require(constraints.hasBoundedWidth) { "SplitPane needs a bounded width" }
         val handle = minOf(28.dp, maxWidth)
-        val space = (maxWidth - handle).coerceAtLeast(0.dp)
+        val space = paneBudget(maxWidth, handle, 0.dp)
         val pixels = with(LocalDensity.current) { space.toPx().coerceAtLeast(1f) }
         val min = (with(LocalDensity.current) { minPaneWidth.toPx() } / pixels).coerceIn(0f, .5f)
         val ratio = fraction.coerceIn(min, 1f - min)
