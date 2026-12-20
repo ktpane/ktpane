@@ -97,6 +97,27 @@ fun ObserveWindow(report: (String) -> Unit) {
 
 `onResized` 返回内容区域的**物理像素**，高分屏上会与 `setSize` 的逻辑像素不同。组件响应式布局应使用实际的 Compose 约束。`onFocusChanged` 跟踪系统窗口是否激活，输入框之间切换焦点不会触发此事件。
 
+<a id="close-status"></a>
+
+### 观察关闭保护是否生效
+
+新项目可在 Compose 的 `DisposableEffect` 中使用下面的监听。将状态展示给用户，尤其要在注册失败时保留“另存为”入口。
+
+```kotlin
+DisposableEffect(note) {
+    val stop = KtPane.window.watchCloseRequests(onStatus = { result ->
+        note.closeWarning = when (result) {
+            is DesktopResult.Ok, DesktopResult.Unavailable -> null
+            DesktopResult.Denied -> "无权监听关闭事件，退出前请另存文稿。"
+            else -> "关闭保护未启用，退出前请另存文稿。"
+        }
+    }) { note.request(Action.Close) }
+    onDispose { stop() }
+}
+```
+
+这里的 `note` 和 `Action` 来自 [Notes](../templates/editor/webApp/src/App.kt)。浏览器预览收到 `Unavailable`。原生注册异步完成，成功只代表已经订阅，窗口销毁仍可能被拒绝。请检查 `destroy()` 的结果并保留原文。取消函数可重复调用。运行 `ktpane doctor` 可检查主窗口显式声明的 `core:event:allow-listen`、`core:event:allow-unlisten`、`core:window:allow-destroy`。自定义权限集须结合真实事件判断。
+
 注册 `KtPane.window.onCloseRequested { … }` 后，收到关闭请求时窗口会先保持打开。回调中根据草稿状态决定继续编辑或调用 `destroy()`。在回调里再次调用 `close()` 会重新触发关闭请求。可参考 [Editor 示例](../templates/editor/webApp/src/App.kt)。应用退出、强制结束进程和开发时的页面重载不一定会产生窗口关闭事件。
 
 ### Rust 向 Kotlin 发送自定义消息

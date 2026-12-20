@@ -235,8 +235,8 @@
     "examples": [
       {
         "title": "边编辑边预览",
-        "note": "左右栏共享同一个输入状态。拖动完成后调用 restorePaneCaret，帮助编辑器在 WebView 中恢复输入光标。",
-        "code": "val draft = remember { TextFieldState(\"本周进展\") }\nvar split by remember { mutableFloatStateOf(0.5f) }\nSplitPane(split, { split = it }, Modifier.fillMaxWidth().height(180.dp),\n    minPaneWidth = 140.dp,\n    onDragFinished = { restorePaneCaret() },\n    start = { PaneTextArea(draft, Modifier.fillMaxSize()) },\n    end = { PaneCard(Modifier.fillMaxSize()) { PaneText(draft.text.toString()) } }\n)"
+        "note": "左右栏共享同一个输入状态。拖动分隔条后，编辑器自动恢复原来的输入焦点。单击分隔条可用方向键调整。",
+        "code": "val draft = remember { TextFieldState(\"本周进展\") }\nvar split by remember { mutableFloatStateOf(0.5f) }\nSplitPane(split, { split = it }, Modifier.fillMaxWidth().height(180.dp),\n    minPaneWidth = 140.dp,\n    start = { PaneTextArea(draft, Modifier.fillMaxSize()) },\n    end = { PaneCard(Modifier.fillMaxSize()) { PaneText(draft.text.toString()) } }\n)"
       },
       {
         "title": "对照两个版本",
@@ -306,7 +306,7 @@
       {
         "title": "编辑笔记并查看统计",
         "note": "把正文留在主区域，只在详情栏显示字数。窄窗口收起详情后，编辑器仍然保留输入内容。",
-        "code": "val note = remember { TextFieldState(\"会议纪要\") }\nPaneScaffold(Modifier.fillMaxWidth().height(200.dp),\n    onResizeFinished = { restorePaneCaret() },\n    navigation = { PaneText(\"团队笔记\") },\n    rail = { PaneBadge(\"记\") },\n    details = { PaneText(\"正文共 ${note.text.length} 个字符\") }\n) {\n    PaneTextArea(note, Modifier.fillMaxSize())\n}"
+        "code": "val note = remember { TextFieldState(\"会议纪要\") }\nPaneScaffold(Modifier.fillMaxWidth().height(200.dp),\n    navigation = { PaneText(\"团队笔记\") },\n    rail = { PaneBadge(\"记\") },\n    details = { PaneText(\"正文共 ${note.text.length} 个字符\") }\n) {\n    PaneTextArea(note, Modifier.fillMaxSize())\n}"
       },
       {
         "title": "重置导航栏和详情栏宽度",
@@ -322,7 +322,7 @@
     "params": {
       "modifier": "设置整个工作区的可用空间。分栏以该容器的宽度为准。",
       "widths": "通过 rememberPaneWidths 保存导航和详情栏的偏好宽度，默认分别为 220 dp 和 240 dp。",
-      "onResizeFinished": "任一分隔条结束指针拖动时调用，可用于恢复编辑器光标。",
+      "onResizeFinished": "任一分隔条结束指针拖动时调用，可用于保存栏宽。编辑器会自动恢复输入焦点。",
       "navigation": "从 920 dp 起显示的完整导航，最小宽度为 168 dp。",
       "rail": "宽度达到 680 dp 但小于 920 dp 时显示的窄导航，固定为 56 dp。",
       "details": "从 680 dp 起显示的详情栏，可拖动调整，最小宽度为 196 dp。",

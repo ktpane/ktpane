@@ -4,7 +4,11 @@
 
 在生成工程的 `webApp/src/App.kt` 中导入 `dev.ktpane.ui.*`。组件源码随工程放在本地模块 `ktpane-ui`，可直接阅读和修改。UI 模块面向 Compose Web/Wasm，支持在普通浏览器中调试。调用系统文件对话框等桌面能力还需要 [KtPane SDK](sdk.md) 和 Tauri 宿主。
 
-## 运行示例
+## 浏览组件
+
+[官网目录](https://ktpane.aporia.top/components/)提供预览、不同状态和可复制代码。[Blocks](https://ktpane.aporia.top/blocks/)展示完整布局。
+
+### 离线或在系统 WebView 验证
 
 ```sh
 ktpane new gallery --template showcase
@@ -23,7 +27,7 @@ ktpane dev
 
 ![PaneSelect 示例，左侧选择图片格式和背景，右侧查看对应的 Kotlin 函数](ui-example.png)
 
-159 个综合示例分组放在生成工程的 `webApp/src/*Examples.kt` 中。CLI 创建工程时会将这些文件的副本放入 `webApp/composeResources/files/` 供离线显示。修改生成工程中的示例函数后，如需同步代码面板，请把对应的 `.kt` 文件复制到该目录并加上 `.txt` 后缀。保留独立的 `@Composable` 行、`fun 组件名Example(` 声明和顶格结束的右花括号。
+159 个综合示例分组放在生成工程的 `webApp/src/*Examples.kt` 中。CLI 创建工程时会将这些文件的副本放入 `webApp/composeResources/files/` 供离线显示。新模板在 `ExamplePage.kt` 用一行 `// ktpane:publish-showcase-sources` 开启同步。`dev`、`preview`、`web` 和 `build` 只在本次暂存目录刷新已列入 CLI 清单且已有对应资源的示例文本。编辑前确认代码可以公开，删掉标记可停用。旧 Showcase 需自行加标记并对照[新版示例页](../templates/showcase/webApp/src/ExamplePage.kt)合并辅助函数提取逻辑。直接运行 Kotlin Toolchain 仍要手工同步 `.kt.txt`。保留独立的 `@Composable` 行、`fun 组件名Example(` 声明和顶格结束的右花括号。
 
 ## 按场景查找组件
 
@@ -99,7 +103,13 @@ fun App() {
 | 展开、浮层、导航 | `Expand` 205、`Overlay` 235、`Navigation` 310 |
 | 球体定位、粒子变形 | `Spatial` 540、`Morph` 620 |
 
+### 同文案的通知能否分别撤销
+
+`PaneNoticeQueue.show` 只合并同类、同文案且没有操作的提示。传入 `actionLabel`、`onAction` 时，每一项独立排队。点击一次只移除队首，随后调用对应的回调。要批量撤销，请由应用把多个操作封装为同一个回调。
+
 ## 宽度来自当前容器
+
+`SplitPane`、`PaneScaffold` 和 `PaneMultiSplit` 会在拖动结束时尝试还焦到本次拖动前的编辑器。单击分隔条仍可用方向键调整。无需在拖动回调里再调用 `restorePaneCaret()`。
 
 `AdaptivePane` 按自身收到的宽度工作。把它放入分栏内部，在窗口宽度保持不变时，拖动分隔条也能让工具栏切换布局。
 
@@ -113,7 +123,6 @@ fun ResponsiveEditor() {
         onFractionChange = { fraction = it },
         modifier = Modifier.fillMaxSize(),
         minPaneWidth = 160.dp,
-        onDragFinished = { restorePaneCaret() },
         start = {
             PaneTextArea(editor, Modifier.fillMaxSize())
         },

@@ -1,6 +1,6 @@
 # KtPane 使用方式与首版功能
 
-2026-12-18 · 开发指南与验收场景
+2026-12-20 · 1.1.0-rc.1 开发指南与验收场景
 
 命令速查见[运行说明](../README.zh-CN.md)。完整接口见 [SDK 文档](sdk.md)与 [UI 文档](ui.md)。升级前阅读[兼容说明](compatibility.md)。平台验证见[测试记录](verification.md)。
 
@@ -63,7 +63,7 @@ ktpane init --module webApp
 ktpane dev
 ```
 
-预览列出拟写入的文件。已有 `project.yaml` 和 `webApp/module.yaml` 会加入本地模块和依赖，`webApp/src/` 保持不变。生成的 `ktpane.toml` 指定 Web 模块，`ktpane.lock` 供后续升级使用。
+预览列出拟写入的文件。已有 `project.yaml` 和 `webApp/module.yaml` 会加入本地模块和依赖，`webApp/src/` 保持不变。生成的 `ktpane.toml` 指定 Web 模块，`ktpane.lock` 供后续升级使用。三份离线字体和对应许可将添加到所选模块的 `composeResources/files/`。自定义入口请对照[字体与升级说明](compatibility.md)检查接入。
 
 接入后，`ktpane dev` 应直接显示原有界面。`./kotlin run -m webApp` 仍能在浏览器运行。原项目无需改写 Compose 入口。只有想使用桌面能力时，才需在业务代码里调用 SDK。
 
@@ -157,10 +157,12 @@ fun saveAs() = scope.launch {
 | 命令 | 成功时 | 失败或边界情况 |
 | --- | --- | --- |
 | `ktpane doctor` | 在工程外检查 Rust、Cargo、Tauri CLI 和平台依赖，在工程内追加 Kotlin 包装脚本、模块、SDK、权限和产物路径检查 | 分开报告缺失、版本冲突、尚未验证。列出修复步骤，不静默安装软件 |
+| `ktpane doctor --build` | 追加检查当前平台的打包开关、目标格式和 Tauri CLI 参数 | 发现缺少打包器或参数时在编译前报错，允许单独执行 `build --no-bundle` |
 | `ktpane new <name>` | 创建独立工程，打印目录和下一条命令。`--template` 可选 `minimal`、`desktop`、`editor` 或 `showcase`，`--id` 指定应用标识 | 非空目录不覆盖。省略标识时派生本地开发值，正式分发前请核对标识 |
 | `ktpane init` | 将指定或唯一的 `wasm-js/app` 接入桌面宿主。支持 `--module`、`--dry-run` | 冲突时报告涉及的文件和原因，预检失败不留下半套宿主 |
 | `ktpane add documents` | 给本地主窗口启用文件对话框及受限读写。支持 `--dry-run` | 只支持列明的内置能力。已有权限冲突时展示差异，不扩大授权 |
 | `ktpane dev` | 在一个桌面窗口中运行，按变更类型重新编译或重启。支持 `--no-watch` | 第一次构建失败不打开空白窗口。运行中 Kotlin 编译失败保留上次成功的页面 |
+| `ktpane dev --fast` | 复用当前开发会话的 Kotlin/Wasm 编译器，打印编译和链接时间 | 不兼容时自动使用标准构建，不能与 `--no-watch` 同用 |
 | `ktpane build` | 构建当前平台 Release，列出实际应用包、安装包路径及签名状态。支持 `--no-bundle` 只生成可执行产物 | 任一阶段失败返回非零退出码，不把上次的包显示成本轮结果，不上传或发布 |
 
 所有命令支持 `--help`。`ktpane --version` 显示 CLI 版本。缺少必要参数时给出完整的重试命令。非交互环境不等待人工选择。诊断中区分 Kotlin 编译、静态资源、Rust 编译、桌面启动和打包错误，保留原始文件名、行号和上游错误信息。
@@ -172,9 +174,68 @@ fun saveAs() = scope.launch {
 | 首次运行 `dev` | 依次显示选中模块、编译、同步资源和启动进度。只打开桌面窗口 |
 | 修改 Kotlin、Compose 资源或引用的本地库 | 合并短时间内的连续保存，成功后整页刷新。应用可通过 [rememberDevSnapshot](ui.md) 保留显式登记的数据 |
 | 改错一行 Kotlin，再改回来 | 终端指出错误位置，旧页面继续可用。修复后自动重新编译并刷新 |
-| 修改 Rust、Cargo 依赖、权限或窗口配置 | 终端说明重启原因，自动重启一次宿主并加载最新配置。进程重启会重置内存状态 |
+| 修改 Rust、Cargo 依赖、权限或窗口配置 | CLI 提示 `Native changes pending`，旧窗口继续工作。取消关闭可继续编辑，应用正常退出后合并变更并重建一次。未保存内容不会跨进程自动恢复 |
 | 用 `dev --no-watch` 调试未保存文稿 | 禁用源码变化触发的自动刷新与重启。手动退出并重启才加载改动 |
-| 关闭最后一个窗口或按 Ctrl+C | 结束本次会话和它启动的子进程，释放端口，其他项目不受影响 |
+| 没有待重启任务时正常退出应用 | 结束本次会话和它启动的子进程并释放端口 |
+| 按 Ctrl+C | 直接停止开发进程和窗口，可能丢失草稿，请先保存 |
+
+原生重启等待的是原宿主进程成功退出。多窗口或托盘应用需要从应用内退出，关闭某一个窗口可能仍会保留进程。等待时 Kotlin 修改也会暂缓发布。关闭被取消后，开发者可以继续使用当前窗口。前端和宿主同时修改时，如果前端编译失败，修好后才会启动新宿主。原生编译失败时按提示修改原生文件重试。
+
+### 确认当前工程与发布产物
+
+- 在工程里运行 `ktpane doctor`。诊断和 `upgrade --dry-run` 共用只读检查，显示工程版本、框架快照和冲突。只有显式执行 `upgrade` 才更新受管文件。
+- 基础文件为 `src-tauri/tauri.conf.json`。本机按系统加载 `tauri.macos.conf.json`、`tauri.windows.conf.json` 或 `tauri.linux.conf.json`。对象递归合并，数组整体替换，`null` 删除字段。共享权限变更还要核对其他平台。保持 `build.frontendDist` 为 `../build/ktpane/web`。避免用外部 `TAURI_CONFIG` 注入第二份配置。显式跨系统目标不在支持范围内。
+- 只生成可执行文件时用 `ktpane build --no-bundle`。需要安装包时先运行 `ktpane doctor --build`，可用 `KTPANE_TAURI_CLI` 指定独立打包器路径。检查参数成功后仍须实际构建和安装验证，正式签名和公证另行处理。
+- 在 `web-static/` 中放入口、样式和自定义运行时。避免复制编译目录里的 Wasm、Skiko、生成的模块和依赖。同名冲突会阻止发布。隐藏文件、隐藏目录和以 `~` 结尾的备份文件不会入包。自定义入口引用的额外资源由应用自行验证。
+- 构建成功后检查 `build/ktpane/release-assets.json`。它列出本次提交给宿主的前端文件、字节数、来源和原始字节 SHA-256。它保留最近一次成功的 Release 记录，Debug 构建可改变当前网页目录。构建失败会恢复上一次暂存目录。Cargo 产生的中间文件不在恢复范围内。`ktpane clean` 同时移除清单。
+- `ktpane`、`skiko`、`boot`、`compose-ime` 与运行时文件名冲突，不能作为 Web 入口模块名。普通业务库可以使用这些名字。
+
+<a id="fast-dev"></a>
+
+### 加快应用源码的重新编译
+
+在生成的项目中运行 `ktpane dev --fast`。第一次构建由项目的 Kotlin 包装器完成。CLI 只读取本次构建的日志。若标准工具链在链接完成前写出成功的源码编译记录，CLI 会先核对工具链和参数，在临时目录预编译一遍，丢弃输出。完整构建成功后重新核对两项任务。参数或工具链变化时丢弃提前启动的进程。出现 `Fast compiler configured for edits` 表示已取得可用参数。JVM 在后台准备链接缓存，可编辑已有的 `webApp/src/*.kt` 文件。子目录里的源码也适用。若初始化完全命中缓存，第一次改源码仍走标准构建。首次启用和空闲回收后的第一次修改有 JVM 启动成本。
+
+| 日志或变更 | 实际行为 |
+| --- | --- |
+| `Preheating Kotlin compiler during standard build` | 检测到当前构建的源码编译记录，开始尝试提前启动。不保证复用成功。 |
+| `Continuing early JVM preheat` | 本次完整参数匹配，沿用预热 JVM 开始准备私有缓存。 |
+| `Reused Kotlin Toolchain dependency cache` | 已将依赖缓存独立复制并重新链接成功，应用自身的旧缓存不会复制。 |
+| `Private Wasm cache ready` | 预热完成，可直接处理已有的 Kotlin 源码。提前保存时会单列等待时间。 |
+| `ready (fast)` | 复用 Kotlin 编译器和独立的 Debug 链接缓存。生成的新 Wasm 和 JS 一起发布，随后照常重载页面。 |
+| `ready (static)` | 仅修改静态文件时复用上次成功编译的内存快照。私有输出目录的后续变化不会进入页面。 |
+| `ready (Kotlin)` | 使用标准构建。新增、移除、重命名源码或改动模块、依赖、资源、SDK、UI 库时重新获取参数。 |
+| `Fast compiler waiting` | 本次没有可验证的调用记录，继续使用标准构建。支持生成模板使用的 Kotlin Toolchain 0.15.0、Kotlin 2.5.0 和配套 JDK 25。 |
+| `Fast compiler fallback` | 编译器异常退出、超时或输出不完整时，自动用标准构建重试当前修改。连续两次故障后，本次会话停止尝试加速。 |
+| `Keeping frontend` | 源码报错时继续显示上次成功的页面。按终端提示修复并保存即可。 |
+
+JVM 不监听网络端口。CLI 在 `build/ktpane/compiler-v1/` 下单独保存 KLIB 和增量链接缓存。每次获取受支持的编译参数后，后台预热都可与宿主启动并行。首次生成私有缓存时，用当前工具链计算源目录和目标目录，优先复制本次构建的依赖。缓存不可用时单独准备。链接器最多使用 4 个线程读取本轮片段，按原顺序交回 Kotlin 生成单个 Wasm。预热期间保存的修改仍需等待预热结束。会话退出时回收进程并删除临时参数和输出目录，磁盘缓存保留给后续构建。标准任务产物保持独立。发布构建、浏览器预览和普通 `ktpane dev` 不启用常驻编译器。
+
+默认 Java 堆上限 1024 MiB，空闲 180 秒后回收进程。JVM 的元空间、代码缓存、线程和本机内存会增加实际进程占用。可在启动前按项目调整堆上限（384–4096 MiB）和空闲时间（1–3600 秒）。
+
+如果希望更快释放内存，建议先缩短空闲时间。[本机测试](verification.md)中 Notes 在 768 MiB 堆下无法完成首次链接。若看到 `compiler heap exhausted`，恢复默认值或提高堆上限后重启开发会话。以下命令在 macOS 或 Linux 上保留默认堆上限，空闲一分钟后释放编译器。
+
+```sh
+KTPANE_FAST_HEAP_MB=1024 KTPANE_FAST_IDLE_SECS=60 ktpane dev --fast
+```
+
+### 查看 Wasm 链接耗时
+
+```sh
+KTPANE_LINK_TIMINGS=1 ktpane dev --fast
+```
+
+仅设置为 `1` 时，常驻 JVM 会在每次成功链接后向标准错误流写一行以 `KTPANE_LINK ` 开头的 JSON。原来的编译耗时日志保持不变。按 `kind` 区分预热 `warmup` 和保存 `edit`。七段时间合计约等于 `link_ms`，单位均为毫秒。预热时定位和复制依赖缓存的 `seed_ms` 单列。Kotlin 自带的 `ic_ms` 细分属于 `cache_ms` 内部，不能重复相加。
+
+设置 `KTPANE_IR_STATS=1` 后，`KTPANE_IR` 会列出 Kotlin 报告的简化文件名、失效原因，以及本轮重建片段内的 Wasm 函数和全局字段数。函数可能由编译器生成，数量不能直接用来推断 API 变更。两项诊断均默认关闭。
+
+### 页面如何刷新
+
+开发服务检测到变动后先确认文件已经稳定，再构建新版本。页面用同源 HTTP 长轮询等待新版本发布，单服务最多 4 个订阅，10 秒没有变化就重新连接。连接异常或订阅已满时，客户端在 250 毫秒后重新检查版本。组词期间等待输入法完成，应用取消 `ktpane:before-reload` 后会在 400 毫秒后再检查。每次更新仍会重载整页，需保留的状态请显式登记。
+
+默认 WebKit 开发窗口会尝试在 Skiko 初始化期间编译应用 Wasm。只有匹配固定版本启动脚本的 `webApp` 才使用这条路径。自定义入口或预编译不可用时，仍由 Kotlin 生成的入口启动。只有与当前 Skiko 内容摘要精确匹配的地址允许长时间缓存，磁盘产物保持原样。
+
+[本地测试方法](beta-3.md)还可以测量 WebView 初始化与键盘回显。只有一次性测试工程会注入输入框和窗口消息，正常开发工程没有这些探针。
 
 ### 构建后交付什么
 

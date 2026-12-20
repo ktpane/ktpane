@@ -74,6 +74,25 @@ object DesktopWindow {
     fun onCloseRequested(block: () -> Unit): () -> Unit =
         observeWindow("onCloseRequested") { block() }
 
+    /** Reports registration separately from close requests. A successful
+     * subscription does not grant permission to destroy the window. */
+    fun watchCloseRequests(
+        onStatus: (DesktopResult<Unit>) -> Unit,
+        block: () -> Unit,
+    ): () -> Unit {
+        if (!KtPane.isDesktop) {
+            onStatus(DesktopResult.Unavailable)
+            return {}
+        }
+        return subscribe("onCloseRequested", "", { block() }) { status ->
+            onStatus(when (status) {
+                "ok" -> DesktopResult.Ok(Unit)
+                "denied" -> DesktopResult.Denied
+                else -> DesktopResult.Failed("Cannot register window close protection")
+            })
+        }
+    }
+
     suspend fun destroy(): DesktopResult<Unit> = windowAction("destroy")
 
     private suspend fun windowAction(action: String): DesktopResult<Unit> =

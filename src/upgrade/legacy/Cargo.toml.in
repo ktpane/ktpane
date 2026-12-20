@@ -1,0 +1,24 @@
+[package]
+name = "__KTPANE_NAME__"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.92"
+publish = false
+
+[workspace]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+arboard = { version = "3.7", default-features = false, features = ["wayland-data-control"] }
+rfd = "0.18"
+serde = { version = "1", features = ["derive"] }
+tauri = { version = "2", features = [] }
+tempfile = "3"
+
+[features]
+custom-protocol = ["tauri/custom-protocol"]
+
+[dev-dependencies]
+tauri = { version = "2", features = ["test"] }

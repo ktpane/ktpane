@@ -13,21 +13,49 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.platform.Font
 import androidx.compose.ui.window.ComposeViewport
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withTimeoutOrNull
 import webapp.generated.resources.Res
 
 private fun ready() { js("window.ktpaneReady = true; document.getElementById('loading').hidden = true") }
 
+private suspend fun localFont(label: String, file: String): FontFamily? = try {
+    withTimeoutOrNull(3000) {
+        FontFamily(Font(label, Res.readBytes("files/$file")))
+    }
+} catch (cancelled: CancellationException) {
+    throw cancelled
+} catch (failure: Throwable) {
+    println("Cannot load $file: $failure")
+    null
+}
+
 suspend fun main() {
-    val font = FontFamily(Font("KtPane SC", Res.readBytes("files/noto-sc.woff2")))
-    val emoji = FontFamily(Font("KtPane Emoji", Res.readBytes("files/noto-emoji.woff2")))
-    val symbols = FontFamily(Font("KtPane Symbols", Res.readBytes("files/noto-symbols.woff2")))
+    // Start all three local reads together. Preserve the resolver's fallback
+    // order even when the smaller symbol font arrives before the emoji font.
+    val (primary, emoji, symbols) = coroutineScope {
+        val sc = async { localFont("KtPane SC", "noto-sc.woff2") }
+        val color = async { localFont("KtPane Emoji", "noto-emoji.woff2") }
+        val marks = async { localFont("KtPane Symbols", "noto-symbols.woff2") }
+        Triple(sc.await(), color.await(), marks.await())
+    }
+    val font = primary ?: FontFamily.Default
     ComposeViewport(viewportContainerId = "app", configure = { fontFallbackUrl = null }) {
-        // Register local fallbacks before the first paragraph is measured, including editable text.
+        // A missing or invalid fallback must not leave the app on its loading screen.
         val resolver = LocalFontFamilyResolver.current
         val fontsReady = remember(resolver) { mutableStateOf(false) }
         LaunchedEffect(resolver) {
-            resolver.preload(emoji)
-            resolver.preload(symbols)
+            for ((family, file) in listOf(emoji to "noto-emoji.woff2", symbols to "noto-symbols.woff2")) {
+                try {
+                    if (family != null) withTimeoutOrNull(3000) { resolver.preload(family) }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Throwable) {
+                    println("Cannot preload $file: $failure")
+                }
+            }
             fontsReady.value = true
         }
         if (!fontsReady.value) return@ComposeViewport

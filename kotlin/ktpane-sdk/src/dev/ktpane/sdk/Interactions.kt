@@ -29,13 +29,17 @@ internal fun observeWindow(
     name: String = "",
     block: (WindowEvent) -> Unit,
 ): () -> Unit =
-    if (KtPane.isDesktop) subscribe(method, name, block) else ({})
+    if (KtPane.isDesktop) subscribe(method, name, block) {} else ({})
 
 // Tauri installs and removes listeners asynchronously. Silence a disposed
 // callback immediately, even when the native registration hasn't resolved.
-private fun subscribe(method: String, name: String, block: (WindowEvent) -> Unit): () -> Unit = js("""
+internal fun subscribe(
+    method: String,
+    name: String,
+    block: (WindowEvent) -> Unit,
+    onStatus: (String) -> Unit,
+): () -> Unit = js("""
     (() => {
-        const win = globalThis.__TAURI__.window.getCurrentWindow();
         let disposed = false;
         function receive(event) {
             if (disposed) return;
@@ -55,14 +59,32 @@ private fun subscribe(method: String, name: String, block: (WindowEvent) -> Unit
                     break;
             }
         }
-        const registration = method === 'listen' ? win.listen(name, receive) : win[method](receive);
-        const ready = registration.catch(() => {
+        // Keep registration synchronous for existing callers, but catch both
+        // a missing JS bridge method and a rejected native registration.
+        let registration;
+        try {
+            const win = globalThis.__TAURI__.window.getCurrentWindow();
+            registration = method === 'listen' ? win.listen(name, receive) : win[method](receive);
+        } catch (error) {
+            registration = Promise.reject(error);
+        }
+        const ready = Promise.resolve(registration).then(unlisten => {
+            if (typeof unlisten !== 'function') throw new Error('Missing unsubscribe');
+            return unlisten;
+        });
+        ready.then(() => {
+            if (!disposed) onStatus('ok');
+        }, error => {
+            if (disposed) return;
             console.warn('KtPane could not subscribe to a native event. Check event permissions.');
+            const denied = error?.status === 'denied' ||
+                (typeof error === 'string' && /not allowed|explicitly denied|forbidden/i.test(error));
+            onStatus(denied ? 'denied' : 'failed');
         });
         return () => {
             if (disposed) return;
             disposed = true;
-            ready.then(unlisten => unlisten?.()).catch(() => {
+            ready.then(unlisten => unlisten(), () => {}).catch(() => {
                 console.warn('KtPane could not remove a native listener.');
             });
         };
@@ -89,31 +111,54 @@ object AppShortcuts {
 
 private fun listenShortcut(key: String, shift: Boolean, alt: Boolean, block: () -> Unit): () -> Unit = js("""
     (() => {
-        const platform = navigator.userAgentData?.platform || navigator.platform || '';
-        const mac = /mac/i.test(platform);
-        let composing = null;
-        function start(event) { composing = event.composedPath()[0]; }
-        function finish(event) {
-            if (composing === event.composedPath()[0]) composing = null;
+        const slot = Symbol.for('dev.ktpane.shortcuts');
+        function install() {
+            const platform = navigator.userAgentData?.platform || navigator.platform || '';
+            const mac = /mac/i.test(platform);
+            const bindings = new Set();
+            // An SDK-only preview may have no KtPane runtime. In that case
+            // share one composition observer across all registered keys.
+            const fallback = !globalThis.ktpaneInput;
+            let target = null;
+            function start(event) {
+                finish();
+                target = event.composedPath()[0];
+                target.addEventListener('compositionend', finish, true);
+                target.addEventListener('blur', finish, true);
+            }
+            function finish() {
+                target?.removeEventListener('compositionend', finish, true);
+                target?.removeEventListener('blur', finish, true);
+                target = null;
+            }
+            function press(event) {
+                if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
+                if (globalThis.ktpaneInput?.composing ?? (target && target.isConnected !== false)) return;
+                const primary = mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+                if (!primary) return;
+                for (const binding of bindings) {
+                    if (event.shiftKey !== binding.shift || event.altKey !== binding.alt ||
+                        event.key.toLowerCase() !== binding.key) continue;
+                    event.preventDefault();
+                    event.stopImmediatePropagation();
+                    if (!event.repeat) binding.block();
+                    return;
+                }
+            }
+            if (fallback) document.addEventListener('compositionstart', start, true);
+            document.addEventListener('keydown', press, true);
+            return { bindings, dispose() {
+                finish();
+                if (fallback) document.removeEventListener('compositionstart', start, true);
+                document.removeEventListener('keydown', press, true);
+                delete document[slot];
+            }};
         }
-        function press(event) {
-            if (event.defaultPrevented || composing || event.isComposing || event.keyCode === 229) return;
-            const primary = mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
-            if (!primary || event.shiftKey !== shift || event.altKey !== alt) return;
-            if (event.key.toLowerCase() !== key) return;
-            event.preventDefault();
-            event.stopImmediatePropagation();
-            if (!event.repeat) block();
-        }
-        document.addEventListener('compositionstart', start, true);
-        document.addEventListener('compositionend', finish, true);
-        document.addEventListener('blur', finish, true);
-        document.addEventListener('keydown', press, true);
+        const registry = document[slot] ??= install();
+        const binding = { key, shift, alt, block };
+        registry.bindings.add(binding);
         return () => {
-            document.removeEventListener('compositionstart', start, true);
-            document.removeEventListener('compositionend', finish, true);
-            document.removeEventListener('blur', finish, true);
-            document.removeEventListener('keydown', press, true);
+            if (registry.bindings.delete(binding) && !registry.bindings.size) registry.dispose();
         };
     })()
 """)

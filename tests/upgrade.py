@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 
@@ -34,6 +35,25 @@ def check(previous, current, template):
         target = fresh / "my-app"
         before, after = read_lock(app), read_lock(target)
         assert before["version"] != after["version"]
+        if before.get("format") == after.get("format") == 2:
+            # Main.kt is user-owned. Only migrate an exact prior entry and
+            # preserve its line endings. Recheck a same-version upgrade.
+            relative = "webApp/src/Main.kt"
+            stock = (app / relative).read_bytes().replace(b"\r\n", b"\n")
+            new = (target / relative).read_bytes().replace(b"\r\n", b"\n")
+            for folder, data, expected in [
+                ("custom", stock + b"// my startup\n", stock + b"// my startup\n"),
+                ("crlf", stock.replace(b"\n", b"\r\n"), new.replace(b"\n", b"\r\n")),
+            ]:
+                copy = shutil.copytree(app, base / folder)
+                entry = copy / relative
+                entry.write_bytes(data)
+                run(current, copy, "upgrade")
+                assert entry.read_bytes() == expected
+                assert read_lock(copy) == after
+                entry.write_bytes(stock)
+                assert "No changes" in run(current, copy, "upgrade")
+                assert entry.read_bytes() == stock
         run(previous, app, "add", "clipboard")
         with (app / "webApp/src/App.kt").open("a", encoding="utf-8") as source:
             source.write("\n// 保留应用自定义内容\n")
@@ -54,7 +74,9 @@ def check(previous, current, template):
         assert read_lock(app) == after
         updated = contents(app)
         for name, digest in snapshot.items():
-            if name != "ktpane.lock" and name not in after["files"]:
+            if name == "webApp/src/Main.kt" and after.get("format") == 2:
+                assert (app / name).read_bytes() == (target / name).read_bytes()
+            elif name != "ktpane.lock" and name not in after["files"]:
                 assert updated[name] == digest, f"unexpected change in {name}"
         for name in after["files"]:
             assert (app / name).read_bytes() == (target / name).read_bytes(), name

@@ -61,7 +61,16 @@ function start(v) {
   function tick() {
     if (!frame.isConnected) return;
     const fail = frame.contentDocument?.getElementById("loading")?.textContent.includes("无法启动");
-    if (frame.contentWindow?.ktpaneReady) {
+    const preview = frame.contentWindow?.ktpanePreview;
+    if (frame.contentWindow?.ktpanePreviewError || (preview &&
+        (preview.component !== v.dataset.component || preview.sample !== (v.dataset.sample || "") ||
+         preview.digest !== v.dataset.digest || preview.version !== v.dataset.version ||
+         preview.source !== root.dataset.source))) {
+      restore(v);
+      pending.prepend("示例不存在或与当前代码不一致，请刷新页面。");
+      return;
+    }
+    if (frame.contentWindow?.ktpaneReady && preview) {
       syncTheme(v);
       fitPreview(v, frame);
       frame.contentWindow.addEventListener("ktpane-content-resize", () => fitPreview(v, frame));
@@ -184,6 +193,8 @@ if (demo) {
         const card = b.closest("article");
         demo.style.removeProperty("--content-height");
         demo.dataset.component = card.dataset.component;
+        demo.dataset.digest = card.dataset.digest;
+        demo.dataset.version = root.dataset.version;
         $("#demo-title").textContent = demo.dataset.component;
         $("#demo-link").href = $("a", card).href;
         demo.showModal();

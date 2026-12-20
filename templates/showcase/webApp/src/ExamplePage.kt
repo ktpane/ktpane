@@ -77,25 +77,34 @@ internal fun ExamplePage(
     }
 }
 
-// The CLI packages the exact .kt files compiled into this template, keeping the
-// example functions independent of the catalog and usable in other projects.
+// ktpane:publish-showcase-sources
+// Opt in to staging the template's *Examples.kt files as public resources.
+// Use one top-level @Composable per block, with the closing brace in column 1.
 private class Sample(val imports: String, val body: String) {
     val full = "$imports\n\n$body"
 }
 
 private suspend fun loadSample(item: Control): Sample {
     val file = Res.readBytes("files/${item.group}Examples.kt.txt").decodeToString().replace("\r\n", "\n")
-    val start = file.indexOf("@Composable\nfun ${item.name}Example(")
-    check(start >= 0)
-    val end = file.indexOf("\n}", start)
-    check(end > start)
     val imports = file.lineSequence().filter { it.startsWith("import ") }.joinToString("\n")
-    val body = file.substring(start, end + 2)
-    if ("CoastalCover(" !in body) return Sample(imports, body)
-    val cover = file.indexOf("@Composable\nprivate fun CoastalCover(")
-    val coverEnd = file.indexOf("\n}", cover)
-    check(cover >= 0 && coverEnd > cover)
-    return Sample(imports, body + "\n\n" + file.substring(cover, coverEnd + 2))
+    val blocks = file.split("\n@Composable\n").drop(1).map { block ->
+        val end = block.indexOf("\n}")
+        check(end > 0)
+        block.substring(0, end + 2)
+    }
+    val example = blocks.single { it.startsWith("fun ${item.name}Example(") }
+    val helpers = blocks.filter { it.startsWith("private fun ") }.toMutableList()
+    val parts = mutableListOf(example)
+    // Include a transitive helper once, in the same order as website/wasm/catalog.py.
+    while (true) {
+        val next = helpers.firstOrNull { helper ->
+            val call = helper.removePrefix("private fun ").substringBefore('(') + "("
+            parts.any { call in it }
+        } ?: break
+        parts.add(next)
+        helpers.remove(next)
+    }
+    return Sample(imports, parts.joinToString("\n\n") { "@Composable\n$it" })
 }
 
 @Composable

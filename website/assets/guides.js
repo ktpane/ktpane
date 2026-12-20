@@ -282,7 +282,15 @@
       status.textContent = "正在加载 Compose / Wasm…";
       let tries = 0;
       function check() {
-        if (frame.contentWindow?.ktpaneReady) {
+        const preview = frame.contentWindow?.ktpanePreview;
+        const {source, version} = document.documentElement.dataset;
+        if (frame.contentWindow?.ktpanePreviewError || (preview &&
+            (preview.component !== field.value || preview.sample || preview.source !== source || preview.version !== version))) {
+          pane.replaceChildren();
+          status.textContent = "示例与当前版本不一致，请刷新页面。";
+          action.textContent = "重试";
+          action.disabled = false;
+        } else if (frame.contentWindow?.ktpaneReady && preview) {
           status.textContent = "Compose 已就绪。更改尺寸保留本次输入，切换类型或重新加载会清空左栏。";
           action.textContent = "重新加载";
           action.disabled = false;

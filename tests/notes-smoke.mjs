@@ -3,7 +3,7 @@
 // and run playwright-cli --session=notes run-code --filename tests/notes-smoke.mjs.
 // Browser QA only. A fresh page injects a fake native bridge before loading the
 // real Wasm application. No system dialogs or personal documents are accessed.
-async page => {
+async (page, nativeEdit = async () => {}) => {
   const url = page.url();
   if (!/^http:\/\/(127\.0\.0\.1|localhost):\d+\//.test(url)) {
     throw new Error("Open a local editor preview in a new session first");
@@ -59,6 +59,10 @@ async page => {
                 if (mock.mode === "cancel") throw { status: "cancelled" };
                 return { name: "文稿.txt" };
               case "ktpane_open_text":
+                if (mock.mode === "picker") {
+                  await new Promise(resolve => { mock.dismiss = resolve; });
+                  throw { status: "cancelled" };
+                }
                 if (mock.mode === "error") throw { status: "failed", message: "Invalid UTF-8" };
                 return { name: "只读样例.txt", text: "第一段\n第二段" };
               case "plugin:window|destroy":
@@ -72,6 +76,7 @@ async page => {
         window: {
           getCurrentWindow: () => ({
             onCloseRequested: async handler => {
+              if (sessionStorage.getItem("rejectClose")) throw { status: "denied" };
               mock.requestClose = () => {
                 const event = new Event("tauri://close-requested", { cancelable: true });
                 handler(event);
@@ -101,6 +106,11 @@ async page => {
     await app.evaluate(() => { window.notesHost.mode = "hold"; });
     await press("Control+s");
     await app.waitForFunction(() => !!window.notesHost.release);
+    await nativeEdit("save");
+    await app.evaluate(() => window.notesHost.requestClose());
+    await settle();
+    check(!await app.evaluate(() => window.notesHost.closed), "Save in progress accepted close");
+    await has("放弃更改", false);
     await press("Control+s");
     await type("追加");
     await app.evaluate(() => window.notesHost.release());
@@ -119,6 +129,16 @@ async page => {
     await app.evaluate(() => { window.notesHost.mode = "success"; });
     await press("Control+s");
     await has("已保存");
+    await app.evaluate(() => { window.notesHost.mode = "picker"; });
+    await press("Control+o");
+    await app.waitForFunction(() => !!window.notesHost.dismiss);
+    await nativeEdit("picker");
+    await app.evaluate(() => window.notesHost.requestClose());
+    await settle();
+    check(!await app.evaluate(() => window.notesHost.closed), "Open picker accepted close");
+    await app.evaluate(() => window.notesHost.dismiss());
+    await settle();
+    check(await draft() === "草稿中中中追加", "Closing during native picker replaced draft");
     await app.evaluate(() => { window.notesHost.mode = "error"; });
     await press("Control+o");
     await has("Invalid UTF-8");
@@ -129,6 +149,7 @@ async page => {
     check(await draft() === "第一段\n第二段", "The opened document changed");
     await type("更新");
     const saveCount = await app.evaluate(() => window.notesHost.saves.length);
+    await nativeEdit("dirty");
     await app.evaluate(() => window.notesHost.requestClose());
     await has("放弃更改");
     // No click or explicit focus call. Escape must reach the modal after a host close request.
@@ -161,6 +182,13 @@ async page => {
       });
       await has("第 " + (text.length + 1) + " 列");
       check(await draft() === "abc\n" + text, "Pinyin preedit was misplaced: " + text);
+      if (text === "ni") {
+        await nativeEdit("composition");
+        await app.evaluate(() => window.notesHost.requestClose());
+        await settle();
+        check(!await app.evaluate(() => window.notesHost.closed), "IME accepted close");
+        await has("放弃更改", false);
+      }
       check(await backing.evaluate(field => field.compositionStarts === 1),
         "Pinyin input restarted during preedit: " + text);
     }
@@ -180,6 +208,16 @@ async page => {
     await has("已保存");
     check(await app.evaluate(() => window.notesHost.saves.at(-1) === "abc\n你好\nxyz\n"),
       "A trailing newline must be saved without the browser caret marker");
+    await app.evaluate(() => sessionStorage.setItem("rejectClose", "1"));
+    await app.reload();
+    await app.waitForFunction(() => window.ktpaneReady);
+    await has("请在退出前另存文稿");
+    await type("权限异常时的草稿");
+    await press("Control+s");
+    await has("已保存");
+    check(await app.evaluate(() => window.notesHost.saves.at(-1) === "权限异常时的草稿"),
+      "Save As unavailable after close registration failed");
+    await has("请在退出前另存文稿");
     check(errors.length === 0, errors.join("\n"));
     return "KtPane Notes passed with a simulated desktop host";
   } finally {

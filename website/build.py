@@ -7,6 +7,10 @@ import os
 import re
 import shutil
 from functools import cache
+from hashlib import sha256
+
+import catalog_index
+from wasm import catalog
 
 from icons import icon as i, tool, LOGO, sprite
 from sections import NAV, sidebar, build_chapters
@@ -18,7 +22,9 @@ import seo
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 DIST = Path(os.environ.get("KTPANE_SITE_OUTPUT") or ROOT / "target/website").resolve()
-SHOWCASE = ROOT / "target/website-wasm/showcase"
+WASM = Path(os.environ.get("KTPANE_SITE_WASM") or ROOT / "target/website-wasm").resolve()
+SHOWCASE = WASM / "showcase"
+INDEX = WASM / "catalog-index.json"
 SRC = ROOT / "templates/showcase/webApp/src"
 LIBRARY = ROOT / "kotlin/ktpane-ui/src/dev/ktpane/ui"
 GROUPS = {
@@ -68,6 +74,8 @@ for key, (label, text) in EXTRA_GROUPS.items():
         GROUPS[label] = (text, " ".join(members))
 ORDER = " ".join(names for _, names in GROUPS.values()).split()
 CAT = {}
+RECIPES = catalog.recipes()
+SOURCE = ""
 DOCS = [
     ("/docs/quick-start/", "快速开始"),
     ("/docs/cli/", "命令参考"),
@@ -78,42 +86,18 @@ DOCS = [
 
 
 def read_catalog():
-    compiled_src = (SHOWCASE.parent / "project/webApp/src/WebsiteSamples.kt").read_text(encoding="utf-8")
-    imports_for_samples = "\n".join(
-        line for line in compiled_src.splitlines() if line.startswith("import ")
-    )
+    global SOURCE
     CAT.clear()
-    for path in sorted((HERE / "data").glob("*.json")):
-        items = json.loads(path.read_text())
-        assert not CAT.keys() & items.keys(), path
-        CAT.update(items)
-    assert sorted(CAT) == sorted(ORDER)
-    meta = re.findall(
-        r'Control\("(\w+)", "(\w+)", "([^"]+)", "([^"]+)",\s+"([^"]+)"',
-        (SRC / "App.kt").read_text(),
-    )
-    assert {r[0] for r in meta} == set(ORDER)
-    for n, group, desc, en, hint in meta:
-        code = (SRC / f"{group}Examples.kt").read_text()
-        imports = "\n".join(line for line in code.splitlines() if line.startswith("import "))
-        body = re.search("@Composable\nfun " + n + r"Example\(.*?\n}", code, re.S).group()
-        if "CoastalCover(" in body:
-            cover = re.search(r"@Composable\nprivate fun CoastalCover\(.*?\n}", code, re.S).group()
-            body += "\n\n" + cover
+    CAT.update(catalog.read(SRC))
+    if sorted(CAT) != sorted(ORDER):
+        raise ValueError("Duplicate or missing component in site navigation")
+    # A stale binary must not be advertised with new source code.
+    SOURCE = catalog.verify(WASM, CAT)
+    for n in CAT:
         slug = re.sub("([a-z])([A-Z])", r"\1-\2", n.removeprefix("Pane")).lower()
         slug = {"PaneXYPad": "xy-pad"}.get(n, slug)
         cat = next(g for g, (_, members) in GROUPS.items() if n in members.split())
-        CAT[n].update(
-            category=cat,
-            hint=hint,
-            en=en,
-            body=body,
-            imports=imports,
-            slug=slug,
-            sample_imports=imports_for_samples,
-            url=f"/components/{slug}/",
-            group=group,
-        )
+        CAT[n].update(category=cat, slug=slug, url=f"/components/{slug}/")
 
 
 def url(n):
@@ -127,7 +111,7 @@ def render(route, title, main, section, desc):
         f'<a href="/{key}/" {"aria-current=page" if key == section else ""}>{label}</a>'
         for key, label in NAV.items()
     )
-    doc = f'''<!doctype html><html lang="zh-CN" data-mode="light" data-tone="jade">
+    doc = f'''<!doctype html><html lang="zh-CN" data-mode="light" data-tone="jade" data-source="{SOURCE}" data-version="{esc(catalog.VERSION)}">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 {seo.metadata(route, title, desc)}
 <link rel="stylesheet" href="/assets/base.css">
@@ -142,12 +126,11 @@ def render(route, title, main, section, desc):
 <a class="brand" href="/">{LOGO}KtPane</a><nav>{links}</nav>
 <button class="search-launch" aria-label="搜索全站">{i("find")}<span>搜索全站…</span><kbd>⌘ K</kbd></button>
 <div class="tools">{tool("sun", "切换明暗主题", "data-mode-switch")}
-<a class="tool studio-link" href="/showcase/" data-showcase target="_blank" rel="noopener" title="打开 Showcase" aria-label="打开 Showcase">{i("play")}</a>
 <a class="btn dark" href="/templates/">创建项目 {i("right")}</a>
 {tool("menu", "展开导航", 'id="hamburger" aria-expanded="false"')}</div></div>
-<div class="mobile-nav" hidden>{links}<a href="/showcase/" data-showcase target="_blank">Showcase ↗</a></div></header>
+<div class="mobile-nav" hidden>{links}</div></header>
 <main id="main">{main}</main>
-<footer class="wide"><a class="brand" href="/">{LOGO}KtPane</a><span>Apache-2.0</span><a href="/docs/">文档</a><a href="/components/">组件</a><a href="/templates/">应用模板</a><a href="/showcase/" data-showcase>Showcase {i("out")}</a></footer>
+<footer class="wide"><a class="brand" href="/">{LOGO}KtPane</a><span>v{esc(catalog.VERSION)} · Apache-2.0</span><a href="/docs/">文档</a><a href="/components/">组件</a><a href="/templates/">应用模板</a></footer>
 <dialog id="search" aria-label="搜索全站"><div class="row">{i("find")}<input id="query" type="search" placeholder="搜索组件、命令或页面…" aria-label="搜索内容" autocomplete="off"><button data-dismiss><kbd>Esc</kbd></button></div>
 <div class="results"></div><div class="statusbar">↑ ↓ 选择　 ↵ 打开　 Esc 关闭</div></dialog>
 <dialog id="confirm" aria-labelledby="confirm-title"><h3 id="confirm-title">删除这份草稿？</h3><p>这里使用演示数据，你的本地文件会保留。</p>
@@ -180,7 +163,7 @@ def home_links():
 def hero():
     return f"""<section class="hero">
     <canvas id="waves" aria-hidden="true"></canvas>
-    <a class="news" href="/components/"><span>v1.0.0</span> 探索 KtPane UI 的 {len(ORDER)} 个组件 {i("right")}</a>
+    <a class="news" href="/components/"><span>v{esc(catalog.VERSION)}</span> 探索 KtPane UI 的 {len(ORDER)} 个组件 {i("right")}</a>
     <h1>用 <em>Kotlin</em> 构建桌面应用</h1>
     <p>用 Compose Multiplatform 编写界面，以 Tauri 驱动原生窗口。<br>从一个按钮开始，搭建完整的桌面工作区。</p>
     <div class="cta"><a href="/docs/" class="btn dark">快速开始 {i("right")}</a><button class="command" data-copy="ktpane new hello" aria-label="复制 ktpane new hello 命令">{i("terminal")}<code>ktpane new hello</code>{i("copy")}</button></div>
@@ -239,7 +222,7 @@ def directory():
         cards = []
         for n in names.split():
             c = CAT[n]
-            cards.append(f'''<article class="catalog-card" data-search="{esc(searchtext(n))}" data-component="{n}">
+            cards.append(f'''<article class="catalog-card" data-search="{esc(searchtext(n))}" data-component="{n}" data-digest="{c["digests"][""]}">
             <button class="run-card" aria-label="运行 {n} 示例" title="运行 Compose / Wasm 示例">{i("play")} 试用</button>
             <div class="mini">{sample(n, indices[n])}</div>
             <a href="{url(n)}"><strong>{n}</strong> <span>{c["title"]}</span>{i("out")}<p>{esc(c["summary"])}</p></a></article>''')
@@ -293,17 +276,19 @@ def codebox(source, language="Kotlin", imports=""):
 
 def live(name, sample_id, height, *, recipe=False, layout=False, options=""):
     if recipe:
-        code = (HERE / "recipes" / f"{name}.kt").read_text()
-        return viewer(name, sample_id, height, codebox(code), layout, options + " data-recipe")
-    c = CAT[name]
-    snippet = (
-        c["body"]
-        if not sample_id
-        else c["usage"]
-        if sample_id == "usage"
-        else c["examples"][int(sample_id)]["code"]
-    )
-    code = codebox(snippet, imports=c["imports"] if not sample_id else c["sample_imports"])
+        if name not in RECIPES or sample_id:
+            raise ValueError(f"Unknown recipe {name}/{sample_id}")
+        snippet = RECIPES[name]
+        digest = sha256(snippet.encode()).hexdigest()
+        code = codebox(snippet)
+        options += " data-recipe"
+    else:
+        c = CAT[name]
+        if sample_id not in c["samples"]:
+            raise ValueError(f"Unknown sample {name}/{sample_id}")
+        digest = c["digests"][sample_id]
+        code = codebox(c["samples"][sample_id], imports=c["imports"] if not sample_id else c["sample_imports"])
+    options += f' data-digest="{digest}" data-version="{esc(catalog.VERSION)}"'
     return viewer(name, sample_id, height, code, layout, options)
 
 
@@ -331,7 +316,7 @@ def library_source():
 
 
 @cache
-def signatures(name):
+def overloads(name):
     parts = []
     source = library_source()
     for m in re.finditer(r"(?m)^fun (?:<T> )?" + name + r"\(", source):
@@ -345,12 +330,12 @@ def signatures(name):
             pos += 1
         parts.append("@Composable\n" + source[m.start() : pos])
     assert parts, name
-    return "\n\n".join(parts)
+    return parts
 
 
-def api_rows(name):
+def parameters(signature):
     # Split on actual parameter boundaries, not commas in type or default expressions.
-    signature = signatures(name).split("\n\n")[0].split("(", 1)[1][:-1].strip().rstrip(",")
+    signature = signature.split("(", 1)[1][:-1].strip().rstrip(",")
     fields = []
     start = depth = 0
     for index, char in enumerate(signature):
@@ -362,16 +347,35 @@ def api_rows(name):
             fields.append(signature[start:index].strip())
             start = index + 1
     fields.append(signature[start:].strip())
-    assert set(CAT[name]["params"]) == {f.split(": ", 1)[0] for f in fields}, name
-    rows = []
     for field in fields:
         key, rest = field.split(": ", 1)
         kind, _, default = rest.partition(" = ")
-        rows.append(
-            f"<tr><td><code>{esc(key)}</code><small>{esc(kind)}</small></td>"
-            f"<td>{esc(CAT[name]['params'][key])}</td><td><code>{esc(default or '必填')}</code></td></tr>"
+        yield key, kind, default
+
+
+def api_tables(name):
+    variants = overloads(name)
+    descriptions = CAT[name]["params"]
+    tables, seen = [], set()
+    for index, signature in enumerate(variants, 1):
+        rows = []
+        for key, kind, default in parameters(signature):
+            seen.add(key)
+            if not descriptions.get(key):
+                raise ValueError(f"Missing parameter description for {name}({key})")
+            rows.append(
+                f"<tr><td><code>{esc(key)}</code><small>{esc(kind)}</small></td>"
+                f"<td>{esc(descriptions[key])}</td><td><code>{esc(default or '必填')}</code></td></tr>"
+            )
+        if len(variants) > 1:
+            tables.append(f"<h3>重载 {index} / {len(variants)}</h3>")
+        tables.append(
+            "<table><thead><tr><th>参数与类型</th><th>说明</th><th>默认值</th></tr></thead>"
+            f"<tbody>{''.join(rows)}</tbody></table>"
         )
-    return "".join(rows)
+    if seen != descriptions.keys():
+        raise ValueError(f"Stale parameter descriptions for {name} {descriptions.keys() - seen}")
+    return "".join(tables)
 
 
 def detail(name, idx):
@@ -438,7 +442,8 @@ def detail(name, idx):
         f'<a class="{"sub" if ref.startswith("example-") else ""}" href="#{ref}">{label}</a>'
         for ref, label in toc
     )
-    rows = api_rows(name)
+    tables = api_tables(name)
+    signatures = "\n\n".join(overloads(name))
     related = "".join(f'<a class="btn" href="{url(n)}">{n}{i("right")}</a>' for n in c["related"])
     from experiments import contextual
 
@@ -457,16 +462,18 @@ def detail(name, idx):
     <section id="examples"><h2>场景示例</h2>{"".join(samples)}</section>
     <section id="keys"><h2>键盘与焦点</h2><p>{esc(keyboard)}</p></section>
     <section id="api"><h2>API 参考</h2><p>在 Compose 界面中使用 <code>dev.ktpane.ui.{name}</code>。</p>
-    <table><thead><tr><th>参数与类型</th><th>说明</th><th>默认值</th></tr></thead><tbody>{rows}</tbody></table>
-    <details><summary>查看完整 Kotlin 签名</summary>{codebox(signatures(name))}</details></section>
+    {tables}
+    <details><summary>查看完整 Kotlin 签名</summary>{codebox(signatures)}</details></section>
     <section id="related"><h2>相关组件</h2><div class="row">{related}</div></section>
     <div class="page-turn">{nav}</div></article>
-    <aside class="toc"><b>本页内容</b>{right}<hr><a href="/showcase/" target="_blank" data-showcase>完整工作台 {i("out")}</a></aside></div>"""
+    <aside class="toc"><b>本页内容</b>{right}<hr><a href="/components/">返回组件目录 {i("right")}</a></aside></div>"""
 
 
 def main():
     if not (SHOWCASE / "webApp.wasm").is_file():
         raise SystemExit("Build the Kotlin demos first with python3 website/wasm/build.py")
+    if INDEX.is_relative_to(DIST):
+        raise ValueError("Keep KTPANE_SITE_WASM outside the public KTPANE_SITE_OUTPUT directory")
     read_catalog()
     DIST.mkdir(exist_ok=True, parents=True)
     shutil.copytree(HERE / "assets", DIST / "assets", dirs_exist_ok=True)
@@ -507,6 +514,8 @@ def main():
     routes = {"/", "/components/", *chapters} | {url(n) for n in ORDER}
     seo.write_site_files(DIST, routes)
     headers.write_headers(DIST)
+    catalog_index.write(INDEX, catalog_index.index(DIST, CAT, ORDER, SOURCE))
+    print(f"Local catalog index: {INDEX}")
     print(f"Generated {len(ORDER)} component references in {DIST}")
 
 

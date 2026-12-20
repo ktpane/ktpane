@@ -44,6 +44,11 @@ def palettes():
 
 # Each image contains light and dark captures of six consecutive catalog entries.
 SHEET_ROWS = 6
+TONES = ("jade", "ink", "orange", "blue", "rose")
+
+
+def sheet_name(index, tone):
+    return f"{tone}-{index}"
 
 
 def sample(name, index):

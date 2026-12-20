@@ -161,22 +161,33 @@ fun PaneForm(
 
 enum class PaneNoticeKind { Info, Error, Success }
 
-/** Repeating a visible message updates one entry. Consecutive notices preserve their actions. */
+/** Plain notices count repeats. Each action owns an independent place in the queue. */
 @Stable
 class PaneNoticeQueue {
-    internal data class Entry(val message: String, val kind: PaneNoticeKind, val label: String?,
-        val action: (() -> Unit)?, val repeats: Int)
+    internal class Entry(val message: String, val kind: PaneNoticeKind, val label: String?,
+        val action: (() -> Unit)?) {
+        var repeats by mutableIntStateOf(1)
+    }
     internal val entries = mutableStateListOf<Entry>()
     val hasPending: Boolean get() = entries.isNotEmpty()
 
     fun show(message: String, kind: PaneNoticeKind = PaneNoticeKind.Info,
              actionLabel: String? = null, onAction: (() -> Unit)? = null) {
         require(message.isNotBlank() && ((actionLabel == null) == (onAction == null)))
-        val index = entries.indexOfFirst { it.message == message && it.kind == kind && it.label == actionLabel }
-        val entry = Entry(message, kind, actionLabel, onAction, 1)
-        if (index < 0) entries.add(entry) else entries[index] = entry.copy(repeats = entries[index].repeats + 1)
+        val repeat = if (onAction != null) null else entries.firstOrNull {
+            it.action == null && it.message == message && it.kind == kind
+        }
+        if (repeat != null) repeat.repeats++ else entries.add(Entry(message, kind, actionLabel, onAction))
     }
     fun dismiss() { if (entries.isNotEmpty()) entries.removeAt(0) }
+
+    // A stale click must never pop the next item. Remove before invoking a
+    // callback so that an action can safely enqueue another notification.
+    internal fun consume(item: Entry, runAction: Boolean) {
+        if (entries.firstOrNull() !== item) return
+        dismiss()
+        if (runAction) item.action?.invoke()
+    }
 }
 
 @Composable
@@ -194,7 +205,7 @@ fun PaneNotification(
         PaneNoticeKind.Success -> "✓"
     }
     val reduced = paneReduceMotion()
-    val progress = remember(item.message, item.kind, item.label) { Animatable(if (reduced) 1f else 0f) }
+    val progress = remember(item) { Animatable(if (reduced) 1f else 0f) }
     LaunchedEffect(progress, reduced) {
         if (reduced) progress.snapTo(1f) else progress.animateTo(1f, tween(150))
     }
@@ -212,9 +223,11 @@ fun PaneNotification(
             if (queue.entries.size > 1) PaneText("+${queue.entries.size - 1}", color = colors.muted)
         }
         Spacer(Modifier.height(8.dp))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (item.label != null) PaneButton(item.label) { queue.dismiss(); item.action?.invoke() }
-            PaneButton(dismissLabel, style = PaneButtonStyle.Quiet) { queue.dismiss() }
+        key(item) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (item.label != null) PaneButton(item.label) { queue.consume(item, runAction = true) }
+                PaneButton(dismissLabel, style = PaneButtonStyle.Quiet) { queue.consume(item, runAction = false) }
+            }
         }
     }
 }

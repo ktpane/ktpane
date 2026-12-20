@@ -18,15 +18,62 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-// A tap activates keyboard resizing. A drag must leave focus with the editor.
+// Keep unit conversions in the container. A tap enables keyboard resizing,
+// while a completed drag restores the input that was active on pointer down.
 @Composable
-internal fun Modifier.focusDividerOnTap(): Modifier {
+internal fun PaneDivider(
+    modifier: Modifier,
+    label: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    unitsPerPixel: Float,
+    onChange: (Float) -> Unit,
+    vertical: Boolean = false,
+    reverse: Boolean = false,
+    keyStep: Float = 12f,
+    onFinished: (Float) -> Unit = {},
+    grip: @Composable (active: Float) -> Unit,
+) {
     val focus = remember { FocusRequester() }
-    return focusRequester(focus).pointerInput(focus) {
+    val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
+    val hovered by source.collectIsHoveredAsState()
+    val dragging by source.collectIsDraggedAsState()
+    val active = selectionProgress(focused || hovered || dragging)
+    val direction = if (reverse) -1 else 1
+    var target by remember { mutableFloatStateOf(value) }
+    val state = rememberDraggableState { delta ->
+        target = (target + delta * unitsPerPixel * direction).coerceIn(range)
+        onChange(target)
+    }
+    Box(modifier.semantics {
+        contentDescription = label
+        progressBarRangeInfo = ProgressBarRangeInfo(value, range)
+        setProgress { onChange(it.coerceIn(range)); true }
+    }.focusRequester(focus).pointerInput(focus) {
         awaitEachGesture {
             awaitFirstDown(requireUnconsumed = false)
             if (waitForUpOrCancellation() != null) focus.requestFocus()
         }
+    }.onKeyEvent {
+        if (it.type != KeyEventType.KeyDown) return@onKeyEvent false
+        val next = when (it.key) {
+            if (vertical) Key.DirectionUp else Key.DirectionLeft -> value - keyStep * direction
+            if (vertical) Key.DirectionDown else Key.DirectionRight -> value + keyStep * direction
+            Key.MoveHome -> range.start
+            Key.MoveEnd -> range.endInclusive
+            else -> return@onKeyEvent false
+        }
+        onChange(next.coerceIn(range))
+        true
+    }.focusable(interactionSource = source).hoverable(source).pointerHoverIcon(PointerIcon.Hand)
+        .draggable(state, if (vertical) Orientation.Vertical else Orientation.Horizontal,
+            interactionSource = source, onDragStarted = { target = value }, onDragStopped = {
+                restorePaneCaret()
+                onFinished(target)
+            }),
+        contentAlignment = Alignment.Center) {
+        grip(active)
     }
 }
 
@@ -45,56 +92,16 @@ fun SplitPane(
     BoxWithConstraints(modifier) {
         require(constraints.hasBoundedWidth) { "SplitPane needs a bounded width" }
         val handle = minOf(28.dp, maxWidth)
-        val interactions = remember { MutableInteractionSource() }
-        val focused by interactions.collectIsFocusedAsState()
-        val hovered by interactions.collectIsHoveredAsState()
-        val dragging by interactions.collectIsDraggedAsState()
-        val active = selectionProgress(focused || hovered || dragging)
-        val handleColor = androidx.compose.ui.graphics.lerp(dividerColor, LocalPaneColors.current.accent, active)
         val space = (maxWidth - handle).coerceAtLeast(0.dp)
         val pixels = with(LocalDensity.current) { space.toPx().coerceAtLeast(1f) }
         val min = (with(LocalDensity.current) { minPaneWidth.toPx() } / pixels).coerceIn(0f, .5f)
         val ratio = fraction.coerceIn(min, 1f - min)
-        var dragRatio by remember { mutableFloatStateOf(ratio) }
-        val grip = rememberDraggableState { dx ->
-            dragRatio = (dragRatio + dx / pixels).coerceIn(min, 1f - min)
-            onFractionChange(dragRatio)
-        }
         Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.width(space * ratio).fillMaxHeight(), content = start)
-            Box(
-                Modifier.width(handle).fillMaxHeight()
-                    .semantics {
-                        contentDescription = "调整左右栏宽度"
-                        progressBarRangeInfo = ProgressBarRangeInfo(ratio, min..(1f - min))
-                        setProgress {
-                            onFractionChange(it.coerceIn(min, 1f - min))
-                            true
-                        }
-                    }
-                    .focusDividerOnTap()
-                    .onKeyEvent { event ->
-                        if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
-                        val step = when (event.key) {
-                            Key.DirectionLeft -> -.05f
-                            Key.DirectionRight -> .05f
-                            Key.MoveHome -> -1f
-                            Key.MoveEnd -> 1f
-                            else -> return@onKeyEvent false
-                        }
-                        onFractionChange((ratio + step).coerceIn(min, 1f - min))
-                        true
-                    }
-                    .focusable(interactionSource = interactions)
-                    .hoverable(interactions)
-                    .pointerHoverIcon(PointerIcon.Hand)
-                    .draggable(
-                        grip, Orientation.Horizontal, interactionSource = interactions,
-                        onDragStarted = { dragRatio = ratio },
-                        onDragStopped = { onDragFinished(dragRatio) }
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
+            PaneDivider(Modifier.width(handle).fillMaxHeight(), "调整左右栏宽度", ratio,
+                min..(1f - min), 1f / pixels, onFractionChange, keyStep = .05f,
+                onFinished = onDragFinished) { active ->
+                val handleColor = androidx.compose.ui.graphics.lerp(dividerColor, LocalPaneColors.current.accent, active)
                 Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                     repeat(2) {
                         Box(Modifier.size(2.dp, 28.dp + 12.dp * active).background(handleColor, RoundedCornerShape(1.dp)))

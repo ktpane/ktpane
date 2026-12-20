@@ -1,7 +1,6 @@
 package dev.ktpane.ui
 
 import androidx.compose.foundation.*
-import androidx.compose.foundation.gestures.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
@@ -14,7 +13,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.*
-import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.*
@@ -184,33 +182,10 @@ private fun SplitGrip(
     reverse: Boolean = false, update: (Dp) -> Unit,
 ) {
     val density = LocalDensity.current
-    val high = maxOf(low, upper)
-    val sign = if (reverse) -1 else 1
-    var target by remember { mutableStateOf(value) }
-    var focus by remember { mutableStateOf(false) }
-    val state = rememberDraggableState { delta ->
-        target = (target + with(density) { delta.toDp() } * sign).coerceIn(low, high)
-        update(target)
-    }
     val colors = LocalPaneColors.current
-    Box(modifier.focusDividerOnTap().semantics {
-        contentDescription = label
-        progressBarRangeInfo = ProgressBarRangeInfo(value.value, low.value..high.value)
-        setProgress { update(it.dp.coerceIn(low, high)); true }
-    }.onFocusChanged { focus = it.isFocused }.onKeyEvent {
-        if (it.type != KeyEventType.KeyDown) return@onKeyEvent false
-        val step = when (it.key) {
-            if (vertical) Key.DirectionUp else Key.DirectionLeft -> -12
-            if (vertical) Key.DirectionDown else Key.DirectionRight -> 12
-            else -> return@onKeyEvent false
-        }
-        update((value + (step * sign).dp).coerceIn(low, high))
-        true
-    }.focusable().pointerHoverIcon(PointerIcon.Hand)
-        .draggable(state, if (vertical) Orientation.Vertical else Orientation.Horizontal,
-            onDragStarted = { target = value }, onDragStopped = { restorePaneCaret() }),
-        contentAlignment = Alignment.Center) {
+    PaneDivider(modifier, label, value.value, low.value..maxOf(low, upper).value,
+        1f / density.density, { update(it.dp) }, vertical, reverse) { active ->
         val mark = if (vertical) Modifier.size(38.dp, 3.dp) else Modifier.size(3.dp, 38.dp)
-        Spacer(mark.background(if (focus) colors.accent else colors.muted))
+        Spacer(mark.background(androidx.compose.ui.graphics.lerp(colors.muted, colors.accent, active)))
     }
 }

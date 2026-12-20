@@ -4,7 +4,7 @@ English · [简体中文](README.zh-CN.md) · [Website](https://ktpane.aporia.to
 
 Build desktop apps in Kotlin. [Compose Multiplatform](https://www.jetbrains.com/compose-multiplatform/) renders the UI with Kotlin/Wasm and Skiko inside the system WebView. [Tauri 2](https://v2.tauri.app/) owns the native window and exposes desktop operations through a Kotlin SDK. The Rust CLI runs the Kotlin Toolchain and Cargo builds. Kotlin modules and dependencies live in YAML, with no Gradle setup.
 
-**KtPane 1.0.0** is available from this source tree and local CLI archives. The primary development platform is macOS on Apple silicon. Linux ARM64 has CLI and installer coverage. Windows support is experimental. See [compatibility and upgrades](docs/compatibility.md) and [verification results](docs/verification.md).
+**KtPane 1.1.0-rc.1** is a [local release candidate](docs/rc-1.md). The primary development platform is macOS on Apple silicon. Linux ARM64 desktop and installer results apply to 1.0. Windows support is experimental. See [compatibility and upgrades](docs/compatibility.md) and [verification results](docs/verification.md).
 
 ![KtPane UI showcase with appearance controls on the left and a live workspace preview on the right](docs/ui-showcase.png)
 
@@ -37,9 +37,8 @@ Use a new or empty destination for each project. Choose a name like `my-app` wit
 | `ktpane new hello --template minimal` | Change the window title. This is the default template. |
 | `ktpane new studio --template desktop` | Drag a pane divider, resize the window, change the theme and edit a live preview. |
 | `ktpane new notes --template editor` | Edit a note, use Open or Save As, and try closing with unsaved edits. The template enables `documents`. |
-| `ktpane new gallery --template showcase` | Explore 159 components in the [UI catalog](website/README.md), try different states and layouts, and view or copy each Kotlin example. |
 
-![The showcase component catalog with search, a grid of controls and a list toggle](docs/ui-library.png)
+Use the [online catalog](https://ktpane.aporia.top/components/) to browse components, try interactions and copy code. For offline use or testing in the system WebView, run `ktpane new gallery --template showcase`, then run `ktpane dev` inside `gallery`. Existing Showcase projects can still upgrade.
 
 Start in `webApp/src/App.kt`. `ktpane-ui/` provides the [Compose components](docs/ui.md), including `AdaptivePane`, which responds to the width of its own container. `ktpane-sdk/` provides the [desktop API](docs/sdk.md). The editable Tauri project lives in `src-tauri/`. Its capability files control which native commands a window can call.
 
@@ -53,7 +52,7 @@ ktpane init --module webApp
 ktpane dev
 ```
 
-`init` keeps your Kotlin entry point and adds local UI and SDK modules, a Tauri host and runtime files. It records the selected module in `ktpane.toml`. If the CLI cannot safely edit the YAML or finds conflicting files, it stops and reports the conflict.
+`init` keeps your Kotlin entry point and adds local UI and SDK modules, fonts and licenses, a Tauri host and runtime files. It records the selected module in `ktpane.toml`. If the CLI cannot safely edit the YAML or finds conflicting files, it stops and reports the conflict.
 
 ## Grant desktop access
 
@@ -76,8 +75,10 @@ Run commands in the app directory or select it with `ktpane --project PATH <comm
 
 | Command | Behavior |
 | --- | --- |
-| `ktpane doctor` | Check local tools. In a project, also inspect the host manifest, Kotlin wrapper declaration, module configuration and permissions. |
-| `ktpane dev` | Watch Kotlin, resources and host files. Changes confined to `web-static/` can reuse verified Debug output. Native changes trigger a host rebuild and restart. |
+| `ktpane doctor` | Inspect local tools, framework identity, upgrade conflicts, effective platform settings and close protections. |
+| `ktpane doctor --build` | Check local bundle targets, tool version and required flags before compiling. |
+| `ktpane dev` | Watch Kotlin, resources and host files. Changes confined to `web-static/` can reuse verified Debug output. Native changes wait for a normal close before rebuilding. Cancel close to keep working. |
+| `ktpane dev --fast` | Reuse a project-local Kotlin/Wasm compiler when editing existing app sources. Unsupported changes use the regular build. |
 | `ktpane dev --no-watch` | Launch once without automatic reloads. |
 | `ktpane preview` | Serve a watched browser preview on a local loopback port. |
 | `ktpane web` | Stage Debug assets in `build/ktpane/web/` and exit. |
@@ -86,7 +87,17 @@ Run commands in the app directory or select it with `ktpane --project PATH <comm
 | `ktpane clean --dry-run` | List staged KtPane web assets to remove. Run `ktpane clean` to remove them. Kotlin caches and Rust outputs are retained. |
 | `ktpane upgrade --dry-run` | Compare framework sources in the installed CLI with `ktpane.lock` and local changes. Run `ktpane upgrade` to apply the update. Conflicts stop the upgrade. |
 
+**Save before restarting.** When the CLI reports `Native changes pending`, it holds edits until you quit the app normally. Ctrl+C terminates the session. Existing Notes apps keep their own `App.kt`. See [close protection](docs/sdk.md#close-status) for handling registration failures.
+
+**Inspect the release.** Successful builds write frontend paths, sources, sizes and SHA-256 digests to `build/ktpane/release-assets.json`. Remove stale compiler outputs from `web-static/`.
+
+**Back up the whole project before upgrading.** The CLI recognizes the 0.1.0 and two known 1.0.0 manifests. It installs offline fonts and licenses and migrates only exact stock entry points. For a custom entry, review [Main.kt](templates/base/webApp/src/Main.kt). The same version with a different snapshot is rejected. To roll back, restore the backup and matching CLI.
+
 **Frontend changes trigger a page reload.** Use [rememberDevSnapshot](docs/ui.md) to retain selected fields. Notes restores the draft, selection, theme, font size and pane widths on automatic frontend reloads. Save your work before refreshing manually, rebuilding the host or closing the window. The development log reports asset readiness separately from the app’s first `window.ktpaneReady` signal.
+
+**Faster Kotlin edits.** Run `ktpane dev --fast` in a generated project. The first build uses Kotlin Toolchain 0.15.0. A fully cached build may need one more normal edit before the CLI can capture the matching Kotlin 2.5.0 compile and link settings. Look for `ready (fast)` after saving a file in `webApp/src`. The CLI uses the toolchain's own JDK. New files, dependencies, UI library or resource edits use the regular build. A worker failure retries the save with the toolchain. A source error keeps the last working page.
+
+When Kotlin Toolchain reports compilation before linking finishes, the CLI starts the JVM early. The worker needs a complete, validated build before it can handle edits. It seeds a private cache in `build/ktpane/compiler-v1/` from the toolchain’s matching dependency cache when possible, relinks the app and decodes Wasm fragments in parallel. Set `KTPANE_LINK_TIMINGS=1` to trace links and `KTPANE_IR_STATS=1` to see which files Kotlin rebuilds. The [macOS benchmark](docs/beta-3.md) measures first saves, WebView reloads and native key response separately. The worker exits after 180 idle seconds or when the session ends. Set `KTPANE_FAST_IDLE_SECS` (1–3600) or `KTPANE_FAST_HEAP_MB` (384–4096, default 1024 MiB) before starting the CLI. The heap limit excludes JVM native memory. Use plain `ktpane dev` to disable reuse. Preview and release builds do not run a compiler worker.
 
 Packaging uses `cargo tauri` by default. Alternatively, set `KTPANE_TAURI_CLI` to the path of a Tauri CLI 2 executable. The default bundle is an ad hoc signed `.app` on macOS, a `.deb` on Linux and an NSIS installer on Windows. Set `bundle.targets` in `src-tauri/tauri.conf.json` to select other formats. Distribution signing and notarization are separate steps.
 

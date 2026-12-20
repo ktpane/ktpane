@@ -1,6 +1,8 @@
 # KtPane 官网
 
-[正式站](https://ktpane.aporia.top/) · [组件目录](https://ktpane.aporia.top/components/) · [Showcase](https://ktpane.aporia.top/showcase/) · [发布与回滚](#发布与回滚)
+[正式站](https://ktpane.aporia.top/) · [组件目录](https://ktpane.aporia.top/components/) · [区块](https://ktpane.aporia.top/blocks/) · [发布与回滚](#发布与回滚)
+
+官网组件目录是浏览和复制示例的主要入口。Showcase 保留为可选桌面离线示例与 WebView 回归工具。旧的 `/showcase/` 链接和嵌入参数继续可用。
 
 ## 本地运行
 
@@ -71,7 +73,7 @@ python3 -B website/deploy.py verify --url http://127.0.0.1:60605
 | `/blocks/` | 6 | 操作文件工作区、编辑与预览、设置、退出确认、命令中心和数据看板，复制合并的 App.kt |
 | `/charts/` | 23 | 浏览数据状态、交互图形和自定义图层，核对读数与数据表 |
 | `/themes/` | 6 | 配色、明暗对照、字号、密度和圆角，复制 Kotlin 主题或分享参数 |
-| `/templates/` | 4 | 比较模板、填写项目名称与应用标识、检查创建命令 |
+| `/templates/` | 4 | 比较三种应用模板、创建离线 Showcase、检查项目名称与应用标识 |
 | `/sdk/` | 10 | 预览 Tauri 权限变化、对照浏览器行为和桌面调用、检查快捷键 |
 
 `/docs/component-map/` 以 [PanelUI Web](https://panelui.dev/docs/web/components) 的 72 个通用组件、21 个图表，以及 [shadcn/ui](https://ui.shadcn.com/docs/components) 的 66 个目录条目为参照。重叠项合并后指向 126 个 KtPane 组件。其余 33 个覆盖更多桌面编辑、布局和展示场景。这里只按用途建立索引，组件的可用参数和状态见 Kotlin 详情。移动端专用目录不计入桌面 Web 的覆盖范围。
@@ -83,7 +85,7 @@ python3 -B website/deploy.py verify --url http://127.0.0.1:60605
 | `/` | 选择主题、操作网页中的示例数据、改变真实 Compose 工作区的容器宽度 |
 | `/components/` | 按用途浏览和筛选组件，用「试用」在目录中打开真实的 Kotlin 示例 |
 | `/components/button/` 等 | 运行综合示例、查看最简用法与分场景代码、检查 API 类型与默认值 |
-| `/showcase/` | 单独打开完整 Compose 工作台。嵌入参数见 [Wasm 说明](wasm/README.md) |
+| `/showcase/` | 兼容原有工作台和官网内嵌预览。嵌入参数见 [Wasm 说明](wasm/README.md) |
 | `/examples/` | 旧链接跳转到 `/templates/` |
 
 首页组件墙使用 HTML、CSS、JavaScript。目录中 159 张卡片全部由对应的 Compose 示例生成。页面按滚动位置加载静态缩略图，点图片或「试用」启动同一个示例，点标题进入详情页。任务、统计、文件、日历与通知使用本地演示数据，操作不会发布内容或改动真实文件。主题使用浏览器本地存储。
@@ -94,29 +96,31 @@ python3 -B website/deploy.py verify --url http://127.0.0.1:60605
 
 - 修改站点样式、脚本或页面结构后，执行 `python3 website/build.py` 和 `python3 website/check.py`，刷新页面即可。
 - `data/*.json` 按 Kotlin 组件名存储使用说明、参数、最简用法和场景示例。修改示例代码或顺序时先重新执行 `python3 website/wasm/build.py`，再生成和检查页面。新增组件时还要更新 `build.py` 的分类、目录数量检查和对应的缩略图。
-- 完整交互示例读取 `templates/showcase/webApp/src` 的 Kotlin 源码，API 读取 `kotlin/ktpane-ui` 的函数声明。网站专用的示例路由和主题适配只作用于构建副本。
+- 完整交互示例读取 `templates/showcase/webApp/src` 的 Kotlin 源码。修改示例或框架版本后先重建 Wasm，旧产物与新代码不一致会中止页面生成。API 从 `kotlin/ktpane-ui` 读取函数声明，每个重载单列参数表。网站专用的示例路由和主题适配只作用于构建副本。
 - `target/website-wasm/` 存放临时工程和 Wasm 产物。完整静态目录位于 `target/website/`。使用根目录的 404 页面避免无效的脚本或 Wasm 地址回退到首页。
-- `website/check.py` 检查站内链接、搜索索引、页面锚点、示例参数、脚本语法和 Wasm 文件头。浏览器交互、真实输入法和平台行为需要另外验证。
+- `website/check.py` 检查站内链接、搜索索引、页面锚点、示例编号、完整展示源码摘要、脚本语法和 Wasm 文件头。参见[示例来源与浏览器抽查](wasm/README.md#验证示例来源)。真实输入法和平台行为需要另外验证。
 
 ### 更新真实组件缩略图
 
-修改组件或示例后先重新构建 Wasm 和静态站。使用 Playwright CLI、Chromium 和本机的 `cwebp` 生成无损 WebP。在仓库根目录运行以下命令，保持本地站点开启。仅浏览或构建官网时不需要安装这些截图工具。
+CLI 版本、Kotlin 输入、运行时、基础样式或目录顺序发生变化后，需要重新验证缩略图。先运行 `python3 -B website/wasm/build.py`、`python3 -B website/build.py`，再在另一个终端运行 `python3 -m http.server 60605 --bind 127.0.0.1 --directory target/website`。在仓库根目录用 Playwright CLI 和 Chromium 对照当前 WebP 与实际 Wasm。
 
 ```sh
+mkdir -p output/playwright/previews
 playwright-cli open http://127.0.0.1:60605/blocks/
-playwright-cli run-code --filename website/wasm/catalog-sheets.mjs
-python3 website/catalog_images.py output/playwright/previews
-python3 website/build.py
-python3 website/check.py
-playwright-cli goto 'http://127.0.0.1:60605/blocks/?verify'
-playwright-cli run-code --filename website/wasm/catalog-sheets.mjs
+for i in {0..26}
+do
+  playwright-cli goto "http://127.0.0.1:60605/blocks/?verify&sheets=$i"
+  playwright-cli run-code --raw --filename website/wasm/catalog-sheets.mjs > "output/playwright/verify-$i.json"
+done
+python3 -B website/catalog_images.py --record output/playwright/verify-*.json
+python3 -B website/check.py
 playwright-cli run-code --filename tests/website-catalog.mjs
 playwright-cli close
 ```
 
 每张图片按搜索索引的组件顺序排六行，左右两列分别为浅色和深色。159 个组件、五个强调色共 135 张图，包含 1,590 种外观。脚本先测量真实内容高度，对较高示例加宽视口后等比缩放，再以两倍分辨率采集。拍摄时启用减少动效，实时曲线保持初值。点击试用后按可用空间重新布局并恢复正常交互。
 
-`/blocks/?verify` 会检查空白、裁切和重新渲染结果与站内图片的像素差异，临时截图保留在 `output/playwright/previews/`。只更新部分图片可用 `/blocks/?sheets=0,3` 配合打包参数 `--sheets 0 3`，编号从零开始。如果修改了目录顺序，需重拍受影响的所有图片。
+`/blocks/?verify` 会检查空白、裁切和重新渲染结果与站内图片的像素差异，临时截图保留在 `output/playwright/previews/`。发现差异时，先检查渲染结果和字体。确认示例变动后，才用本机的 `cwebp` 编码对应分组。例如 `python3 -B website/catalog_images.py output/playwright/previews --sheets 0 3` 只更新编号为 0 和 3 的两组。重新生成静态站，复验这两组并替换对应 JSON，再对全部报告运行 `--record`。只有完整覆盖且与当前实际字节匹配，才会更新仓库内的 `website/wasm/thumbnail-manifest.json`。截图、报告和清单均不上传至官网。
 
 ## 本地回归
 
@@ -124,6 +128,7 @@ playwright-cli close
 
 | 测试脚本 | 范围 |
 | --- | --- |
+| `tests/catalog-preview.mjs` | 对照官网和离线示例的复制结果，检查九个配方、源码摘要、版本不匹配与无效组合 |
 | `tests/website-catalog.mjs` | 逐一核对 159 张图片的定位、明暗主题、宽窄屏布局和详情链接，打开七个组件的真实试用并关闭 |
 | `tests/website-alignment.mjs` | 在 1、1.25、1.5、2 倍像素密度下测量标签关闭图标和单选圆点的像素中心 |
 | `tests/website-overlays.mjs` | 左右抽屉进出与中断、减少动效、长列表与固定操作栏、键盘焦点恢复和其他弹层 |

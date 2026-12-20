@@ -3,17 +3,18 @@
 import json
 import os
 from pathlib import Path
-import re
 import subprocess
 from tempfile import TemporaryDirectory
-import textwrap
-import tomllib
+
+if __package__:
+    from . import catalog
+else:
+    import catalog
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-WORK = ROOT / "target" / "website-wasm"
+WORK = Path(os.environ.get("KTPANE_SITE_WASM") or ROOT / "target/website-wasm").resolve()
 PROJECT = WORK / "project"
-SRC = PROJECT / "webApp/src"
 RES = PROJECT / "webApp/composeResources/files"
 RELEASE = PROJECT / "build/tasks/_webApp_buildWasmJsAppWasmJsRelease"
 OUTPUT = WORK / "showcase"
@@ -27,132 +28,27 @@ def write(path, data):
         path.write_bytes(data)
 
 
-def templates():
-    # Work only on copies in the ignored build directory. No Tauri host is needed.
-    files = tomllib.loads((ROOT / "Cargo.toml").read_text())["package"]["include"]
-    for entry in files:
-        path = entry.removeprefix("/")
-        if path in ("examples/ime-lab/kotlin", "examples/ime-lab/kotlin.bat"):
-            dest = PROJECT / Path(path).name
-        elif path.startswith("examples/ime-lab/webApp/composeResources/files/"):
-            dest = RES / Path(path).name
-        elif path.startswith("kotlin/") and "/tests/" not in path:
-            dest = PROJECT / path.removeprefix("kotlin/")
-        elif path.startswith("templates/showcase/webApp/src/"):
-            dest = SRC / Path(path).name
-        elif path == "templates/base/project.yaml" or path.startswith("templates/base/webApp/"):
-            dest = PROJECT / path.removeprefix("templates/base/")
-        else:
-            continue
-        data = (ROOT / path).read_bytes()
-        if dest == SRC / "App.kt":
-            # Hook the existing entry point and preserve the complete catalog.
-            for old, new in [
-                (
-                    b"val initialDark = isSystemInDarkTheme()",
-                    b"val initialDark = siteInitialDark()",
-                ),
-                (b"PaneTheme(dark) {", b"WebsiteShowcase(dark, controls) {"),
-            ]:
-                if data.count(old) != 1:
-                    raise ValueError("Review the Showcase entry point before updating this adapter")
-                data = data.replace(old, new)
-        write(dest, data)
-        if dest.name.endswith("Examples.kt"):
-            write(RES / (dest.name + ".txt"), data)
-    (PROJECT / "kotlin").chmod(0o755)
-    write(SRC / "WebsiteShowcase.kt", (HERE / "WebsiteShowcase.kt").read_bytes())
-    names = re.findall(r'Control\("(\w+)",', (SRC / "App.kt").read_text())
-    if not names or len(names) != len(set(names)):
-        raise ValueError("The Showcase must have unique component names")
-    return names
-
-
-def samples(names):
-    snippets = {}
-    for path in sorted((HERE.parent / "data").glob("*.json")):
-        for name, item in json.loads(path.read_text(encoding="utf-8")).items():
-            if name not in names or name in snippets:
-                raise ValueError(f"Unexpected or duplicate component {name} in {path}")
-            snippets[name] = {"usage": item["usage"]}
-            for i, example in enumerate(item["examples"]):
-                snippets[name][str(i)] = example["code"]
-    if missing := set(names) - snippets.keys():
-        raise ValueError(f"Missing documentation samples for {sorted(missing)}")
-
-    out = [
-        """package dev.ktpane.app
-
-import androidx.compose.foundation.*
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.*
-import dev.ktpane.ui.*
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-
-@Composable
-internal fun WebsiteSample(item: Control, sample: String) {
-    when (item.name + "/" + sample) {"""
-    ]
-    functions = []
-    for name, by_id in snippets.items():
-        for key, code in by_id.items():
-            if not isinstance(code, str) or not code.strip():
-                raise ValueError(f"Missing Kotlin code for {name}/{key}")
-            fn = f"{name}_sample_{key}"
-            out.append(f'        "{name}/{key}" -> {fn}()')
-            functions.append(
-                f"@Composable\nprivate fun {fn}() {{\n{textwrap.indent(code, '    ')}\n}}\n"
-            )
-    out.extend(["        else -> item.preview(false)", "    }", "}", ""])
-    write(SRC / "WebsiteSamples.kt", "\n".join(out + functions))
-    print(
-        f"Generated {len(functions)} documentation samples alongside {len(names)} demos.",
-        flush=True,
-    )
-
-
-def recipes():
-    entries = []
-    for path in sorted((HERE.parent / "recipes").glob("*.kt")):
-        name = path.stem
-        if not re.fullmatch(r"[A-Z]\w*", name) or f"fun {name}()" not in path.read_text():
-            raise ValueError(f"Missing standalone recipe entry in {path}")
-        write(SRC / path.name, path.read_bytes())
-        entries.append(f'        "{name}" -> {name}()')
-    write(
-        SRC / "WebsiteRecipes.kt",
-        """package dev.ktpane.app
-
-import androidx.compose.runtime.Composable
-
-@Composable
-internal fun WebsiteRecipe(name: String) {
-    when (name) {
-"""
-        + "\n".join(entries)
-        + "\n    }\n}\n",
-    )
-
-
 def compile_wasm():
-    samples(templates())
-    recipes()
+    items = catalog.read(ROOT / "templates/showcase/webApp/src")
+    files = catalog.project_files(items)
+    source = catalog.source_id(files)
+    files["webApp/src/WebsiteSource.kt"] = (
+        f'package dev.ktpane.app\n\ninternal const val previewSource = "{source}"\n'
+    )
+    for directory in ("webApp", "ktpane-ui", "ktpane-sdk"):
+        for file in (PROJECT / directory / "src").rglob("*.kt"):
+            if file.relative_to(PROJECT).as_posix() not in files:
+                raise ValueError(f"Unexpected Kotlin input {file}. Use a clean KTPANE_SITE_WASM directory.")
+    for dest, data in files.items():
+        write(PROJECT / dest, data)
+    (PROJECT / "kotlin").chmod(0o755)
+    count = sum(len(c["samples"]) for c in items.values())
+    print(f"Generated {count} previews and {len(catalog.RECIPE_NAMES)} recipes.", flush=True)
     cmd = [PROJECT / ("kotlin.bat" if os.name == "nt" else "kotlin")]
     if cache := os.environ.get("KTPANE_KOTLIN_CACHE_DIR"):
         cmd.append(f"--shared-cache-dir={Path(cache).resolve()}")
     subprocess.run([*cmd, "build", "-m", "webApp", "--variant", "release"], cwd=PROJECT, check=True)
+    return source
 
 
 def uint32(buf, pos):
@@ -201,7 +97,7 @@ def lean_wasm(data):
     return result
 
 
-def package(dest):
+def package(dest, source):
     static = ROOT / "templates/base/web-static"
     # Only the ES module referenced in the import map belongs on the web.
     joda = "vendors/@js-joda/core"
@@ -219,7 +115,6 @@ def package(dest):
         f'<script type="importmap">{inline}</script>',
     )
     html = html.replace("Loading __KTPANE_TITLE__…", "正在加载 KtPane UI…")
-    write(dest / "index.html", html.replace("__KTPANE_TITLE__", "KtPane UI · Showcase"))
     write(dest / "boot.mjs", (HERE / "boot.mjs").read_bytes())
     write(dest / "ktpane.css", (static / "ktpane.css").read_bytes())
     for name in ("ktpane.mjs", "compose-ime.mjs"):
@@ -239,7 +134,7 @@ def package(dest):
     for name in (
         "noto-sc.woff2", "noto-emoji.woff2", "noto-symbols.woff2",
         "OFL.txt", "OFL-emoji.txt", "OFL-symbols.txt",
-        *[f.name for f in SRC.glob("*Examples.kt")],
+        *sorted(catalog.EXAMPLE_FILES),
     ):
         if name.endswith(".kt"):
             name += ".txt"
@@ -249,6 +144,12 @@ def package(dest):
         write(dest / resources / name, content)
     for name in ("webApp.wasm", "skiko.wasm"):
         write(dest / name, lean_wasm((RELEASE / name).read_bytes()))
+    current = catalog.read(ROOT / "templates/showcase/webApp/src")
+    if catalog.source_id(catalog.project_files(current)) != source:
+        raise ValueError("Preview sources changed during compilation. Rebuild the website.")
+    tag = catalog.proof(source, dest)
+    html = html.replace("</head>", f"  {tag}\n</head>")
+    write(dest / "index.html", html.replace("__KTPANE_TITLE__", "KtPane UI · Showcase"))
     subprocess.run(
         [
             "node",
@@ -283,12 +184,12 @@ def package(dest):
                 raise ValueError(f"Review unexpected local path in {f.relative_to(dest)}")
 
 
-def stage():
+def stage(source):
     # The last successful bundle survives an incomplete build or failed checks.
     with TemporaryDirectory(dir=WORK) as tmp:
         new = Path(tmp) / "new"
         old = Path(tmp) / "old"
-        package(new)
+        package(new, source)
         if OUTPUT.exists():
             OUTPUT.rename(old)
         try:
@@ -302,5 +203,4 @@ def stage():
 
 
 if __name__ == "__main__":
-    compile_wasm()
-    stage()
+    stage(compile_wasm())

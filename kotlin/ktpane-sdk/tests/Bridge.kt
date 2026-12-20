@@ -10,6 +10,7 @@ suspend fun main() {
     check(runCatching { KtPane.events.onMessage("tauri://resize") {} }.isFailure)
     check(runCatching { KtPane.shortcuts.register("Ctrl+A") {} }.isFailure)
     val stops = listOf(
+        KtPane.window.watchCloseRequests({ record("guard $it") }) { record("guard-close") },
         KtPane.window.onResized { w, h -> record("$w×$h") },
         KtPane.window.onFocusChanged { record("focus $it") },
         KtPane.window.onCloseRequested { record("close") },

@@ -2,6 +2,7 @@
 // No browser, native windows, system clipboard or user files are involved.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { getEventListeners } from "node:events";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -28,7 +29,7 @@ function build() {
     if (windows) args.unshift("/d", "/c", "kotlin.bat");
     execFileSync(windows ? "cmd.exe" : "./kotlin", args, { cwd: dir, stdio: "inherit" });
     const entry = join(dir, "build/tasks/_webApp_buildWasmJsAppWasmJsDebug/webApp.mjs");
-    for (const mode of ["macOS", "Windows", "browser"]) {
+    for (const mode of ["macOS", "Windows", "browser", "denied", "missing", "invalid"]) {
       execFileSync(process.execPath, [self, "--run", mode, entry], { stdio: "inherit" });
     }
   } finally {
@@ -50,10 +51,19 @@ async function run(mode, entry) {
     listeners.set(name, handler);
     return new Promise(resolve => pending.push(() => resolve(() => removed.push(name))));
   }
+  let guarded = false;
   const win = {
     onResized: callback => register("resize", callback),
     onFocusChanged: callback => register("focus", callback),
-    onCloseRequested: callback => register("close", callback),
+    onCloseRequested(callback) {
+      if (guarded) return register("close", callback);
+      guarded = true;
+      if (mode === "missing") throw new Error("missing listener");
+      if (mode === "denied") return Promise.reject("not allowed");
+      if (mode === "invalid") return Promise.resolve(null);
+      listeners.set("guard", callback);
+      return Promise.resolve(() => removed.push("guard"));
+    },
     listen: register,
   };
   let opened = false;
@@ -90,14 +100,29 @@ async function run(mode, entry) {
   await import(pathToFileURL(entry).href);
   await new Promise(r => setImmediate(r));
   assert.equal(typeof globalThis.cancelSubscriptions, "function", "Kotlin fixture did not finish");
+  assert.equal(getEventListeners(document, "keydown").length, 1);
+  assert.equal(getEventListeners(document, "compositionstart").length, 1);
   if (native) {
+    const successful = listeners.has("guard");
+    const status = successful ? /guard Ok/ : mode === "denied" ? /guard Denied/ : /guard Failed/;
+    assert.match(log.find(line => line.startsWith("guard ")), status);
+    log.splice(log.findIndex(line => line.startsWith("guard ")), 1);
+    if (successful) {
+      let prevented = false;
+      listeners.get("guard")({preventDefault() { prevented = true; }});
+      assert.ok(prevented);
+      assert.equal(log.pop(), "guard-close");
+    }
     listeners.get("resize")({ payload: { width: 2360, height: 1516 } });
     listeners.get("focus")({ payload: false });
     listeners.get("focus")({ payload: true });
     listeners.get("close")({ preventDefault() { log.push("prevented"); } });
     listeners.get("ktpane:title-changed")({ payload: { not: "text" } });
     assert.deepEqual(log, ["标题", "2360×1516", "focus false", "focus true", "prevented", "close"]);
-  } else assert.equal(listeners.size, 0);
+  } else {
+    assert.equal(listeners.size, 0);
+    assert.deepEqual(log, ["guard Unavailable"]);
+  }
   log.length = 0;
 
   function press(extra = {}) {
@@ -111,6 +136,9 @@ async function run(mode, entry) {
   assert.equal(press({ altKey: true }), false);
   assert.equal(press({ isComposing: true }), false);
   assert.equal(press({ keyCode: 229 }), false);
+  globalThis.ktpaneInput = { composing: true };
+  assert.equal(press(), false);
+  delete globalThis.ktpaneInput;
   for (const end of ["compositionend", "blur"]) {
     document.dispatchEvent(new Event("compositionstart"));
     assert.equal(press(), false);
@@ -126,6 +154,9 @@ async function run(mode, entry) {
   // in-flight events. The callback stops immediately and unlisten runs once.
   globalThis.cancelSubscriptions();
   globalThis.cancelSubscriptions();
+  for (const event of ["keydown", "compositionstart", "compositionend", "blur"]) {
+    assert.equal(getEventListeners(document, event).length, 0, event);
+  }
   assert.equal(press(), false);
   for (const callback of listeners.values()) callback({ payload: "stale" });
   assert.deepEqual(log, []);

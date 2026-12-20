@@ -1,6 +1,6 @@
 [package]
 name = "ktpane"
-version = "1.0.0"
+version = "1.1.0-rc.1"
 edition = "2024"
 rust-version = "1.89"
 publish = false
@@ -18,13 +18,27 @@ include = [
     "/build.rs",
     "/src/assets.rs",
     "/src/bundle.rs",
+    "/src/capabilities.rs",
     "/src/changes.rs",
+    "/src/examples.rs",
+    "/src/fonts.rs",
     "/src/doctor.rs",
+    "/src/fast.rs",
+    "/src/fast/plan.rs",
+    "/src/fast/FastCompiler.java",
     "/src/init.rs",
     "/src/main.rs",
     "/src/project.rs",
     "/src/scaffold.rs",
     "/src/upgrade.rs",
+    "/src/upgrade/ktpane-0.1.0.json",
+    "/src/upgrade/ktpane-1.0.0-original.json",
+    "/src/upgrade/ktpane-1.0.0-expanded.json",
+    "/src/upgrade/ktpane-1.1.0-alpha.1.json",
+    "/src/upgrade/ktpane-1.1.0-beta.3.json",
+    "/src/upgrade/legacy/Cargo.toml.in",
+    "/src/upgrade/legacy/Cargo.lock.in",
+    "/src/upgrade/legacy/boot.mjs",
     "/src/watch.rs",
     "/examples/ime-lab/kotlin",
     "/examples/ime-lab/kotlin.bat",
@@ -130,6 +144,7 @@ toml = "1"
 
 [dependencies]
 anyhow = "1"
+syn = { version = "3", features = ["full"] }
 base64 = "0.22"
 sha2 = "0.10"
 clap = { version = "4", features = ["derive"] }

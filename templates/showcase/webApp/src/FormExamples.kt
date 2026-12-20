@@ -44,19 +44,23 @@ fun PaneFormExample(english: Boolean = false) {
 fun PaneNotificationExample(english: Boolean = false) {
     fun t(zh: String, en: String) = if (english) en else zh
     val queue = remember { PaneNoticeQueue() }
+    var number by remember { mutableIntStateOf(0) }
     var result by remember { mutableStateOf("") }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             PaneButton(t("归档","Archive")) {
-                result = t("已归档","Archived")
-                queue.show(result, PaneNoticeKind.Success, t("撤销","Undo")) { result = t("已恢复","Restored") }
+                val draft = ++number
+                result = t("已归档文稿 $draft","Archived draft $draft")
+                queue.show(t("已归档","Archived"), PaneNoticeKind.Success, t("撤销","Undo")) {
+                    result = t("已恢复文稿 $draft","Restored draft $draft")
+                }
             }
             PaneButton(t("报告错误","Report error"), style = PaneButtonStyle.Secondary) {
                 queue.show(t("空间不足","No space left"), PaneNoticeKind.Error)
             }
         }
         val colors = LocalPaneColors.current
-        PaneText(result.ifEmpty { t("重复归档会合并为一条通知。", "Repeated archives share one notice.") },
+        PaneText(result.ifEmpty { t("归档后可逐份撤销。", "Undo each archive separately.") },
             color = if (result.isEmpty()) colors.muted else colors.accent)
         Box(Modifier.fillMaxWidth().heightIn(min = 108.dp), contentAlignment = Alignment.Center) {
             if (queue.hasPending) PaneNotification(queue, Modifier.fillMaxWidth(), dismissLabel = t("关闭","Dismiss"))

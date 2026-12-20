@@ -163,8 +163,10 @@ async page => {
     });
     await test("Notification",async () => {
       await button("归档"); await expect("撤销");
-      await button("归档"); await expect("已归档 × 2");
-      await button("报告错误"); await button("撤销"); await expect("已恢复"); await expect("空间不足");
+      await button("归档"); await expect("已归档文稿 2");
+      await button("报告错误"); await button("报告错误");
+      await button("撤销"); await expect("已恢复文稿 1"); await expect("撤销");
+      await button("撤销"); await expect("已恢复文稿 2"); await expect("空间不足 × 2");
       await button("关闭");
     });
     await test("Share",async () => {

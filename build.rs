@@ -6,6 +6,7 @@ fn main() {
     let manifest: toml::Table = include_str!("Cargo.toml").parse().unwrap();
     let include = manifest["package"]["include"].as_array().unwrap();
     let mut files = BTreeMap::new();
+    let mut examples = Vec::new();
     println!("cargo:rerun-if-changed=Cargo.toml");
     for entry in include {
         let path = entry
@@ -50,6 +51,7 @@ fn main() {
             .strip_prefix("templates/showcase/webApp/src/")
             .filter(|file| !file.contains('/') && file.ends_with("Examples.kt"))
         {
+            examples.push(file);
             let resource = format!("templates/showcase/webApp/composeResources/files/{file}.txt");
             assert!(
                 files.insert(resource, path).is_none(),
@@ -65,6 +67,7 @@ fn main() {
         ));
     }
     code.push(']');
-    let dest = PathBuf::from(env::var_os("OUT_DIR").unwrap()).join("files.rs");
-    fs::write(dest, code).unwrap();
+    let dest = PathBuf::from(env::var_os("OUT_DIR").unwrap());
+    fs::write(dest.join("examples.rs"), format!("&{examples:?}")).unwrap();
+    fs::write(dest.join("files.rs"), code).unwrap();
 }

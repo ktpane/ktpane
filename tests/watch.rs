@@ -37,6 +37,10 @@ fn wait_for(label: &str, mut done: impl FnMut() -> bool) {
 
 impl Session {
     fn start(mode: &str) -> Self {
+        Self::start_with(mode, &[])
+    }
+
+    fn start_with(mode: &str, options: &[&str]) -> Self {
         let project = tempfile::tempdir().unwrap();
         let root = project.path();
         for path in ["tools", "webApp/src", "ui/composeResources", "web-static"] {
@@ -58,16 +62,18 @@ impl Session {
             r#"
 src=webApp/src/App.kt
 out=build/tasks/_webApp_buildWasmJsAppWasmJsDebug
-echo "$$" >> invocations
+echo "$*" >> invocations
 cat "$src" >> attempts
 case "$(cat "$src")" in
   fail) exit 1;;
   partial) echo "broken link" > "$out/webApp.mjs"; exit 1;;
   slow) echo "$$" > busy; sleep 30;;
+  paused) echo "$$" > busy; while [ ! -f resume ]; do sleep 0.1; done;;
 esac
 mkdir -p "$out"
 echo '<html><head><script type="importmap">{"imports":{}}</script></head></html>' > "$out/index.html"
-for file in import-map-loader.js webApp.mjs webApp.import-object.mjs webApp.js-builtins.mjs skiko.mjs; do
+cat webApp/src/*.kt > "$out/webApp.mjs"
+for file in import-map-loader.js webApp.import-object.mjs webApp.js-builtins.mjs skiko.mjs; do
   cp "$src" "$out/$file"
 done
 for file in webApp.wasm skiko.wasm; do printf '\000asm\001\000\000\000' > "$out/$file"; done
@@ -92,12 +98,15 @@ printf '{"reason":"compiler-artifact","target":{"kind":["bin"]},"executable":"%s
             r#"
 test "$KTPANE_DEV_SERVER" = "$(cat origin)"
 echo "$$" >> launches
-while [ ! -e closed ]; do sleep 0.1; done
+while [ ! -e closed ] && [ ! -e approve ]; do sleep 0.1; done
+rm -f approve
 "#,
         );
         let child = Command::new(env!("CARGO_BIN_EXE_ktpane"))
             .arg(mode)
+            .args(options)
             .current_dir(root)
+            .env_remove("KTPANE_KOTLIN_CACHE_DIR")
             .env(
                 "PATH",
                 format!("{}:/bin:/usr/bin", root.join("tools").display()),
@@ -147,7 +156,7 @@ while [ ! -e closed ]; do sleep 0.1; done
         fs::write(self.project.path().join(path), content).unwrap();
     }
 
-    fn request(&self, path: &str, headers: &str) -> String {
+    fn send_request(&self, path: &str, headers: &str) -> TcpStream {
         let mut req = TcpStream::connect(&self.host).unwrap();
         req.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
         write!(
@@ -156,9 +165,17 @@ while [ ! -e closed ]; do sleep 0.1; done
             self.host
         )
         .unwrap();
+        req
+    }
+
+    fn response(mut req: TcpStream) -> String {
         let mut response = Vec::new();
         req.read_to_end(&mut response).unwrap();
         String::from_utf8_lossy(&response).to_string()
+    }
+
+    fn request(&self, path: &str, headers: &str) -> String {
+        Self::response(self.send_request(path, headers))
     }
 
     fn stop(&mut self) {
@@ -177,6 +194,51 @@ while [ ! -e closed ]; do sleep 0.1; done
         );
         assert!(TcpStream::connect(&self.host).is_err());
     }
+}
+
+#[test]
+fn subscriptions_only_wake_on_publication_and_leave_asset_workers_free() {
+    let mut s = Session::start("preview");
+    let path = "/__ktpane/changes/1";
+    assert!(
+        s.request(path, "Origin: https://external.test\r\n")
+            .starts_with("HTTP/1.1 403")
+    );
+    assert!(
+        s.request("/__ktpane/changes/abc", "")
+            .starts_with("HTTP/1.1 400")
+    );
+    let listeners: Vec<_> = (0..5).map(|_| s.send_request(path, "")).collect();
+    s.write("webApp/src/App.kt", "fail");
+    wait_for("failed build", || {
+        s.read("stderr").contains("Keeping frontend 1:")
+    });
+    assert!(s.request("/__ktpane/revision", "").ends_with('1'));
+    assert!(s.request("/webApp.mjs", "").ends_with("first"));
+
+    s.write("webApp/src/App.kt", "recovered");
+    let replies: Vec<_> = listeners.into_iter().map(Session::response).collect();
+    assert_eq!(
+        replies
+            .iter()
+            .filter(|r| r.starts_with("HTTP/1.1 503"))
+            .count(),
+        1
+    );
+    assert_eq!(
+        replies
+            .iter()
+            .filter(|r| r.starts_with("HTTP/1.1 200")
+                && r.contains("Cache-Control: no-store")
+                && r.ends_with('2'))
+            .count(),
+        4
+    );
+    assert!(s.request("/webApp.mjs", "").ends_with("recovered"));
+    // Publication during a reconnect must not make the subscriber wait for revision 3.
+    assert!(s.request(path, "").ends_with('2'));
+    let _idle = s.send_request("/__ktpane/changes/2", "");
+    s.stop();
 }
 
 impl Drop for Session {
@@ -253,12 +315,58 @@ fn static_edits_skip_kotlin_only_for_an_intact_successful_link() {
     assert!(s.read("stdout").contains("Frontend 5 ready (Kotlin) after"));
     s.write("webApp/module.yaml", "product: wasm-js/app\n");
     revision("6");
-    assert_eq!(count(), 6);
+    assert_eq!(s.read("invocations"), "build -m webApp\n".repeat(6));
+    assert!(!s.read("stdout").contains("Fast compiler"));
+    assert!(!s.read("stderr").contains("Fast compiler"));
     assert_eq!(s.read("launches").lines().count(), 1);
     unsafe {
         libc::kill(s.child.id() as i32, libc::SIGINT);
     }
     s.wait_closed();
+}
+
+#[test]
+fn fast_dev_falls_back_when_wrapper_emits_no_reusable_compiler_arguments() {
+    // The fake wrapper produces a valid frontend but no compiler invocation metadata.
+    // Every Kotlin rebuild must still work through the ordinary project wrapper.
+    let mut s = Session::start_with("dev", &["--fast"]);
+    let check = |revision: &str, builds: usize, module: &str| {
+        wait_for("published frontend", || {
+            s.request("/__ktpane/revision", "").ends_with(revision)
+        });
+        assert_eq!(s.read("invocations"), "build -m webApp\n".repeat(builds));
+        let response = s.request("/webApp.mjs", "");
+        assert_eq!(response.split_once("\r\n\r\n").unwrap().1, module);
+    };
+
+    check("1", 1, "first");
+    s.write("webApp/src/App.kt", "edited");
+    check("2", 2, "edited");
+
+    s.write("web-static/app.css", "body{margin:0}");
+    check("3", 2, "edited");
+    assert!(s.request("/app.css", "").ends_with("body{margin:0}"));
+
+    // The failed compiler corrupts its output on disk. Keep serving the prior snapshot.
+    s.write("webApp/src/App.kt", "partial");
+    wait_for("failed link", || {
+        s.read("stderr").contains("Keeping frontend 3:")
+    });
+    check("3", 3, "edited");
+    s.write("webApp/src/App.kt", "fixed");
+    check("4", 4, "fixed");
+
+    s.write("webApp/src/Extra.kt", "+extra");
+    check("5", 5, "fixed+extra");
+    fs::remove_file(s.project.path().join("webApp/src/Extra.kt")).unwrap();
+    check("6", 6, "fixed");
+    s.write("webApp/module.yaml", "product: wasm-js/app\n");
+    check("7", 7, "fixed");
+    // Reject an implementation that accepts --fast but silently ignores it.
+    let log = s.read("stdout") + &s.read("stderr");
+    assert!(log.contains("Fast compiler"), "{log}");
+    assert_eq!(s.read("launches").lines().count(), 1);
+    s.stop();
 }
 
 #[test]
@@ -287,9 +395,23 @@ fn failed_build_keeps_page_kotlin_reloads_and_native_edits_restart_once() {
     });
     assert_eq!(s.read("launches").lines().count(), 1);
     s.write("src-tauri/Cargo.toml", "changed");
+    wait_for("deferred restart", || {
+        s.read("stdout").contains("Native changes pending")
+    });
+    s.write("src-tauri/Cargo.toml", "changed again");
+    s.write("webApp/src/App.kt", "merged");
+    thread::sleep(Duration::from_millis(700));
+    assert_eq!(s.read("launches").lines().count(), 1);
+    assert!(s.request("/webApp.mjs", "").ends_with("third"));
+    assert_eq!(
+        unsafe { libc::kill(s.read("launches").trim().parse().unwrap(), 0) },
+        0
+    );
+    s.write("approve", "");
     wait_for("native restart", || s.read("launches").lines().count() >= 2);
     thread::sleep(Duration::from_millis(800));
     assert_eq!(s.read("launches").lines().count(), 2);
+    assert!(s.request("/webApp.mjs", "").ends_with("merged"));
     let old: i32 = s.read("launches").lines().next().unwrap().parse().unwrap();
     assert_eq!(unsafe { libc::kill(old, 0) }, -1);
     s.write("closed", "");
@@ -352,12 +474,16 @@ fn csp_hashes_static_import_map_and_native_errors_are_recoverable() {
     assert!(page.contains("connect-src 'self' ipc:"));
     s.write("fail-rust", "");
     s.write("src-tauri/src.rs", "broken");
+    wait_for("pending", || {
+        s.read("stdout").contains("Native changes pending")
+    });
+    s.write("approve", "");
     wait_for("failed restart", || {
         s.read("stderr").contains("desktop build failed")
     });
     assert_eq!(s.read("launches").lines().count(), 1);
     fs::remove_file(s.project.path().join("fail-rust")).unwrap();
-    s.write("src-tauri/tauri.conf.json", r#"{"app":{"security":{"csp":"default-src 'none'", "devCsp":{"script-src":["'self'"],"font-src":"'self' data:"}}}}"#);
+    s.write(&format!("src-tauri/tauri.{}.conf.json",std::env::consts::OS), r#"{"app":{"security":{"csp":"default-src 'none'", "dev-csp":{"script-src":["'self'"],"font-src":"'self' data:"}}}}"#);
     wait_for("recovered native build", || {
         s.read("launches").lines().count() == 2
     });
@@ -365,5 +491,49 @@ fn csp_hashes_static_import_map_and_native_errors_are_recoverable() {
     assert!(page.contains(hash));
     assert!(page.contains("font-src 'self' data:"));
     assert!(!page.contains("default-src 'none'"));
+    s.stop();
+}
+
+#[test]
+fn mixed_restart_never_launches_stale_ui_and_interrupt_never_approves() {
+    let mut s = Session::start("dev");
+    s.write("src-tauri/main.rs", "edit");
+    wait_for("pending", || {
+        s.read("stdout").contains("Native changes pending")
+    });
+    s.write("webApp/src/App.kt", "fail");
+    s.write("approve", "");
+    wait_for("failure", || {
+        s.read("stderr").contains("Keeping frontend 1:")
+    });
+    thread::sleep(Duration::from_millis(700));
+    assert_eq!(s.read("launches").lines().count(), 1);
+    assert_eq!(s.read("attempts"), "firstfail");
+    s.write("webApp/src/App.kt", "corrected");
+    wait_for("recovery", || s.read("launches").lines().count() == 2);
+    assert!(s.request("/webApp.mjs", "").ends_with("corrected"));
+    s.write("src-tauri/main.rs", "edit again");
+    wait_for("pending again", || {
+        s.read("stdout").matches("Native changes pending").count() == 2
+    });
+    s.stop();
+    assert_eq!(s.read("launches").lines().count(), 2);
+}
+
+#[test]
+fn native_edit_during_link_keeps_disk_and_window_on_last_revision() {
+    let mut s = Session::start("dev");
+    s.write("webApp/src/App.kt", "paused");
+    wait_for("compiler", || !s.read("busy").is_empty());
+    s.write("src-tauri/main.rs", "edit");
+    s.write("resume", "");
+    wait_for("native edit", || {
+        s.read("stdout").contains("Native changes pending")
+    });
+    assert!(s.request("/webApp.mjs", "").ends_with("first"));
+    assert_eq!(s.read("build/ktpane/web/webApp.mjs"), "first");
+    s.write("approve", "");
+    wait_for("latest page", || s.read("launches").lines().count() == 2);
+    assert!(s.request("/webApp.mjs", "").ends_with("paused"));
     s.stop();
 }

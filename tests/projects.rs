@@ -27,6 +27,13 @@ fn creates_a_standalone_kotlin_app_without_acquiring_file_access() {
         &["new", "my-app", "--id", "dev.example.myapp"],
     ));
     let root = temp.path().join("my-app");
+    // Freeze the named release once a migration target exists. A new
+    // framework snapshot needs a new version and an upgrade fixture.
+    let actual: serde_json::Value =
+        serde_json::from_slice(&fs::read(root.join("ktpane.lock")).unwrap()).unwrap();
+    let expected: serde_json::Value =
+        serde_json::from_str(include_str!("fixtures/ktpane-1.1.0-rc.1.json")).unwrap();
+    assert_eq!(actual, expected, "review the version and migration path");
     for file in [
         "project.yaml",
         "kotlin",
@@ -86,6 +93,55 @@ fn documents_are_opt_in_previewable_and_restricted_to_main() {
     fs::write(&cap, unsafe_config.to_string()).unwrap();
     assert!(!cli(&app, &["add", "documents"]).status.success());
     assert_eq!(fs::read_to_string(&cap).unwrap(), unsafe_config.to_string());
+}
+
+#[test]
+fn init_rejects_entry_collisions_before_writing_and_ignores_unrelated_libraries() {
+    for name in ["KtPane", "boot", "Compose-IME", "skiko"] {
+        let dir = tempdir().unwrap();
+        let root = dir.path();
+        let yaml = format!("modules: [./{name}]\n");
+        fs::write(root.join("project.yaml"), &yaml).unwrap();
+        fs::create_dir(root.join(name)).unwrap();
+        let module = root.join(name).join("module.yaml");
+        fs::write(&module, "product: wasm-js/app\n").unwrap();
+        for args in [&["init"][..], &["init", "--module", name, "--dry-run"]] {
+            let result = cli(root, args);
+            assert!(!result.status.success());
+            assert!(
+                String::from_utf8_lossy(&result.stderr).contains("reserved Web module"),
+                "{result:?}"
+            );
+        }
+        assert_eq!(fs::read_to_string(root.join("project.yaml")).unwrap(), yaml);
+        assert_eq!(
+            fs::read_to_string(&module).unwrap(),
+            "product: wasm-js/app\n"
+        );
+        assert_eq!(fs::read_dir(root).unwrap().count(), 2);
+        fs::write(
+            root.join("ktpane.toml"),
+            format!("web_module = \"{name}\"\n"),
+        )
+        .unwrap();
+        let result = cli(root, &["build", "--no-bundle"]);
+        assert!(
+            String::from_utf8_lossy(&result.stderr).contains("reserved Web module"),
+            "{result:?}"
+        );
+    }
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    fs::write(root.join("project.yaml"), "modules: [boot, client]\n").unwrap();
+    for (name, product) in [("boot", "lib"), ("client", "wasm-js/app")] {
+        fs::create_dir(root.join(name)).unwrap();
+        fs::write(
+            root.join(name).join("module.yaml"),
+            format!("product: {product}\n"),
+        )
+        .unwrap();
+    }
+    success(cli(root, &["init", "--name", "demo", "--dry-run"]));
 }
 
 #[test]
@@ -283,14 +339,11 @@ fn add_checks_the_host_and_grants_only_the_requested_commands() {
     let cap = root.join("src-tauri/capabilities/main.json");
     let spec = root.join("src-tauri/build.rs");
     let old = fs::read(&cap).unwrap();
+    let declared = fs::read(&spec).unwrap();
     fs::write(&spec, "fn main() {}").unwrap();
     assert!(!cli(&root, &["add", "clipboard"]).status.success());
     assert_eq!(fs::read(&cap).unwrap(), old);
-    fs::write(
-        &spec,
-        r#"commands(&["ktpane_read_text","ktpane_write_text","ktpane_confirm","ktpane_message"])"#,
-    )
-    .unwrap();
+    fs::write(&spec, declared).unwrap();
     success(cli(&root, &["add", "clipboard"]));
     let granted = fs::read_to_string(&cap).unwrap();
     assert!(granted.contains("allow-ktpane-read-text"));
@@ -305,30 +358,288 @@ fn add_checks_the_host_and_grants_only_the_requested_commands() {
 #[test]
 fn upgrade_checks_fingerprints_before_writing_and_never_replaces_app_code() {
     let dir = tempdir().unwrap();
-    success(cli(dir.path(), &["new", "migrate"]));
-    let app = dir.path().join("migrate");
+    success(cli(dir.path(), &["new", "my-app"]));
+    let app = dir.path().join("my-app");
     let lock = app.join("ktpane.lock");
     let src = app.join("webApp/src/App.kt");
     let lib = app.join("web-static/ktpane.mjs");
     let old = fs::read(&lib).unwrap();
     fs::write(&src, "custom Kotlin").unwrap();
-    let mut info: serde_json::Value = serde_json::from_slice(&fs::read(&lock).unwrap()).unwrap();
+    let info: serde_json::Value = serde_json::from_slice(&fs::read(&lock).unwrap()).unwrap();
     assert!(info["files"].get("webApp/src/App.kt").is_none());
     assert!(
         info["files"]
             .get("src-tauri/capabilities/main.json")
             .is_none()
     );
-    info["version"] = "0.0.1".into();
-    info["files"]["web-static/ktpane.mjs"] = "0".repeat(64).into();
-    fs::write(&lock, serde_json::to_vec(&info).unwrap()).unwrap();
+    fs::write(&lock, include_bytes!("../src/upgrade/ktpane-0.1.0.json")).unwrap();
     fs::write(&lib, "my customized runtime").unwrap();
     assert!(!cli(&app, &["upgrade"]).status.success());
     assert_eq!(fs::read(&lib).unwrap(), b"my customized runtime");
     fs::write(&lib, &old).unwrap();
     assert!(success(cli(&app, &["upgrade", "--dry-run"])).contains("ktpane.lock"));
-    assert!(fs::read_to_string(&lock).unwrap().contains("0.0.1"));
+    assert!(fs::read_to_string(&lock).unwrap().contains("0.1.0"));
     success(cli(&app, &["upgrade"]));
     assert_eq!(fs::read_to_string(&src).unwrap(), "custom Kotlin");
     assert!(success(cli(&app, &["upgrade"])).contains("No changes"));
+}
+
+#[test]
+fn preview_migrations_require_the_frozen_manifest_and_preserve_local_changes() {
+    for version in [
+        "1.1.0-alpha.1",
+        "1.1.0-beta.1",
+        "1.1.0-beta.2",
+        "1.1.0-beta.3",
+    ] {
+        check_preview_migration(version);
+    }
+}
+
+#[test]
+fn doctor_identifies_upgrade_conflicts_and_repairs_without_writing() {
+    let temp = tempdir().unwrap();
+    success(cli(temp.path(), &["new", "my-app"]));
+    let app = temp.path().join("my-app");
+    let lock = app.join("ktpane.lock");
+    let current = fs::read(&lock).unwrap();
+    let beta = include_bytes!("fixtures/ktpane-1.1.0-beta.3.json");
+    let report = |ok| {
+        let out = cli(&app, &["doctor"]);
+        assert_eq!(out.status.success(), ok, "{out:?}");
+        format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        )
+    };
+    assert!(report(true).contains("Framework  current"));
+    fs::remove_file(&lock).unwrap();
+    assert!(report(false).contains("missing ktpane.lock"));
+    assert!(!lock.exists());
+    fs::write(&lock, beta).unwrap();
+    assert!(report(true).contains("Framework  upgrade available"));
+    assert_eq!(fs::read(&lock).unwrap(), beta);
+    let conflicts = [
+        "ktpane-sdk/src/dev/ktpane/sdk/Interactions.kt",
+        "ktpane-sdk/tests/bridge.mjs",
+    ];
+    for path in conflicts {
+        fs::write(app.join(path), "// local edit").unwrap();
+    }
+    for diagnostic in [report(false), {
+        let out = cli(&app, &["upgrade", "--dry-run"]);
+        assert!(!out.status.success());
+        String::from_utf8(out.stderr).unwrap()
+    }] {
+        assert!(diagnostic.contains("upgrade conflict"));
+        for path in conflicts {
+            assert!(diagnostic.contains(path));
+            assert_eq!(fs::read(app.join(path)).unwrap(), b"// local edit");
+        }
+        assert_eq!(fs::read(&lock).unwrap(), beta);
+    }
+    fs::write(&lock, current).unwrap();
+    let font = app.join("webApp/composeResources/files/noto-emoji.woff2");
+    fs::remove_file(&font).unwrap();
+    let missing = report(false);
+    assert!(missing.contains("Framework  repair available"));
+    assert!(missing.contains("2 local changes kept"));
+    assert!(!font.exists());
+}
+
+fn check_preview_migration(version: &str) {
+    let temp = tempdir().unwrap();
+    success(cli(temp.path(), &["new", "my-app"]));
+    let app = temp.path().join("my-app");
+    let lock = app.join("ktpane.lock");
+    let current = fs::read(&lock).unwrap();
+    let fixture = match version {
+        "1.1.0-beta.3" => include_str!("fixtures/ktpane-1.1.0-beta.3.json"),
+        _ => include_str!("../src/upgrade/ktpane-1.1.0-alpha.1.json"),
+    };
+    let mut original: serde_json::Value = serde_json::from_str(fixture).unwrap();
+    original["version"] = version.into();
+    let previous = serde_json::to_vec(&original).unwrap();
+    let runtime = app.join("ktpane-sdk/src/dev/ktpane/sdk/Interactions.kt");
+    let original_runtime = fs::read(&runtime).unwrap();
+    fs::write(&runtime, "// user's local change").unwrap();
+    // Even a manifest with exactly the right files needs a known release,
+    // the expected format and the frozen snapshot.
+    for (key, value) in [
+        ("snapshot", serde_json::json!("unknown")),
+        ("format", serde_json::Value::Null),
+        ("version", serde_json::json!("1.1.0-alpha.2")),
+        ("version", serde_json::json!("1.1.0-beta.0")),
+        ("files", serde_json::json!({})),
+    ] {
+        let mut edited = original.clone();
+        edited[key] = value;
+        let bytes = serde_json::to_vec(&edited).unwrap();
+        fs::write(&lock, &bytes).unwrap();
+        for args in [&["upgrade", "--dry-run"][..], &["upgrade"]] {
+            assert!(!cli(&app, args).status.success(), "{key} passed {args:?}");
+            assert_eq!(fs::read(&lock).unwrap(), bytes);
+            assert_eq!(fs::read(&runtime).unwrap(), b"// user's local change");
+        }
+    }
+    fs::write(&lock, &previous).unwrap();
+    // rc.1 changes the SDK. Local conflicts must stop the migration.
+    assert!(!cli(&app, &["upgrade"]).status.success());
+    assert_eq!(fs::read(&lock).unwrap(), previous);
+    assert_eq!(fs::read(&runtime).unwrap(), b"// user's local change");
+    fs::write(&runtime, &original_runtime).unwrap();
+    let preview = success(cli(&app, &["upgrade", "--dry-run"]));
+    assert!(preview.contains(&format!("Recognized framework  {version} ")));
+    assert_eq!(
+        preview
+            .lines()
+            .filter(|line| line.starts_with("+ ") || line.starts_with("~ "))
+            .collect::<Vec<_>>(),
+        ["~ ktpane.lock"]
+    );
+    assert_eq!(fs::read(&lock).unwrap(), previous);
+    success(cli(&app, &["upgrade"]));
+    assert_eq!(fs::read(&lock).unwrap(), current);
+    assert_eq!(fs::read(&runtime).unwrap(), original_runtime);
+    assert!(success(cli(&app, &["upgrade"])).contains("No changes"));
+}
+
+#[test]
+fn shared_snapshot_migration_validates_the_rendered_package_and_module_paths() {
+    let temp = tempdir().unwrap();
+    let app = temp.path();
+    fs::create_dir_all(app.join("webClient/src")).unwrap();
+    fs::write(app.join("project.yaml"), "modules: [webClient]\n").unwrap();
+    fs::write(app.join("webClient/module.yaml"), "product: wasm-js/app\n").unwrap();
+    let entry = app.join("webClient/src/Main.kt");
+    fs::write(&entry, "fun main() {}").unwrap();
+    success(cli(app, &["init", "--name", "notes-sample"]));
+    let lock = app.join("ktpane.lock");
+    let current = fs::read(&lock).unwrap();
+    // This alias includes build metadata, which SemVer excludes from precedence.
+    let mut previous: serde_json::Value =
+        serde_json::from_str(include_str!("fixtures/ktpane-1.1.0-beta.2.json")).unwrap();
+    previous["package"] = "notes-sample".into();
+    previous["version"] = "1.1.0-beta.2+local".into();
+    // Reconstruct the complete lock using only the beta inputs. Today's
+    // dependency versions and boot loader must never change this fixture.
+    let files = previous["files"].as_object_mut().unwrap();
+    for (path, digest) in std::mem::take(files) {
+        files.insert(path.replace("webApp/", "webClient/"), digest);
+    }
+    for (path, text) in [
+        (
+            "src-tauri/Cargo.toml",
+            include_str!("../src/upgrade/legacy/Cargo.toml.in"),
+        ),
+        (
+            "src-tauri/Cargo.lock",
+            include_str!("../src/upgrade/legacy/Cargo.lock.in"),
+        ),
+        (
+            "web-static/boot.mjs",
+            include_str!("../src/upgrade/legacy/boot.mjs"),
+        ),
+    ] {
+        use sha2::{Digest, Sha256};
+        let content = text
+            .replace("__KTPANE_NAME__", "notes-sample")
+            .replace("__KTPANE_MODULE__", "webClient")
+            .replace("\r\n", "\n");
+        files.insert(path.into(), format!("{:x}", Sha256::digest(content)).into());
+    }
+    let mut mixed = previous.clone();
+    let files = mixed["files"].as_object_mut().unwrap();
+    let path = "webClient/composeResources/files/noto-sc.woff2";
+    let hash = files.remove(path).unwrap();
+    files.insert(path.replace("webClient", "webApp"), hash);
+    let bytes = serde_json::to_vec(&mixed).unwrap();
+    fs::write(&lock, &bytes).unwrap();
+    assert!(!cli(app, &["upgrade"]).status.success());
+    assert_eq!(fs::read(&lock).unwrap(), bytes);
+    fs::write(&lock, serde_json::to_vec(&previous).unwrap()).unwrap();
+    success(cli(app, &["upgrade"]));
+    assert_eq!(fs::read(&lock).unwrap(), current);
+    assert_eq!(fs::read(&entry).unwrap(), b"fun main() {}");
+    assert!(!app.join("webApp").exists());
+}
+
+#[test]
+fn unknown_snapshot_or_format_is_read_only_even_with_semver_metadata() {
+    let temp = tempdir().unwrap();
+    success(cli(temp.path(), &["new", "sample"]));
+    let root = temp.path().join("sample");
+    let lock = root.join("ktpane.lock");
+    let info: serde_json::Value = serde_json::from_slice(&fs::read(&lock).unwrap()).unwrap();
+    for field in [
+        "snapshot",
+        "files",
+        "format",
+        "missing",
+        "metadata",
+        "downgrade",
+        "old",
+    ] {
+        let mut edited = info.clone();
+        match field {
+            "snapshot" => edited["snapshot"] = "f".repeat(64).into(),
+            "files" => edited["files"]["web-static/ktpane.mjs"] = "f".repeat(64).into(),
+            "format" => edited["format"] = 12.into(),
+            "missing" => {
+                edited.as_object_mut().unwrap().remove("snapshot");
+            }
+            "metadata" => {
+                edited["version"] = format!("{}+other", env!("CARGO_PKG_VERSION")).into();
+                edited["snapshot"] = "e".repeat(64).into();
+            }
+            "downgrade" => edited["version"] = "1.1.0".into(),
+            _ => {
+                edited =
+                    serde_json::from_str(include_str!("../src/upgrade/ktpane-1.0.0-original.json"))
+                        .unwrap();
+                edited["files"]["ktpane-ui/module.yaml"] = "0".repeat(64).into();
+            }
+        }
+        let raw = serde_json::to_vec(&edited).unwrap();
+        fs::write(&lock, &raw).unwrap();
+        for args in [&["upgrade", "--dry-run"][..], &["upgrade"], &["doctor"]] {
+            let output = cli(&root, args);
+            assert!(!output.status.success(), "{field} passed {args:?}");
+            if args == ["doctor"] {
+                let text = String::from_utf8(output.stderr).unwrap();
+                let expected = match field {
+                    "downgrade" => "refusing a downgrade",
+                    "old" => "unknown framework snapshot",
+                    _ => "unknown same-version snapshot",
+                };
+                assert!(text.contains(expected), "{text}");
+            }
+            assert_eq!(fs::read(&lock).unwrap(), raw);
+        }
+    }
+}
+
+#[test]
+fn snapshot_is_template_based_but_files_identify_the_rendered_app() {
+    let temp = tempdir().unwrap();
+    let lock = |name: &str| {
+        success(cli(temp.path(), &["new", name]));
+        let bytes = fs::read(temp.path().join(name).join("ktpane.lock")).unwrap();
+        serde_json::from_slice::<serde_json::Value>(&bytes).unwrap()
+    };
+    let (a, b) = (lock("alpha"), lock("bravo"));
+    assert_eq!(a["format"], 2);
+    assert_eq!(a["snapshot"].as_str().unwrap().len(), 64);
+    assert_eq!(a["snapshot"], b["snapshot"]);
+    assert_ne!(
+        a["files"]["src-tauri/Cargo.lock"],
+        b["files"]["src-tauri/Cargo.lock"]
+    );
+    assert!(a["files"].get("webApp/src/Main.kt").is_none());
+    assert!(
+        a["files"]
+            .get("webApp/composeResources/files/OFL-emoji.txt")
+            .is_some()
+    );
 }

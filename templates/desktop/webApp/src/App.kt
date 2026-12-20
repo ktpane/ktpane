@@ -36,7 +36,6 @@ fun App() {
                 }
             }
             PaneScaffold(Modifier.weight(1f).fillMaxWidth(), widths,
-                onResizeFinished = { restorePaneCaret() },
                 navigation = {
                     PaneCard(Modifier.fillMaxSize(), 14.dp) {
                         Column(Modifier.verticalScroll(rememberScrollState()),

@@ -38,7 +38,7 @@ SECTIONS = {
         ("分布与关系", "scatter bubble heatmap"),
     ],
     "themes": [("颜色", "presets colors"), ("配置", "builder compare"), ("规范", "typography density")],
-    "templates": [("起始工程", "minimal desktop editor showcase")],
+    "templates": [("起始工程", "minimal desktop editor"), ("离线示例与回归", "showcase")],
     "sdk": [
         ("接入", "getting-started results permissions"),
         ("原生能力", "window documents clipboard dialog"),

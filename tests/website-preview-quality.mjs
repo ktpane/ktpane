@@ -124,7 +124,11 @@ async page => {
     const again = await center(button("归档"));
     check(Math.hypot(again.x-first.x,again.y-first.y)<2, "Archive button shifted");
     await tab.mouse.click(first.x,first.y,{delay:70});
-    await inside.getByText(/已归档 × 2/).first().waitFor();
+    await inside.getByText(/已归档文稿 2/).first().waitFor();
+    await click("撤销");
+    await inside.getByText(/已恢复文稿 1/).first().waitFor();
+    await click("撤销");
+    await inside.getByText(/已恢复文稿 2/).first().waitFor();
     results.archive = [first,again];
     if (errors.length) throw Error(JSON.stringify(errors));
     return results;

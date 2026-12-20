@@ -690,8 +690,8 @@ private val controls = listOf(
         "先提交空表单，再输入 admin 检查占用。检查期间改名，旧结果会被丢弃。",
         "Submit an empty form, then try admin. Edit while validation is pending to discard its result.") { PaneFormExample(it) },
     Control("PaneNotification", "Form", "可操作通知", "Actionable notifications",
-        "重复添加同一条消息，再添加错误，关闭或撤销第一条查看下一条。",
-        "Queue a repeat and an error, then undo or dismiss the first item.") { PaneNotificationExample(it) },
+        "连续归档两份文稿，依次撤销。重复报告错误，查看相同提示的计数。",
+        "Archive two drafts and undo each one. Report the same error twice to see its count.") { PaneNotificationExample(it) },
     Control("PanePageHeader", "Desktop", "页面标题与常用操作", "Page titles and actions",
         "切换窄窗口，让操作按钮换到标题下方，再创建一份示例文稿。",
         "Switch to a narrow panel to move actions below the heading. Create a sample document.") { PanePageHeaderExample(it) },
@@ -779,7 +779,7 @@ private fun Workspace(s: Studio) {
         PaneButton(s.t("等宽分栏", "Equal panes"), style = PaneButtonStyle.Secondary) { s.split = .5f }
     }
     SplitPane(s.split, { s.split = it }, Modifier.fillMaxSize(), minPaneWidth = 150.dp,
-        dividerColor = colors.muted, onDragFinished = { restorePaneCaret() },
+        dividerColor = colors.muted,
         start = {
             PaneCard(Modifier.fillMaxSize(), 12.dp) {
                 PaneText(s.t("编辑", "Editor"), weight = FontWeight.Bold)

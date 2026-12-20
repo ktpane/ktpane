@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { protectComposition, protectTrailingNewline } from "../runtime/web/compose-ime.mjs";
+import { protectComposition, protectTrailingNewline, trackInput } from "../runtime/web/compose-ime.mjs";
 
 const key = "androidx.compose.ui.platform.setBaseAndExtent_$external_fun";
 const rangesKey = "androidx.compose.ui.platform.getTargetRanges_$external_fun";
@@ -208,3 +208,84 @@ for (const end of ["compositionend", "blur"]) {
     }
   });
 }
+
+function inputPage() {
+  const frames = [];
+  const doc = new EventTarget();
+  doc.defaultView = new EventTarget();
+  doc.hasFocus = () => true;
+  doc.defaultView.requestAnimationFrame = cb => frames.push(cb);
+  const input = trackInput(doc);
+  const dispatch = (name, target, props = {}) => {
+    const event = Object.assign(new Event(name), { composedPath: () => [target, doc] }, props);
+    doc.dispatchEvent(event);
+  };
+  const focused = [];
+  const root = {host:{}};
+  const canvas = {tagName:"CANVAS", getRootNode:() => root};
+  function field() {
+    const element = new EventTarget();
+    element.isConnected = true;
+    element.getRootNode = () => root;
+    element.focus = options => focused.push([element, options]);
+    element.matches = selector => selector === ".compose-backing-field";
+    return element;
+  }
+  function down(from) {
+    root.activeElement = from;
+    dispatch("pointerdown", canvas, { button: 0 });
+    root.activeElement = canvas;
+  }
+  return {doc, down, dispatch, input, field, root, frames, focused, canvas};
+}
+
+test("only the current composing target can end its session, including a blur inside a shadow root", () => {
+  const {doc, input, field, dispatch} = inputPage();
+  const first = field(), second = field();
+  dispatch("compositionstart", first);
+  dispatch("compositionstart", second);
+  first.dispatchEvent(new Event("compositionend"));
+  assert.equal(input.target, second);
+  second.dispatchEvent(new Event("blur"));
+  assert.equal(input.composing, false);
+  dispatch("compositionstart", first);
+  first.isConnected = false;
+  assert.equal(input.composing, false);
+  dispatch("compositionstart", second);
+  doc.defaultView.dispatchEvent(new Event("blur"));
+  assert.equal(input.composing, false);
+});
+
+test("a divider restores its own editor once even when a legacy callback repeats the request", () => {
+  const {down, input, field, frames, focused} = inputPage();
+  const a = field(), b = field();
+  down(a);
+  input.restoreCaret();
+  down(b); // supersedes the earlier frame
+  input.restoreCaret();
+  input.restoreCaret();
+  assert.equal(frames.length, 2);
+  frames.forEach(fn => fn());
+  assert.deepEqual(focused, [[b, {preventScroll:true}]]);
+  input.restoreCaret();
+  assert.equal(frames.length, 2);
+});
+
+test("skip caret recovery after focus changes, cancellations, collapse, or composition", () => {
+  for (const reason of ["focus", "cancel", "removed", "composition", "window blur", "inactive"]) {
+    const {doc, root, input, field, down, dispatch, canvas, frames, focused} = inputPage();
+    const target = field();
+    down(target);
+    input.restoreCaret();
+    switch (reason) {
+      case "focus": root.activeElement = field(); break;
+      case "cancel": dispatch("pointercancel", canvas); break;
+      case "removed": target.isConnected = false; break;
+      case "composition": dispatch("compositionstart", target); break;
+      case "window blur": doc.defaultView.dispatchEvent(new Event("blur")); break;
+      case "inactive": doc.hasFocus = () => false; break;
+    }
+    frames.forEach(fn => fn());
+    assert.deepEqual(focused, [], reason);
+  }
+});

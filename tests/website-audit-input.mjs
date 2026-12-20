@@ -323,8 +323,9 @@ async page => {
       await enter("用户名 *","shared",true); await button(/保存/); await expect("已保存");
     });
     await test("Notification",async()=>{
-      await button("归档"); await expect("撤销"); await button("归档"); await expect("已归档 × 2"); await shot();
-      await button("撤销"); await expect("已恢复");
+      await button("归档"); await expect("撤销"); await button("归档"); await expect("已归档文稿 2"); await shot();
+      await button("撤销"); await expect("已恢复文稿 1");
+      await button("撤销"); await expect("已恢复文稿 2");
     });
     await test("SelectionMode",async()=>{
       await toggle("只看记录"); await expect("隐藏 1 项"); await shot(); await button("全部清除"); await expect("已选 0 项");

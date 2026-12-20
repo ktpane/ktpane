@@ -1,5 +1,6 @@
 //! Package the exact binary reported by Cargo, in an empty target directory.
 //! A cached .app or installer can never make this invocation appear successful.
+use crate::project;
 use anyhow::{Context, Result, ensure};
 use std::{
     env, fs,
@@ -19,18 +20,106 @@ fn default_target(config: &serde_json::Value, os: &str) -> Option<&'static str> 
     }
 }
 
-pub fn bundle(root: &Path, executable: &Path) -> Result<()> {
-    let mut command = match env::var_os("KTPANE_TAURI_CLI") {
+fn tool() -> Result<Command> {
+    Ok(match env::var_os("KTPANE_TAURI_CLI") {
         Some(path) => {
             ensure!(!path.is_empty(), "KTPANE_TAURI_CLI cannot be empty");
-            Command::new(std::path::absolute(path)?)
+            let path = std::path::absolute(path)?;
+            let target = path
+                .canonicalize()
+                .with_context(|| format!("cannot open {}", path.display()))?;
+            ensure!(
+                !target
+                    .file_name()
+                    .is_some_and(|name| name.eq_ignore_ascii_case("kotlin")
+                        || name.eq_ignore_ascii_case("kotlin.bat")),
+                "KTPANE_TAURI_CLI must not point to a Kotlin wrapper"
+            );
+            Command::new(path)
         }
         None => {
             let mut cargo = Command::new("cargo");
             cargo.arg("tauri");
             cargo
         }
+    })
+}
+
+pub fn probe(check_flags: bool) -> Result<String> {
+    let source = if env::var_os("KTPANE_TAURI_CLI").is_some() {
+        "KTPANE_TAURI_CLI"
+    } else {
+        "cargo tauri"
     };
+    let work = tempfile::tempdir()?;
+    let run = |args: &[&str]| -> Result<String> {
+        let output = tool()?
+            .args(args)
+            .current_dir(work.path())
+            .env("CARGO_NET_OFFLINE", "true")
+            .env("RUSTUP_AUTO_INSTALL", "0")
+            .env("NO_COLOR", "1")
+            .output()?;
+        ensure!(
+            output.status.success(),
+            "{source} {} failed ({}): {}",
+            args.join(" "),
+            output.status,
+            String::from_utf8_lossy(&output.stderr).trim()
+        );
+        Ok(String::from_utf8(output.stdout)?)
+    };
+    let required = format!(
+        "Tauri CLI 2 required ({source}). Install cargo tauri, set KTPANE_TAURI_CLI or use build --no-bundle"
+    );
+    let text = run(&["--version"]).context(required.clone())?;
+    let version = text
+        .split_whitespace()
+        .find_map(|word| semver::Version::parse(word.trim_start_matches('v')).ok())
+        .with_context(|| format!("{required}. Got {}", text.trim()))?;
+    ensure!(version.major == 2, "{required}. Got {version}");
+    if check_flags {
+        let help = run(&["bundle", "--help"]).context(required)?;
+        for flag in [
+            "--ci",
+            "--no-sign",
+            "--no-binary-patching",
+            "--features",
+            "--bundles",
+            "--target",
+        ] {
+            ensure!(
+                help.split_whitespace().any(|word| word == flag),
+                "{source} {version} bundle is missing {flag}. Update Tauri CLI 2 or use build --no-bundle"
+            );
+        }
+    }
+    Ok(format!("{version} ({source})"))
+}
+
+// A target triple may also come from .cargo/config.toml. Check the actual
+// Cargo output even for binary-only builds before reporting success.
+pub fn target_triple(executable: &Path) -> Result<Option<&str>> {
+    let triple = executable
+        .parent()
+        .and_then(Path::parent)
+        .and_then(Path::file_name)
+        .and_then(|s| s.to_str())
+        .filter(|triple| project::desktop_os(triple).is_some());
+    if let Some(triple) = triple {
+        project::check_target(triple)?;
+    }
+    Ok(triple)
+}
+
+pub fn bundle(
+    root: &Path,
+    executable: &Path,
+    config: &serde_json::Value,
+    triple: Option<&str>,
+    verify: &dyn Fn() -> Result<()>,
+) -> Result<()> {
+    let mut command = tool()?;
     let release = executable
         .parent()
         .context("missing Cargo output directory")?;
@@ -39,15 +128,7 @@ pub fn bundle(root: &Path, executable: &Path) -> Result<()> {
         .tempdir_in(release)?;
     let mut staged = workspace.path().to_path_buf();
     command.arg("bundle");
-    // A target triple may come from Cargo's environment or .cargo/config.toml.
-    if let Some(triple) = release
-        .parent()
-        .and_then(Path::file_name)
-        .and_then(|s| s.to_str())
-        && ["-apple-", "-windows-", "-linux-"]
-            .iter()
-            .any(|part| triple.contains(part))
-    {
+    if let Some(triple) = triple {
         staged.push(triple);
         command.args(["--target", triple]);
     }
@@ -68,9 +149,7 @@ pub fn bundle(root: &Path, executable: &Path) -> Result<()> {
             "custom-protocol",
         ]);
     // Avoid downloading additional installer toolchains for unused formats.
-    let cfg: serde_json::Value =
-        serde_json::from_slice(&fs::read(root.join("src-tauri/tauri.conf.json"))?)?;
-    if let Some(target) = default_target(&cfg, env::consts::OS) {
+    if let Some(target) = default_target(config, env::consts::OS) {
         command.args(["--bundles", target]);
     }
     println!("Packaging desktop app with Tauri CLI…");
@@ -84,6 +163,8 @@ pub fn bundle(root: &Path, executable: &Path) -> Result<()> {
         String::from_utf8_lossy(&result.stdout),
         String::from_utf8_lossy(&result.stderr),
     );
+    project::verify_config(root, config)?;
+    verify()?;
     let source = staged.join("bundle");
     let outputs = artifacts(&source)?;
     #[cfg(target_os = "macos")]
@@ -232,6 +313,26 @@ fn publish(from: &Path, to: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_same_os_target_triples_are_forwarded() {
+        let plain = Path::new("target/release/app");
+        assert_eq!(target_triple(plain).unwrap(), None);
+        for (os, triple) in [
+            ("macos", "aarch64-apple-darwin"),
+            ("macos", "x86_64-apple-darwin"),
+            ("linux", "x86_64-unknown-linux-gnu"),
+            ("windows", "x86_64-pc-windows-msvc"),
+        ] {
+            let exe = Path::new("target").join(triple).join("release/app");
+            let result = target_triple(&exe);
+            if env::consts::OS == os {
+                assert_eq!(result.unwrap(), Some(triple));
+            } else {
+                assert!(result.is_err());
+            }
+        }
+    }
 
     #[test]
     fn platform_defaults_defer_to_the_app_bundle_targets() {

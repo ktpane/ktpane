@@ -1,6 +1,10 @@
 //! Watched development sessions. Serve an immutable generation in memory so
 //! Windows file locks, compilation failures and asset swaps never break reads.
-use crate::{assets, web_command};
+use crate::{
+    assets::{self, Files, snapshot},
+    fast::Fast,
+    web_command,
+};
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use percent_encoding::percent_decode_str;
@@ -13,15 +17,20 @@ use std::{
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     sync::{
-        Arc, RwLock,
-        atomic::{AtomicBool, Ordering},
+        Arc, Condvar, Mutex,
+        atomic::{AtomicBool, AtomicUsize, Ordering},
     },
     thread,
     time::{Duration, Instant, SystemTime},
 };
 use tiny_http::{Header, Method, Request, Response, Server, StatusCode};
 
-const POLL: Duration = Duration::from_millis(160);
+const POLL: Duration = Duration::from_millis(80);
+const SETTLE: Duration = Duration::from_millis(40);
+// Leave same-origin HTTP/1.1 connections free for scripts, Wasm and fonts
+// even when several preview tabs subscribe in one browser.
+const MAX_SUBSCRIBERS: usize = 4;
+const SUBSCRIPTION_TIMEOUT: Duration = Duration::from_secs(10);
 
 // Load as an external script, before the app, even when the app fails to start.
 // A reload during text composition can commit unfinished text on WebKit.
@@ -35,37 +44,92 @@ const CLIENT: &str = r#"(() => {
       fetch("/__ktpane/ready/" + version, {cache: "no-store"}).catch(() => {});
     } else if (performance.now() - started > 120000) clearInterval(ready);
   }, 40);
-  let composing = false;
-  addEventListener("compositionstart", () => composing = true, true);
-  addEventListener("compositionend", () => composing = false, true);
-  addEventListener("blur", () => composing = false);
-  async function poll() {
+  // Older runtimes may have no shared IME state.
+  let composing = null;
+  addEventListener("compositionstart", e => { composing = e.composedPath()[0]; }, true);
+  const clear = e => {
+    if (e.target === window || e.composedPath()[0] === composing) composing = null;
+  };
+  addEventListener("compositionend", clear, true);
+  addEventListener("blur", clear, true);
+  async function check(subscribe = true) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), subscribe ? 15000 : 3000);
     try {
-      const res = await fetch("/__ktpane/revision", {cache: "no-store"});
-      if (res.ok && await res.text() !== version && !composing) {
-        const before = new Event("ktpane:before-reload", {cancelable: true});
-        if (dispatchEvent(before)) {
-          location.reload();
+      const path = subscribe ? "/__ktpane/changes/" + version : "/__ktpane/revision";
+      const res = await fetch(path, {cache: "no-store", signal: controller.signal});
+      const current = res.ok && await res.text();
+      if (current && /^\d+$/.test(current)) {
+        if (current === version) {
+          // Idle timeout or a successful fallback check. Reconnect with no gap.
+          void check();
           return;
         }
-        setTimeout(poll, 400);
+        if (window.ktpaneInput?.composing ?? composing) {
+          setTimeout(() => check(false), 250);
+          return;
+        }
+        const before = new Event("ktpane:before-reload", {cancelable: true});
+        if (dispatchEvent(before)) location.reload();
+        else setTimeout(() => check(false), 400);
         return;
       }
-    } catch {}
-    setTimeout(poll, 250);
+    } catch {} finally { clearTimeout(timeout); }
+    // A dropped or refused subscription must not disable automatic refresh.
+    setTimeout(() => check(false), 250);
   }
-  setTimeout(poll, 250);
+  void check();
 })();"#;
-
-type Files = HashMap<String, Arc<[u8]>>;
 
 struct Page {
     files: Files,
+    skiko_url: Option<String>,
     policy: Option<Header>,
     revision: u64,
     mode: &'static str,
     triggered: Instant,
-    reported: AtomicBool,
+    reported: bool,
+}
+
+struct Frontend {
+    page: Mutex<Page>,
+    published: Condvar,
+    subscribers: AtomicUsize,
+}
+
+impl Frontend {
+    // Long polls never occupy an asset worker. Check the revision under the
+    // same lock as publication so even a save during reconnect is observed.
+    fn subscribe(self: &Arc<Self>, request: Request, revision: u64) -> std::io::Result<()> {
+        if self.subscribers.fetch_add(1, Ordering::Relaxed) >= MAX_SUBSCRIBERS {
+            self.subscribers.fetch_sub(1, Ordering::Relaxed);
+            return request
+                .respond(Response::empty(503).with_header(header("Cache-Control", "no-store")));
+        }
+        let files = self.clone();
+        thread::Builder::new()
+            .spawn(move || {
+                let (page, _) = files
+                    .published
+                    .wait_timeout_while(files.page.lock().unwrap(), SUBSCRIPTION_TIMEOUT, |page| {
+                        page.revision == revision
+                    })
+                    .unwrap();
+                let current = page.revision;
+                drop(page);
+                let _ = request.respond(
+                    Response::from_string(current.to_string())
+                        .with_header(header("Cache-Control", "no-store"))
+                        .with_header(header("Cross-Origin-Resource-Policy", "same-origin"))
+                        .with_header(header("X-Content-Type-Options", "nosniff")),
+                );
+                files.subscribers.fetch_sub(1, Ordering::Relaxed);
+            })
+            .inspect_err(|_| {
+                self.subscribers.fetch_sub(1, Ordering::Relaxed);
+            })?;
+        Ok(())
+    }
 }
 
 // devUrl is an HTTP origin, so Tauri's asset protocol does not inject CSP.
@@ -79,13 +143,18 @@ fn policy(root: &Path, html: &str) -> Result<Option<Header>> {
     if config.iter().all(u8::is_ascii_whitespace) {
         return Ok(None);
     }
-    let config: Value = serde_json::from_slice(&config).context("invalid tauri.conf.json")?;
+    let config = crate::project::tauri_config(root)?;
+    crate::project::check_host_frontend(root, &config)?;
     let security = &config["app"]["security"];
-    let csp = if security["devCsp"].is_null() {
-        &security["csp"]
-    } else {
-        &security["devCsp"]
-    };
+    ensure!(
+        security.get("devCsp").is_none() || security.get("dev-csp").is_none(),
+        "ambiguous devCsp and dev-csp in Tauri security configuration"
+    );
+    let csp = security
+        .get("devCsp")
+        .or_else(|| security.get("dev-csp"))
+        .filter(|v| !v.is_null())
+        .unwrap_or(&security["csp"]);
     let mut directives = match csp {
         Value::Null => return Ok(None),
         Value::String(s) => s
@@ -110,7 +179,13 @@ fn policy(root: &Path, html: &str) -> Result<Option<Header>> {
             .collect::<Result<Vec<_>>>()?,
         _ => bail!("invalid CSP in tauri.conf.json"),
     };
-    let disabled = &security["dangerousDisableAssetCspModification"];
+    let alias = "dangerous-disable-asset-csp-modification";
+    let canonical = "dangerousDisableAssetCspModification";
+    ensure!(
+        security.get(canonical).is_none() || security.get(alias).is_none(),
+        "ambiguous {alias} and {canonical} in Tauri security configuration"
+    );
+    let disabled = security.get(alias).unwrap_or(&security[canonical]);
     let hashes = html
         .split("<script")
         .skip(1)
@@ -149,39 +224,25 @@ fn policy(root: &Path, html: &str) -> Result<Option<Header>> {
     Ok(Some(header))
 }
 
-// The served page and the last successful linker output share identical
-// content, including the large Wasm binaries. Compare bytes only on rebuild,
-// never while polling. This also catches same-size external replacements.
-fn snapshot(path: &Path, previous: Option<&Files>) -> Result<Files> {
-    fn read(dir: &Path, prefix: &str, files: &mut Files, previous: Option<&Files>) -> Result<()> {
-        ensure!(
-            dir.symlink_metadata()?.is_dir(),
-            "expected web asset directory"
-        );
-        for entry in fs::read_dir(dir)? {
-            let entry = entry?;
-            let kind = entry.file_type()?;
-            let name = entry.file_name();
-            let key = format!("{prefix}/{}", name.to_str().context("non-UTF-8 web asset")?);
-            if kind.is_dir() {
-                read(&entry.path(), &key, files, previous)?;
-            } else {
-                ensure!(kind.is_file(), "unexpected dev asset {key}");
-                let data = fs::read(entry.path())?;
-                let content = previous
-                    .and_then(|files| files.get(&key))
-                    .filter(|old| old.as_ref() == data.as_slice())
-                    .cloned()
-                    .unwrap_or_else(|| data.into());
-                files.insert(key, content);
-            }
-        }
-        Ok(())
+// Give only the exact Skiko binary a durable URL in the in-memory dev
+// generation. Leave custom loaders, application code and disk outputs alone.
+fn cache_skiko(files: &mut Files) -> Option<String> {
+    const REF: &str = r#"new URL("skiko.wasm",import.meta.url)"#;
+    let loader = files.get("/skiko.mjs")?;
+    if format!("{:x}", Sha256::digest(loader))
+        != "b8962ce158037b2930e0a976133c38ae3cd836cbf2c0426cec19fb6c95a76512"
+    {
+        return None;
     }
-
-    let mut files = Files::new();
-    read(path, "", &mut files, previous)?;
-    Ok(files)
+    let digest = Sha256::digest(files.get("/skiko.wasm")?);
+    let url = format!("skiko.wasm?sha256={digest:x}");
+    let updated = std::str::from_utf8(loader).ok()?.replacen(
+        REF,
+        &format!(r#"new URL("{url}",import.meta.url)"#),
+        1,
+    );
+    files.insert("/skiko.mjs".into(), updated.into_bytes().into());
+    Some(format!("/{url}"))
 }
 
 fn generation(
@@ -206,12 +267,13 @@ fn generation(
         revision.to_string().into_bytes().into(),
     );
     Ok(Page {
+        skiko_url: cache_skiko(&mut files),
         files,
         policy,
         revision,
         mode,
         triggered,
-        reported: AtomicBool::new(false),
+        reported: false,
     })
 }
 
@@ -219,7 +281,7 @@ fn header(name: &str, value: &str) -> Header {
     Header::from_bytes(name, value).expect("static header with ASCII value")
 }
 
-fn respond(request: Request, host: &str, page: &RwLock<Page>) -> std::io::Result<()> {
+fn respond(request: Request, host: &str, files: &Arc<Frontend>) -> std::io::Result<()> {
     // No filesystem lookups on the request path. Reject DNS rebinding, remote
     // origins and cross-site requests even if a browser can reach loopback.
     let headers = request.headers();
@@ -241,13 +303,23 @@ fn respond(request: Request, host: &str, page: &RwLock<Page>) -> std::io::Result
     let Ok(path) = percent_decode_str(url).decode_utf8() else {
         return request.respond(Response::empty(400));
     };
+    if let Some(version) = path.strip_prefix("/__ktpane/changes/") {
+        if request.method() != &Method::Get {
+            return request.respond(Response::empty(405));
+        }
+        let Ok(revision) = version.parse::<u64>() else {
+            return request.respond(Response::empty(400));
+        };
+        return files.subscribe(request, revision);
+    }
     if let Some(version) = path.strip_prefix("/__ktpane/ready/") {
         let status = {
-            let page = page.read().unwrap();
+            let mut page = files.page.lock().unwrap();
             if version.parse::<u64>().ok() == Some(page.revision)
                 && request.method() == &Method::Get
             {
-                if !page.reported.swap(true, Ordering::Relaxed) {
+                if !page.reported {
+                    page.reported = true;
                     println!(
                         "App ready  revision {} ({}) in {} ms",
                         page.revision,
@@ -263,10 +335,20 @@ fn respond(request: Request, host: &str, page: &RwLock<Page>) -> std::io::Result
         return request
             .respond(Response::empty(status).with_header(header("Cache-Control", "no-store")));
     }
-    let (bytes, policy) = {
-        let page = page.read().unwrap();
-        (page.files.get(path.as_ref()).cloned(), page.policy.clone())
+    let (bytes, policy, immutable) = {
+        let page = files.page.lock().unwrap();
+        (
+            page.files.get(path.as_ref()).cloned(),
+            page.policy.clone(),
+            page.skiko_url.as_deref() == Some(request.url()),
+        )
     };
+    if !immutable && request.url().starts_with("/skiko.wasm?sha256=") {
+        // An old loader racing a new generation must not consume a new
+        // binary under its previous digest.
+        return request
+            .respond(Response::empty(409).with_header(header("Cache-Control", "no-store")));
+    }
     let Some(bytes) = bytes else {
         return request.respond(Response::empty(404));
     };
@@ -281,7 +363,14 @@ fn respond(request: Request, host: &str, page: &RwLock<Page>) -> std::io::Result
     };
     let mut headers = vec![
         header("Content-Type", mime),
-        header("Cache-Control", "no-store"),
+        header(
+            "Cache-Control",
+            if immutable {
+                "private, max-age=31536000, immutable"
+            } else {
+                "no-store"
+            },
+        ),
         header("Cross-Origin-Resource-Policy", "same-origin"),
         header("X-Content-Type-Options", "nosniff"),
         header("X-Frame-Options", "DENY"),
@@ -300,7 +389,7 @@ fn respond(request: Request, host: &str, page: &RwLock<Page>) -> std::io::Result
     ))
 }
 
-fn serve(files: Arc<RwLock<Page>>, stop: Arc<AtomicBool>) -> Result<String> {
+fn serve(files: Arc<Frontend>, stop: Arc<AtomicBool>) -> Result<String> {
     let server = Arc::new(Server::http(("127.0.0.1", 0)).map_err(|e| anyhow!("dev server: {e}"))?);
     let host = server.server_addr().to_string();
     // Only this process serves the randomly allocated port. No fixed-port race.
@@ -334,6 +423,25 @@ struct Sources {
 }
 
 impl Sources {
+    fn edit(&self, previous: &Self, root: &Path, fast: Option<&Fast>) -> Edit {
+        if self.only_static_edits(previous, root) {
+            return Edit::Static;
+        }
+        if let Some(fast) = fast
+            && self.native == previous.native
+            && self.web.len() == previous.web.len()
+            && self.web.iter().all(|(path, stamp)| {
+                previous
+                    .web
+                    .get(path)
+                    .is_some_and(|old| old == stamp || fast.accepts(path))
+            })
+        {
+            return Edit::App;
+        }
+        Edit::Full
+    }
+
     fn only_static_edits(&self, previous: &Self, root: &Path) -> bool {
         let overlay = root.join("web-static");
         self.native == previous.native
@@ -417,11 +525,20 @@ impl Sources {
 
 // Give each tool its own process group. A terminal interrupt belongs to
 // ktpane; cancellation must also reap a wrapper's compiler grandchildren.
-struct Job(Child);
+pub(crate) struct Job(pub(crate) Child);
 
 impl Job {
     fn spawn(mut cmd: Command) -> Result<Self> {
         cmd.stdin(Stdio::null());
+        Self::start(cmd)
+    }
+
+    pub(crate) fn piped(mut cmd: Command) -> Result<Self> {
+        cmd.stdin(Stdio::piped()).stdout(Stdio::piped());
+        Self::start(cmd)
+    }
+
+    fn start(mut cmd: Command) -> Result<Self> {
         #[cfg(unix)]
         {
             use std::os::unix::process::CommandExt;
@@ -453,10 +570,19 @@ impl Drop for Job {
     }
 }
 
+enum Edit {
+    Static,
+    App,
+    Full,
+}
+
 struct Session {
     stop: Arc<AtomicBool>,
     host: Option<Job>,
     linked: Option<Files>,
+    fast_files: Files,
+    static_reuse: bool,
+    fast: Option<Fast>,
 }
 
 impl Drop for Session {
@@ -481,7 +607,7 @@ impl Session {
         Ok(false)
     }
 
-    fn build(&mut self, command: Command, stage: &str) -> Result<()> {
+    fn build(&mut self, command: Command, stage: &str, mut tick: impl FnMut()) -> Result<()> {
         let mut job = Job::spawn(command)?;
         loop {
             if self.done()? {
@@ -491,8 +617,44 @@ impl Session {
                 ensure!(status.success(), "{stage} failed ({status})");
                 return Ok(());
             }
+            tick();
             thread::sleep(Duration::from_millis(60));
         }
+    }
+
+    fn build_web(&mut self, root: &Path, module: &str) -> Result<()> {
+        let mut capture = self.fast.as_mut().map(|fast| fast.start_build(root));
+        self.build(web_command(root, false)?, "Kotlin build", || {
+            if let Some(Ok(build)) = &mut capture {
+                build.preheat(root, module);
+            }
+        })?;
+        if let (Some(fast), Some(capture)) = (&mut self.fast, capture)
+            && let Err(e) = capture.and_then(|record| fast.finish_build(record, root, module))
+        {
+            // A cache hit can legitimately have no compiler invocation. Capture
+            // the next standard build, never reuse a log from another session.
+            eprintln!("Fast compiler waiting for a compatible standard build: {e:#}");
+        }
+        Ok(())
+    }
+
+    fn fast_edit(&mut self) -> Result<bool> {
+        let Some(mut fast) = self.fast.take() else {
+            return Ok(false);
+        };
+        let result = fast.compile(|| self.done());
+        if let Err(error) = &result {
+            ensure!(!self.done()?, "session ended during compilation");
+            if !fast.failed(error) {
+                self.fast = Some(fast);
+            }
+            return Ok(false);
+        }
+        self.fast = Some(fast);
+        self.fast_files =
+            result?.context("Kotlin compilation failed (fix the source and save again)")?;
+        Ok(true)
     }
 
     fn frontend(
@@ -500,46 +662,93 @@ impl Session {
         root: &Path,
         revision: u64,
         triggered: Instant,
-        static_only: bool,
+        edit: Edit,
+        publish_if: impl FnOnce() -> Result<()>,
     ) -> Result<Page> {
-        // Taking the cache first invalidates it on *any* error, including a
-        // failed compiler that left an apparently complete directory behind.
-        let previous = self.linked.take();
+        // A failed save must never let a later CSS-only change publish stale
+        // Kotlin. Keep the last trusted baseline for fixing a source error.
+        let allow_static = std::mem::take(&mut self.static_reuse);
         let module = crate::project::web_module(root)?;
         let debug = root.join(format!("build/tasks/_{module}_buildWasmJsAppWasmJsDebug"));
-        let reusable = previous
-            .filter(|old| static_only && snapshot(&debug, Some(old)).is_ok_and(|now| &now == old));
-        let (linked, mode) = if let Some(files) = reusable {
+        let reusable = !matches!(edit, Edit::Full)
+            && self
+                .linked
+                .as_ref()
+                .is_some_and(|old| snapshot(&debug, Some(old)).is_ok_and(|now| &now == old));
+        let mode = if matches!(edit, Edit::Static) && reusable && allow_static {
             println!("Refreshing static assets for revision {revision} (Kotlin skipped)…");
-            (files, "static")
+            "static"
         } else {
             println!("Building frontend revision {revision} ({module})…");
-            self.build(web_command(root, false)?, "Kotlin build")?;
-            (snapshot(&debug, None)?, "Kotlin")
+            if matches!(edit, Edit::App) && reusable && self.fast_edit()? {
+                "fast"
+            } else {
+                self.linked = None;
+                self.fast_files.clear();
+                self.build_web(root, &module)?;
+                self.linked = Some(snapshot(&debug, None)?);
+                "Kotlin"
+            }
         };
+        let linked = self.linked.take().context("missing debug baseline")?;
         let mut page = None;
-        assets::publish(root, false, || {
-            page = Some(generation(root, &linked, revision, mode, triggered)?);
+        // Keep ownership with the successful revision, independently of the
+        // worker lifetime. Arc clones share the Wasm buffer with the page.
+        let mut compiled = linked.clone();
+        compiled.extend(self.fast_files.clone());
+        let result = assets::publish_debug(root, &compiled, || {
+            page = Some(generation(root, &compiled, revision, mode, triggered)?);
             ensure!(!self.done()?, "session ended during staging");
-            Ok(())
-        })?;
-        let page = page.context("failed to prepare frontend")?;
+            publish_if()
+        });
         self.linked = Some(linked);
+        result?;
+        let page = page.context("failed to prepare frontend")?;
+        self.static_reuse = true;
         Ok(page)
     }
 
-    fn desktop(&mut self, root: &Path, origin: &str, page: &RwLock<Page>) -> Result<()> {
+    // The application is the only authority on unsaved data. Closing it normally
+    // runs its existing close guards (also for custom or legacy hosts). A cancelled
+    // close leaves both the process and the served generation untouched.
+    fn wait_for_close(&mut self) -> Result<()> {
+        println!(
+            "Native changes pending. Save your work and close the app normally to rebuild. Cancel close to keep working. Ctrl+C terminates the session."
+        );
+        while !self.stop.load(Ordering::Relaxed) {
+            let Some(host) = self.host.as_mut() else {
+                break;
+            };
+            if let Some(status) = host.0.try_wait()? {
+                self.host.take();
+                ensure!(status.success(), "desktop host exited with {status}");
+                break;
+            }
+            self.maintain_worker();
+            thread::sleep(POLL);
+        }
+        Ok(())
+    }
+
+    fn maintain_worker(&mut self) {
+        if let Some(fast) = &mut self.fast
+            && let Err(e) = fast.maintain()
+            && fast.failed(&e)
+        {
+            self.fast = None;
+        }
+    }
+
+    fn desktop(&mut self, root: &Path, origin: &str, files: &Frontend) -> Result<()> {
         // A config edit can change devCsp without a frontend rebuild.
         // Publish the new header only if Cargo produces a usable executable.
-        let policy = {
-            let page = page.read().unwrap();
-            policy(root, std::str::from_utf8(&page.files["/index.html"])?)
-        }?;
-        // Windows locks running binaries. On Unix we can leave the old
-        // window open until Cargo has successfully linked its replacement.
-        #[cfg(windows)]
-        drop(self.host.take());
-
+        let expected = crate::project::tauri_config(root)?;
+        let index = files.page.lock().unwrap().files["/index.html"].clone();
+        let policy = policy(root, std::str::from_utf8(&index)?)?;
+        ensure!(
+            self.host.is_none(),
+            "close the application before rebuilding the host"
+        );
         let mut messages = tempfile::tempfile()?;
         let mut cargo = Command::new("cargo");
         cargo
@@ -556,20 +765,21 @@ impl Session {
                 serde_json::json!({"build":{"devUrl":origin}}).to_string(),
             )
             .stdout(Stdio::from(messages.try_clone()?));
-        self.build(cargo, "desktop build")?;
+        self.build(cargo, "desktop build", || {})?;
         messages.rewind()?;
         let exe = crate::desktop_binary(BufReader::new(messages))?;
+        crate::bundle::target_triple(&exe)?;
+        crate::project::verify_config(root, &expected)?;
         let mut command = Command::new(exe);
         command.current_dir(root).env("KTPANE_DEV_SERVER", origin);
-        drop(self.host.take());
-        page.write().unwrap().policy = policy;
+        files.page.lock().unwrap().policy = policy;
         println!("Launching desktop host…");
         self.host = Some(Job::spawn(command)?);
         Ok(())
     }
 }
 
-fn watch(root: &Path, desktop: bool) -> Result<()> {
+fn watch(root: &Path, desktop: bool, fast: bool) -> Result<()> {
     let stop = Arc::new(AtomicBool::new(false));
     let interrupted = stop.clone();
     ctrlc::set_handler(move || interrupted.store(true, Ordering::Relaxed))?;
@@ -577,16 +787,24 @@ fn watch(root: &Path, desktop: bool) -> Result<()> {
         stop: stop.clone(),
         host: None,
         linked: None,
+        fast_files: Files::new(),
+        static_reuse: false,
+        fast: fast.then(Fast::new).transpose()?,
     };
     let mut active = Sources::scan(root, desktop)?;
     let mut revision = 1;
     println!("First build may download Kotlin and project dependencies.");
-    let files = Arc::new(RwLock::new(session.frontend(
-        root,
-        revision,
-        Instant::now(),
-        false,
-    )?));
+    let files = Arc::new(Frontend {
+        page: Mutex::new(session.frontend(
+            root,
+            revision,
+            Instant::now(),
+            Edit::Full,
+            || Ok(()),
+        )?),
+        published: Condvar::new(),
+        subscribers: AtomicUsize::new(0),
+    });
     let origin = serve(files.clone(), stop)?;
     println!("Preview  {origin}");
     println!("Watching sources. Only opted-in state survives page reloads. Press Ctrl+C to quit.");
@@ -595,8 +813,14 @@ fn watch(root: &Path, desktop: bool) -> Result<()> {
         active.refresh_lockfile(root)?;
     }
     let mut pending = None;
+    let mut unpublished = false;
+    let mut restart = false;
+    let mut frontend_failed = false;
     while !session.done()? {
-        thread::sleep(POLL);
+        session.maintain_worker();
+        // Require two equal scans after the last write. The shorter interval
+        // applies only while an editor save is in progress.
+        thread::sleep(if pending.is_some() { SETTLE } else { POLL });
         let latest = match Sources::scan(root, desktop) {
             Ok(sources) => sources,
             Err(e) => {
@@ -605,7 +829,7 @@ fn watch(root: &Path, desktop: bool) -> Result<()> {
                 continue;
             }
         };
-        if latest == active {
+        if latest == active && !unpublished && (!restart || frontend_failed) {
             pending = None;
             continue;
         }
@@ -618,24 +842,59 @@ fn watch(root: &Path, desktop: bool) -> Result<()> {
             pending = Some((latest, since));
             continue;
         }
+        if latest.native != active.native && session.host.is_some() {
+            session.wait_for_close()?;
+            // Pick up any additional edits made while the window stayed open,
+            // even if the initial native edit was subsequently reverted.
+            restart = true;
+            continue;
+        }
         let previous = std::mem::replace(&mut active, latest);
-        if previous.web != active.web {
-            let static_only = active.only_static_edits(&previous, root);
-            match session.frontend(root, revision + 1, since, static_only) {
+        // Never pair a newly compiled host with a failed or superseded UI.
+        // If the build fails, sleep until another edit, including a config fix.
+        restart |= previous.native != active.native;
+        if previous.web != active.web || unpublished || frontend_failed {
+            // If an editor created and then removed a temporary input during
+            // the previous build, retry even though the stamps match again.
+            let edit = if previous.web == active.web {
+                Edit::Full
+            } else {
+                active.edit(&previous, root, session.fast.as_ref())
+            };
+            unpublished = false;
+            // A native edit can arrive during a Kotlin build. Check before
+            // committing either the staged tree or the page served to the app.
+            let publish_if_current = || {
+                unpublished = !Sources::scan(root, desktop).is_ok_and(|now| now == active);
+                ensure!(!unpublished, "inputs changed during frontend build");
+                Ok(())
+            };
+            match session.frontend(root, revision + 1, since, edit, publish_if_current) {
+                Err(_) if unpublished => {
+                    println!("Newer edit detected, skipping superseded revision");
+                    continue;
+                }
                 Ok(next) => {
+                    frontend_failed = false;
                     revision += 1;
                     let mode = next.mode;
-                    *files.write().unwrap() = next;
+                    *files.page.lock().unwrap() = next;
                     println!(
                         "Frontend {revision} ready ({mode}) after {} ms",
                         since.elapsed().as_millis()
                     );
+                    files.published.notify_all();
                 }
                 Err(_) if session.done()? => return Ok(()),
-                Err(e) => eprintln!("Keeping frontend {revision}: {e:#}"),
+                Err(e) => {
+                    frontend_failed = true;
+                    eprintln!("Keeping frontend {revision}: {e:#}");
+                    continue;
+                }
             }
         }
-        if previous.native != active.native {
+        if restart {
+            restart = false;
             println!("Native inputs changed, rebuilding desktop host…");
             if let Err(e) = session.desktop(root, &origin, &files) {
                 eprintln!("{e:#}. Edit native sources to retry.");
@@ -646,12 +905,12 @@ fn watch(root: &Path, desktop: bool) -> Result<()> {
     Ok(())
 }
 
-pub fn run(root: &Path) -> Result<()> {
-    watch(root, true)
+pub fn run(root: &Path, fast: bool) -> Result<()> {
+    watch(root, true, fast)
 }
 
 pub fn preview(root: &Path) -> Result<()> {
-    watch(root, false)
+    watch(root, false, false)
 }
 
 #[cfg(test)]

@@ -1,4 +1,5 @@
 //! Generate from the installed executable, without a checkout or the network.
+pub use crate::capabilities::{Capability, enable};
 use anyhow::{Context, Result, ensure};
 use std::{fs, path::Path};
 
@@ -10,6 +11,15 @@ pub enum Template {
     Desktop,
     Editor,
     Showcase,
+}
+
+pub fn font(name: &str) -> Result<&'static [u8]> {
+    let expected = format!("examples/ime-lab/webApp/composeResources/files/{name}");
+    FILES
+        .iter()
+        .find(|(path, _)| *path == expected)
+        .map(|(_, bytes)| *bytes)
+        .context("missing embedded font asset")
 }
 
 impl Template {
@@ -115,6 +125,11 @@ impl<'a> App<'a> {
             } else {
                 continue;
             };
+            let name = if let Some(file) = crate::fonts::resource(&name, "webApp") {
+                format!("{}/composeResources/files/{file}", self.module)
+            } else {
+                name
+            };
             let mut bytes = self.render(data);
             // A generated project may never go through a Git checkout.
             if name == "kotlin.bat" {
@@ -122,10 +137,6 @@ impl<'a> App<'a> {
                     .replace("\r\n", "\n")
                     .replace('\n', "\r\n")
                     .into_bytes();
-            }
-            if name == CAPABILITIES && matches!(self.template, Template::Editor) {
-                bytes = with_access(&bytes, Capability::Documents)?
-                    .context("template unexpectedly has document access")?;
             }
             ensure!(
                 files.insert(name.clone(), bytes).is_none(),
@@ -155,7 +166,8 @@ impl<'a> App<'a> {
                 "incomplete template, missing {path}"
             );
         }
-        crate::upgrade::record(&mut files, self.name)?;
+        crate::capabilities::check_template(&mut files, matches!(self.template, Template::Editor))?;
+        crate::upgrade::record(&mut files, self.name, self.module)?;
         Ok(files)
     }
 }
@@ -217,87 +229,8 @@ pub fn make_executable(_path: &Path) -> Result<()> {
     Ok(())
 }
 
-pub const CAPABILITIES: &str = "src-tauri/capabilities/main.json";
-
-#[derive(Clone, Copy, clap::ValueEnum)]
-pub enum Capability {
-    Documents,
-    Clipboard,
-    Dialog,
-}
-
-impl Capability {
-    fn permissions(self) -> [&'static str; 2] {
-        match self {
-            Self::Documents => ["allow-ktpane-open-text", "allow-ktpane-save-text-as"],
-            Self::Clipboard => ["allow-ktpane-read-text", "allow-ktpane-write-text"],
-            Self::Dialog => ["allow-ktpane-message", "allow-ktpane-confirm"],
-        }
-    }
-}
-
-fn with_access(data: &[u8], capability: Capability) -> Result<Option<Vec<u8>>> {
-    use serde_json::{Value, json};
-    let mut manifest: Value = serde_json::from_slice(data)?;
-    ensure!(
-        manifest["identifier"] == "main"
-            && manifest["windows"] == json!(["main"])
-            && manifest.get("remote").is_none()
-            && manifest.get("webviews").is_none()
-            && manifest.get("local") != Some(&Value::Bool(false)),
-        "permissions require an exclusively local main window capability"
-    );
-    let list = manifest["permissions"]
-        .as_array_mut()
-        .context("expected permissions array")?;
-    let mut changed = false;
-    for name in capability.permissions() {
-        let deny = name.replacen("allow-", "deny-", 1);
-        ensure!(
-            !list.iter().any(|p| p == &deny || p["identifier"] == deny),
-            "conflicting permission {deny}"
-        );
-        if !list.iter().any(|permission| permission == name) {
-            ensure!(
-                !list.iter().any(|p| p["identifier"] == name),
-                "conflicting scope for {name}"
-            );
-            list.push(json!(name));
-            changed = true;
-        }
-    }
-    Ok(changed.then(|| format!("{manifest:#}\n").into_bytes()))
-}
-
 pub fn runtime() -> impl Iterator<Item = (&'static str, &'static [u8])> {
     FILES
         .iter()
         .filter_map(|&(name, data)| name.strip_prefix("runtime/web/").map(|name| (name, data)))
-}
-
-pub fn enable(root: &Path, capability: Capability, dry_run: bool) -> Result<()> {
-    let mut plan = crate::changes::Changes::new(root);
-    ensure!(
-        plan.read("ktpane.toml")?.is_some(),
-        "missing ktpane.toml, run ktpane init first"
-    );
-    let before = plan
-        .read(CAPABILITIES)?
-        .context("missing KtPane main capability")?;
-    let host = plan
-        .read("src-tauri/build.rs")?
-        .context("missing host manifest")?;
-    let host = std::str::from_utf8(&host)?;
-    for permission in capability.permissions() {
-        let command = permission.trim_start_matches("allow-").replace('-', "_");
-        ensure!(
-            host.contains(&format!("\"{command}\"")),
-            "host does not declare {command}, update the host template first"
-        );
-    }
-    if let Some(after) = with_access(&before, capability)? {
-        println!("Local main window: {}", capability.permissions().join(", "));
-        plan.plan(CAPABILITIES, Some(before), after);
-    }
-    plan.apply(dry_run)
 }

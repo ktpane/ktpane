@@ -164,7 +164,7 @@ fun EditorPreview() {
                     }
                 } else {
                     SplitPane(split, { split = it }, Modifier.fillMaxSize(), dividerColor = colors.muted,
-                        onDragFinished = { restorePaneCaret() }, start = { editor() }, end = { preview() })
+                        start = { editor() }, end = { preview() })
                 }
             }
             PaneSeparator()

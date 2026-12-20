@@ -69,7 +69,7 @@ fun FileExplorer() {
         val height = if (constraints.hasBoundedHeight) maxHeight else 464.dp
         LaunchedEffect(full) { if (full) open = false }
         PaneScaffold(Modifier.fillMaxWidth().height(height).background(colors.canvas),
-            onResizeFinished = { restorePaneCaret() }, navigation = { files() },
+            navigation = { files() },
             rail = { PaneButton("目", Modifier.fillMaxWidth().padding(top = 8.dp).focusRequester(opener)) { open = true } },
             details = {
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp),

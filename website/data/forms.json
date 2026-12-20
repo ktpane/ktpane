@@ -66,8 +66,8 @@
   },
   "PaneNotification": {
     "title": "可操作通知",
-    "summary": "按到达顺序显示消息，合并重复项，提供撤销或重试按钮。",
-    "advice": "短时提醒可用 PaneToastHost。此处的消息会保留到用户处理。重复消息合并计数并保留最后一次操作，错误使用更高的朗读优先级。",
+    "summary": "按到达顺序显示消息。纯提示合并计数，每次操作可以单独撤销或重试。",
+    "advice": "短时提醒可用 PaneToastHost。此处的消息会保留到用户处理。文案相同的操作分别保留。纯提示按文案和类型合并，错误使用更高的朗读优先级。",
     "usage": "val queue = remember { PaneNoticeQueue() }\nColumn {\n    PaneButton(\"保存\") { queue.show(\"已保存\", PaneNoticeKind.Success) }\n    PaneNotification(queue)\n}",
     "examples": [
       {

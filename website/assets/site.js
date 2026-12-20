@@ -26,7 +26,6 @@ function refreshTheme() {
     b.setAttribute("aria-pressed", b.dataset.tone === root.dataset.tone),
   );
   $("[data-mode-switch]").innerHTML = glyph(root.dataset.mode === "dark" ? "moon" : "sun");
-  $$("[data-showcase]").forEach((a) => (a.href = "/showcase/?" + themeQuery()));
   try {
     for (const k of ["tone", "mode"]) localStorage.setItem("ktpane-" + k, root.dataset[k]);
   } catch {}

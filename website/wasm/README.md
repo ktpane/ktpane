@@ -16,12 +16,43 @@ python3 -m http.server 8098 --bind 127.0.0.1 --directory target/website-wasm/sho
 
 | 链接 | 内容 |
 | --- | --- |
-| `/showcase/` | 完整组件工作台 |
+| `/showcase/` | 兼容入口，保留离线示例所用的组件工作台 |
 | `/showcase/?embed=1&component=PaneButton` | 原有综合示例 |
 | `/showcase/?embed=1&component=PaneButton&sample=usage` | 文档的最小用法 |
 | `/showcase/?embed=1&component=PaneButton&sample=0&theme=dark&accent=7adebf&padding=0` | 文档中的第一个独立示例 |
 
-独立服务器测试时，把链接中的 `/showcase/` 换成 `http://127.0.0.1:8098/`。组件名需要和模板中的名称完全一致。未知组件回到完整工作台，未知样例回到该组件的综合示例。
+独立服务器测试时，把链接中的 `/showcase/` 换成 `http://127.0.0.1:8098/`。组件名需要和模板中的名称完全一致。嵌入模式仅在 `sample` 为空时展示综合示例。未知组件、非空无效样例、未知配方以及同时指定组件和配方都会显示错误并设置 `window.ktpanePreviewError`。
+
+## 验证示例来源
+
+`website/wasm/catalog.py` 读取 Cargo 清单里的 Showcase 示例、`App.kt` 的实际入口和网站 JSON，统一生成 Wasm 分发代码、文档代码块与含导入的源码摘要。公开示例和同文件私有辅助函数都采用独占一行的 `@Composable`、下一行的函数名以及顶格结束的右花括号。辅助函数按 `函数名(` 的调用形式收集，递归纳入且只复制一次。修改示例后按顺序执行下列命令。若想隔离构建，给这几个命令统一设置 `KTPANE_SITE_WASM` 指定中间目录，同时用 `KTPANE_SITE_OUTPUT` 指定另一个静态站点输出目录。
+
+```sh
+python3 -B tests/catalog.py
+python3 -B website/wasm/build.py
+python3 -B website/build.py
+python3 -B website/check.py
+```
+
+静态生成器会检查生成的 Kotlin 工程、九份配方、UI、SDK、运行时和 CLI 版本是否对应同一份 Wasm 静态包。验证覆盖打包后的脚本、资源和两个 Wasm 模块。缩略图使用浏览器比较真实渲染与现有 WebP，源码或版本变化后按[缩略图检查流程](../README.md#更新真实组件缩略图)重新核验。`website/check.py` 重新读取页面的源码文本并校验 SHA-256。实际执行的组件或配方分支通过 `window.ktpanePreview` 返回 `component`、`sample`、`digest`、`version` 和 `source`。配方使用入口函数名作为 component，sample 为空。文档页发现不匹配时明确提示。用 `tests/catalog-preview.mjs` 对本地站点抽查真实运行、未知编号和离线工作台的复制结果。
+
+交付前还可传入本次编译的 CLI。第一条命令运行官网列出的四个创建命令，对照版本、锁文件快照、各模板的应用入口和 Showcase 预览输入。第二条将生成网页中的综合示例、用法、场景和配方提取到新建的 minimal 工程中运行 `ktpane web`。该测试共用一个项目，验证这些代码不依赖 Showcase 未展示的实现。
+
+```sh
+python3 -B website/check.py --cli target/debug/ktpane
+python3 -B tests/catalog-project.py --cli target/debug/ktpane
+```
+
+## 本地示例索引
+
+运行 `python3 -B website/build.py` 会在 `target/website-wasm/catalog-index.json` 生成本地索引。设置 `KTPANE_SITE_WASM` 后，索引跟随该中间目录。它独立于静态网站，没有新增公开路由。检查时使用和生成时相同的中间目录，`website/check.py` 会从当前源文件和站点产物重新计算索引，拒绝缺失或过期的记录。
+
+- `version` 对应 CLI 版本，`previewSourceSha256` 对应 Kotlin 分支回传的 source。模块依赖来自 `webApp` 下标记的模板配置。
+- `components` 按名称和样例 ID 查找。空 ID 代表综合示例，`usage` 是最小用法，数字是场景下标。每项记录源文件与函数或 JSON 指针、导入、含导入的代码摘要、使用的 KtPane 模块及额外宿主权限。页面快捷键用到 SDK，不需要额外 Tauri 权限。
+- `blocks` 指向 `recipes` 中的 Kotlin 入口及对应页面，`templates` 包含四套工程的原始与渲染后入口摘要和主窗口授权。传入 `--cli` 时会对照实际生成的权限清单。
+- `thumbnail` 指明组件默认示例对应的主题图和从零开始的行号。图中左列为浅色，右列为深色。产物路径在 `artifactsSha256` 中指向对应的页面、WebP、脚本或 Wasm 内容摘要。
+
+## 调整预览
 
 - `theme` 接受 `light` 或 `dark`，默认跟随系统。完整工作台仍可自行切换。
 - `accent` 为六位 RGB 十六进制值，省略井号。按主题选择有足够对比度的颜色。示例自行指定的局部主题会优先生效。

@@ -1,5 +1,5 @@
 //! Local diagnostics. Don't invoke project code, build scripts or a network resolver.
-use crate::{WRAPPER, project, scaffold};
+use crate::{WRAPPER, capabilities, project};
 use anyhow::{Context, Result, bail, ensure};
 use semver::Version;
 use serde_json::Value;
@@ -67,39 +67,6 @@ fn tools(work: &Path, report: &mut Report, minimum: Option<&Version>) {
                 true,
                 format_args!("cannot run {tool} ({e}). Check your Rust toolchain and PATH."),
             ),
-        }
-    }
-    // Match the bundler's precedence exactly. Packaging is optional for dev
-    // and build --no-bundle, but an explicitly broken override is an error.
-    let path = env::var_os("KTPANE_TAURI_CLI");
-    let probe = match &path {
-        Some(path) => fs::canonicalize(path)
-            .map_err(anyhow::Error::from)
-            .and_then(|p| {
-                ensure!(
-                    !matches!(
-                        p.file_name().and_then(|s| s.to_str()),
-                        Some("kotlin" | "kotlin.bat")
-                    ),
-                    "KTPANE_TAURI_CLI points to the Kotlin wrapper"
-                );
-                probe(work, &p, &["--version"])
-            }),
-        None => probe(work, Path::new("cargo"), &["tauri", "--version"]),
-    };
-    let source = if path.is_some() {
-        "KTPANE_TAURI_CLI"
-    } else {
-        "cargo tauri"
-    };
-    match probe.as_deref().ok().and_then(version) {
-        Some(v) if v.major == 2 => println!("Tauri CLI  {v} ({source})"),
-        other => {
-            let found = other.map_or_else(
-                || "unavailable or unknown version".to_owned(),
-                |v| v.to_string(),
-            );
-            report.issue(path.is_some(), format_args!("Tauri CLI 2 required for packaging. {source}: {found}. Check KTPANE_TAURI_CLI or use build --no-bundle."));
         }
     }
 }
@@ -252,7 +219,7 @@ fn file(root: &Path, name: &str) -> Result<String> {
     fs::read_to_string(root.join(name)).with_context(|| format!("cannot read {name}"))
 }
 
-fn project_files(root: &Path, managed: bool, report: &mut Report) -> Result<()> {
+fn project_files(root: &Path, managed: bool, report: &mut Report) -> Result<Value> {
     let wrapper = file(root, WRAPPER)?;
     #[cfg(unix)]
     {
@@ -262,6 +229,12 @@ fn project_files(root: &Path, managed: bool, report: &mut Report) -> Result<()> 
             "kotlin is not executable. Restore executable permissions on the wrapper."
         );
     }
+    println!(
+        "Optional dev --fast adapter  Kotlin Toolchain {}, Kotlin {}, JDK {} (actual compiler arguments checked during dev)",
+        crate::fast::TOOLCHAIN,
+        crate::fast::COMPILER,
+        crate::fast::JDK
+    );
     let expected = wrapper_version(include_str!("../examples/ime-lab/kotlin"));
     match wrapper_version(&wrapper) {
         Some(v) => {
@@ -295,6 +268,9 @@ fn project_files(root: &Path, managed: bool, report: &mut Report) -> Result<()> 
         );
     }
     if managed {
+        if let Err(e) = crate::upgrade::inspect(root) {
+            report.issue(true, format_args!("Framework  {e:#}"));
+        }
         project::check_modules(&project, &config, &module)?;
         for package in ["ktpane-ui", "ktpane-sdk"] {
             ensure!(
@@ -313,23 +289,28 @@ fn project_files(root: &Path, managed: bool, report: &mut Report) -> Result<()> 
             );
         }
         println!("Local modules  ktpane-ui + ktpane-sdk");
+        crate::fonts::inspect(root, &module, |required, msg| report.issue(required, msg))?;
     } else {
         report.issue(
             false,
             "no ktpane.toml. Checking legacy project without managed SDK requirements.",
         );
     }
-    let host: Value = serde_json::from_str(&file(root, "src-tauri/tauri.conf.json")?)
-        .context("invalid src-tauri/tauri.conf.json")?;
-    if host["build"]["frontendDist"]
-        .as_str()
-        .map(|p| p.trim_end_matches('/'))
-        != Some("../build/ktpane/web")
-    {
-        report.issue(
-            managed,
-            "set build.frontendDist to ../build/ktpane/web in src-tauri/tauri.conf.json",
+    let host: Value = if managed {
+        let host = capabilities::Host::read(root)?;
+        println!(
+            "Main capability  local, {} declared KtPane grants",
+            host.grant_count()
         );
+        for warning in host.close_warnings() {
+            report.issue(false, warning);
+        }
+        host.config
+    } else {
+        project::tauri_config(root)?
+    };
+    if let Err(error) = project::check_frontend(&host) {
+        report.issue(project::check_host_frontend(root, &host).is_err(), error);
     }
     let web = root.join("build/ktpane/web");
     if web.exists() {
@@ -341,43 +322,10 @@ fn project_files(root: &Path, managed: bool, report: &mut Report) -> Result<()> 
     } else {
         println!("Staged web files  not built yet");
     }
-    if managed {
-        let cap: Value = serde_json::from_str(&file(root, scaffold::CAPABILITIES)?)
-            .context("invalid src-tauri/capabilities/main.json")?;
-        ensure!(
-            cap["identifier"] == "main"
-                && cap["windows"] == serde_json::json!(["main"])
-                && cap.get("remote").is_none()
-                && cap.get("webviews").is_none()
-                && cap.get("local") != Some(&Value::Bool(false)),
-            "KtPane capability must apply only to the local main window"
-        );
-        let permissions = cap["permissions"]
-            .as_array()
-            .context("expected permissions array in main.json")?;
-        let count = permissions
-            .iter()
-            .filter(|p| p.as_str().is_some_and(|id| id.starts_with("allow-ktpane-")))
-            .count();
-        println!("Main capability  local, {count} declared KtPane grants");
-        let selected = &host["app"]["security"]["capabilities"];
-        if selected
-            .as_array()
-            .is_some_and(|list| !list.is_empty() && !list.iter().any(|c| c == "main"))
-        {
-            report.issue(
-                true,
-                "app.security.capabilities excludes the main capability",
-            );
-        }
-        if host["app"]["withGlobalTauri"] != true {
-            report.issue(true, "enable app.withGlobalTauri for the Kotlin SDK");
-        }
-    }
-    Ok(())
+    Ok(host)
 }
 
-pub fn run(root: Option<&Path>) -> Result<()> {
+pub fn run(root: Option<&Path>, build: bool) -> Result<()> {
     let mut report = Report::default();
     println!("Platform  {} / {}", env::consts::OS, env::consts::ARCH);
     let managed = root.is_some_and(|p| p.join("ktpane.toml").is_file());
@@ -400,10 +348,23 @@ pub fn run(root: Option<&Path>) -> Result<()> {
         tempfile::tempdir().context("cannot create an isolated directory for tool checks")?;
     tools(work.path(), &mut report, minimum.as_ref());
     platform(work.path(), &mut report, managed || root.is_none());
-    if let Some(path) = root {
-        project_files(path, managed, &mut report)?;
+    let package = if let Some(path) = root {
+        let config = project_files(path, managed, &mut report)?;
+        project::bundle_active(&config)?
     } else {
         println!("No project selected. Run ktpane new my-app to get started.");
+        true
+    };
+    if build && !package {
+        println!("Packaging disabled by target configuration (executable only)");
+    } else {
+        match crate::bundle::probe(build) {
+            Ok(version) => println!("Tauri CLI  {version}"),
+            Err(error) => report.issue(
+                build || env::var_os("KTPANE_TAURI_CLI").is_some(),
+                format_args!("{error:#}"),
+            ),
+        }
     }
     println!(
         "{} errors, {} warnings. WebView runtime and native compilation still require a real build.",

@@ -108,7 +108,7 @@ CLI 确定用 Rust 实现，作为独立的 `ktpane` 开发工具分发。运行
 | `dev` / `preview` | 监听源码，独立管理本地服务、重新编译与刷新 | 调用 Kotlin 的 `build`，桌面模式额外用 Cargo 构建并运行宿主 |
 | `build` | 校验本轮发布资源和最终产物 | 调用 Kotlin 的 Release 构建，Cargo 以 custom-protocol 功能嵌入资源，按配置调用 Tauri 的 `bundle` |
 
-开发模式在回环地址分配端口，以内存快照提供当前页面。Kotlin 源码更新后整页刷新。运行中的页面可用 `rememberDevSnapshot` 登记少量状态，原生修改会重启宿主。发布时将校验过的产物切换到 `build/ktpane/web`，通过 `frontendDist` 编译进程序。发布版无需运行预览服务。
+开发模式在回环地址分配端口，以内存快照提供当前页面。Kotlin 源码更新后整页刷新。运行中的页面可用 `rememberDevSnapshot` 登记少量状态，原生修改会等待应用正常退出后重启宿主。发布时将校验过的产物切换到 `build/ktpane/web`，通过 `frontendDist` 编译进程序。发布版无需运行预览服务。
 
 Kotlin 默认的导入映射改为静态 JSON 供 Tauri 计算脚本哈希。页面样式放在独立 CSS 文件中，避免内联样式的 CSP nonce 阻止 Compose 在 Shadow DOM 中添加样式。自定义 `web-static/index.html` 时，应保留与 [模板](../templates/base/web-static/index.html) 对应的入口和加载器。
 

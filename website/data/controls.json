@@ -171,6 +171,8 @@
       }
     ],
     "params": {
+      "value": "由调用方保存的当前文本。",
+      "onValueChange": "收到编辑后的文本时更新 value，下一次重组将显示新值。",
       "state": "保存文本、选区和输入法组词状态的 TextFieldState。新编辑器建议使用这个重载。",
       "modifier": "控制输入框的宽度、外边距和焦点等行为。",
       "placeholder": "内容为空时显示的提示文字。",

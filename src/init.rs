@@ -121,7 +121,7 @@ fn select_module(plan: &Changes<'_>, yaml: &[u8], requested: Option<&str>) -> Re
         if requested.is_some_and(|s| s != name) {
             continue;
         }
-        project::validate_module(name)?;
+        project::validate_module_path(name)?;
         let path = format!("{name}/module.yaml");
         let source = plan
             .read(&path)?
@@ -159,6 +159,7 @@ pub fn attach(
         None
     };
     let module = select_module(&plan, &project, module.as_deref().or(previous.as_deref()))?;
+    project::validate_module(&module)?;
     let file = format!("{module}/module.yaml");
     let config = plan.read(&file)?.context("missing Web module")?;
     println!("Web module  {module} (wasm-js/app)");
@@ -184,11 +185,7 @@ pub fn attach(
                 "incomplete project: missing {path}"
             );
         }
-        let host: serde_json::Value = serde_json::from_slice(
-            &plan
-                .read("src-tauri/tauri.conf.json")?
-                .context("missing Tauri config")?,
-        )?;
+        let host = crate::capabilities::Host::read(root)?.config;
         ensure!(
             id.is_none_or(|v| v == host["identifier"])
                 && name.is_none_or(|v| v == host["productName"]),
@@ -219,7 +216,19 @@ pub fn attach(
     let new_config = append(&config, "dependencies", &["../ktpane-sdk", "../ktpane-ui"])?;
     plan.plan("project.yaml", Some(project), new_project);
     plan.plan(&file, Some(config), new_config);
+    crate::fonts::plan_entry(&mut plan, &module, crate::fonts::EntrySource::User)?;
     for (path, bytes) in app.files()? {
+        if crate::fonts::resource(&path, &module).is_some() {
+            if let Some(local) = plan.read(&path)? {
+                ensure!(
+                    crate::upgrade::fingerprint(&local) == crate::upgrade::fingerprint(&bytes),
+                    "font resource conflict in {path}. Preserve and relocate your custom file before init"
+                );
+            } else {
+                plan.plan(&path, None, bytes);
+            }
+            continue;
+        }
         if path.starts_with("webApp/")
             || matches!(
                 path.as_str(),

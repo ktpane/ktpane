@@ -1,10 +1,47 @@
 # KtPane changelog
 
-## Unreleased
+## 1.1.0-rc.1 · local release candidate
+
+- Wait for the app to exit normally before applying native edits. Keep the last page while a close is cancelled or a mixed build fails. Notes surfaces failed close subscriptions through the new Kotlin `watchCloseRequests` API.
+- Inspect project snapshots and collect upgrade conflicts in `doctor`. Recognize the frozen Beta 3 templates and retain historical rendering inputs. Existing app sources stay user-owned.
+- Read effective platform settings throughout development and packaging. `doctor --build` and packaged builds validate Tauri CLI compatibility before compilation. Executable-only builds skip the bundler.
+- Reject static overlays of compiler output. Check offline resources and record the staged release in `build/ktpane/release-assets.json`.
+- Keep `dev --fast` opt-in with explicit adapter requirements. The website is the main catalog. Showcase remains available for offline use and desktop regression tests. Check example, recipe and thumbnail provenance together.
+
+## 1.1.0-beta.3 · local preview
+
+- Start JVM preheating during the active Kotlin Toolchain build when a validated compile trace is available. Discard speculative outputs and require a verified final build before serving edits.
+- Notify development windows on publication with bounded HTTP long polling. Keep revision checks as a fallback and defer reload during text composition or a canceled reload event.
+- Overlap Kotlin/Wasm compilation and local font requests with Skiko in supported development windows. The default entry loads fonts concurrently and preserves fallback priority.
+- Add `KTPANE_IR_STATS=1` for incremental rebuild diagnostics and compare five Kotlin source changes. Measure isolated label edits separately from the original shared-constant workload.
+- Recognize Beta 2 projects. Upgrade the runtime and untouched default entry. Preserve customized application entry points.
+
+## 1.1.0-beta.2 · local preview
+
+- Add opt-in Wasm link timings for the pinned Kotlin compiler. Set `KTPANE_LINK_TIMINGS=1` with `ktpane dev --fast` to inspect cache preparation, IR decoding, generation and writes.
+- Measure independent first saves in alternating standard and fast sessions on macOS. Separate WebView startup from Compose frames and native keyboard input in disposable benchmark projects.
+- Recognize the Beta 1 manifest during upgrades. Unmodified projects only update the version in `ktpane.lock`.
+
+## 1.1.0-beta.1 · local preview
+
+- Seed the private Wasm dependency cache from a verified toolchain build, then link the app while the native host starts.
+- Decode independent Wasm fragments concurrently in the pinned Kotlin 2.5.0 pipeline and keep the original order when linking.
+- Recognize Alpha projects during upgrade. Unmodified projects only need a version update in `ktpane.lock`.
+- Measure visible Compose frames and native focus separately from build completion in the macOS benchmark.
+
+## 1.1.0-alpha.1 · local preview
+
+- Identify framework snapshots independently of the application name. Upgrade known 0.1.0 and both 1.0.0 manifests. Reject unknown snapshots, downgrades and conflicting edits before writing.
+- Include offline fonts and licenses in migrations. Update pristine template entry points and report custom font setups in `doctor`.
+- Share local main window, capability and Rust command checks across `init`, `add` and `doctor`.
+- Preserve independent undo actions, restore the editor that owned focus before divider drags and reuse verified assets on static refresh.
+- Synchronize opted-in offline examples during staging, check preview identities and document every overload separately.
+
+- Add `ktpane dev --fast` for repeated Kotlin edits. The project-local Wasm compiler has a configurable heap limit, shuts down when idle and falls back to the standard build if it fails.
 
 - Expand [KtPane UI](docs/ui.md) to 159 components, including adaptive workspaces, editable lists, forms, command menus and 22 chart components.
 - Browse interactive examples in the Showcase template and copy their Kotlin source offline. The CLI bundles the same example files that the application compiles.
-- Add a [static documentation site](website/README.md) with 647 Compose/Wasm previews, responsive layout experiments, six reusable app blocks, a theme editor and desktop SDK guides.
+- Add a [static documentation site](website/README.md) with 658 Compose/Wasm previews, responsive layout experiments, six reusable app blocks, a theme editor and desktop SDK guides.
 
 ## 1.0.0 · 2026-12-18
 

@@ -1,17 +1,11 @@
 package dev.ktpane.ui
 
 import androidx.compose.foundation.*
-import androidx.compose.foundation.gestures.*
-import androidx.compose.foundation.interaction.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.key.*
-import androidx.compose.ui.input.pointer.PointerIcon
-import androidx.compose.ui.input.pointer.pointerHoverIcon
-import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.*
 
 enum class PaneSize { Compact, Medium, Expanded }
@@ -98,40 +92,9 @@ private fun ResizeHandle(
     onResizeFinished: () -> Unit, change: (Dp) -> Unit,
 ) {
     val density = androidx.compose.ui.platform.LocalDensity.current
-    var dragWidth by remember { mutableStateOf(width) }
-    val direction = if (reverse) -1 else 1
-    val drag = rememberDraggableState { dx ->
-        dragWidth = (dragWidth + with(density) { dx.toDp() } * direction).coerceIn(minWidth, maxWidth)
-        change(dragWidth)
-    }
-    val source = remember { MutableInteractionSource() }
-    val dragging by source.collectIsDraggedAsState()
-    val focused by source.collectIsFocusedAsState()
-    val hovered by source.collectIsHoveredAsState()
-    val active = selectionProgress(dragging || focused || hovered)
-    Box(Modifier.width(handle).fillMaxHeight().focusDividerOnTap().hoverable(source)
-        .semantics {
-            contentDescription = label
-            progressBarRangeInfo = ProgressBarRangeInfo(width.value, minWidth.value..maxWidth.value)
-            setProgress { value -> change(value.dp.coerceIn(minWidth, maxWidth)); true }
-        }
-        .onKeyEvent { event ->
-            if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
-            val step = when (event.key) {
-                Key.DirectionLeft -> -12
-                Key.DirectionRight -> 12
-                else -> return@onKeyEvent false
-            }
-            change((width + (step * direction).dp).coerceIn(minWidth, maxWidth))
-            true
-        }
-        .focusable(interactionSource = source)
-        .pointerHoverIcon(PointerIcon.Hand)
-        .draggable(drag, Orientation.Horizontal, interactionSource = source,
-            onDragStarted = { dragWidth = width },
-            onDragStopped = { onResizeFinished() }),
-        contentAlignment = Alignment.Center
-    ) {
+    PaneDivider(Modifier.width(handle).fillMaxHeight(), label, width.value, minWidth.value..maxWidth.value,
+        1f / density.density, { change(it.dp) }, reverse = reverse,
+        onFinished = { onResizeFinished() }) { active ->
         Box(Modifier.width(2.dp).height(28.dp + 10.dp * active).background(tint.copy(alpha = .45f + .55f * active)))
     }
 }

@@ -6,6 +6,8 @@ from pathlib import Path
 import re
 from textwrap import dedent
 
+from wasm.catalog import VERSION
+
 ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -119,7 +121,7 @@ TEMPLATES = {
     "minimal": ("hello", "空白应用", "从输入框和按钮开始，用 Kotlin 修改系统窗口标题。"),
     "desktop": ("studio", "Studio 工作区", "在可拖动的三栏布局中编辑文本、改变字号和切换主题。"),
     "editor": ("notes", "Notes 文本编辑器", "用系统选择器读写文本，保留未保存的草稿和选区。"),
-    "showcase": ("gallery", "组件工作台", "按名称或用途查找控件，体验状态并复制 Kotlin 用法。"),
+    "showcase": ("gallery", "Showcase 离线示例", "在桌面 WebView 中离线试用组件，复测输入、布局和交互。"),
 }
 
 
@@ -187,7 +189,7 @@ def docs(pages):
             "versions",
             "版本与兼容性",
             p(
-                "本文对应 KtPane 1.0.0 源码和本地 CLI 包。生成的应用从 0.1.0 开始独立编号。使用旧版 CLI 创建的项目，请先检查受管理的文件。"
+                f"本文对应 KtPane {VERSION} 源码和本地 CLI 包。生成的应用从 0.1.0 开始独立编号。使用旧版 CLI 创建的项目，请先检查受管理的文件。"
             ),
             links(("/docs/upgrade/", "从 0.1.0 迁移"), ("/docs/architecture/", "工程结构")),
         ),
@@ -206,7 +208,7 @@ def docs(pages):
             ),
             code("cargo install --locked --path .\nktpane --version"),
             p(
-                "看到 `ktpane 1.0.0` 后，切到准备存放应用的父目录。找不到命令时，先确认 Cargo 的可执行文件目录在 PATH 中。"
+                f"看到 `ktpane {VERSION}` 后，切到准备存放应用的父目录。找不到命令时，先确认 Cargo 的可执行文件目录在 PATH 中。"
             ),
             links(ENV, MATRIX),
         ),
@@ -215,7 +217,7 @@ def docs(pages):
             "2. 检查本机环境",
             code("ktpane doctor"),
             p(
-                "在普通空目录执行会检查工具并提示创建项目。进入项目后再执行一次，核对模块、包装脚本和本地窗口权限。有错误时先修复再继续。"
+                "在普通空目录执行会检查工具并提示创建项目。进入项目后再执行一次，核对框架快照、模块、包装脚本和窗口关闭权限。打包前用 `ktpane doctor --build` 检查配置和工具。有错误时先修复再继续。"
             ),
         ),
         sec(
@@ -363,14 +365,14 @@ def docs(pages):
         ("ktpane.toml", "web_module 记录 CLI 选择的顶层应用模块。"),
         ("ktpane-sdk/ · ktpane-ui/", "随应用编译的本地模块。若直接修改框架源码，升级前请核对差异。"),
         ("web-static/", "入口脚本、样式和浏览器适配层。只改静态资源可复用有效的调试产物。"),
-        ("src-tauri/src/main.rs", "宿主命令注册、Tauri 窗口和事件。修改 Rust 会重建并重启宿主。"),
+        ("src-tauri/src/main.rs", "宿主命令注册、Tauri 窗口和事件。修改 Rust 后需正常关闭当前窗口，CLI 再重启宿主。"),
         (
             "src-tauri/capabilities/main.json",
             "本地主窗口的权限清单。用 ktpane add 按需修改，然后重建宿主。",
         ),
         (
             "src-tauri/tauri.conf.json",
-            "设置初始标题、窗口尺寸、应用 ID 和打包目标。改动会触发宿主重启。",
+            "设置初始标题、窗口尺寸、应用 ID 和打包目标。修改后正常关闭窗口以应用新配置。",
         ),
         (
             "ktpane.lock · src-tauri/Cargo.lock",
@@ -535,8 +537,8 @@ import dev.ktpane.ui.*"""
                         ),
                         (
                             "Rust 与权限",
-                            "保存 → 重建宿主 → 重启窗口",
-                            "改 Rust、权限或窗口配置前先保存文稿。重启不会触发页面快照恢复。",
+                            "保存源码 → 等待正常关闭窗口 → 重启宿主",
+                            "修改 Rust、权限或窗口配置后，CLI 会等待你关闭当前窗口。先保存文稿，再用窗口关闭按钮退出。Notes 里取消关闭会保留窗口和草稿。宿主重启不恢复页面快照，强制结束进程也无法保证触发关闭回调。",
                         ),
                         (
                             "编译错误",
@@ -545,6 +547,13 @@ import dev.ktpane.ui.*"""
                         ),
                     ]
                 ],
+            ),
+            p(
+                "反复修改应用文案或布局时，可以复用当前项目的 Kotlin/Wasm 编译器。首次构建仍走标准流程。在 webApp/src 中修改已有文件，看到 `ready (fast)` 表示本次已使用加速。新增文件、调整依赖和修改 UI 库时会自动调用标准构建。"
+            ),
+            code("ktpane dev --fast"),
+            p(
+                "首次准备链接缓存时会在后台预热。JVM 默认堆上限 1024 MiB，进程还会占用堆外内存。可用 `KTPANE_FAST_HEAP_MB` 和 `KTPANE_FAST_IDLE_SECS` 调整堆上限与空闲回收时间，默认空闲 180 秒退出。"
             ),
             p(
                 "只想启动一次时关闭监听。终端的资源就绪时间与页面发出 `window.ktpaneReady` 的时间分别记录，均不能直接当作按键响应时间。"
@@ -606,7 +615,7 @@ def cli(pages):
             "upgrade",
             "[--dry-run]",
             "比较锁文件、本地文件和当前 CLI，列出保留与更新的路径。",
-            "没有 ktpane.lock、尝试降级或两边都改过同一文件时停止。先恢复原始基准再比较。",
+            "没有 ktpane.lock、快照未知、尝试降级或两边都改过同一文件时停止。先恢复原始基准再比较。",
         ),
         (
             "clean",
@@ -620,8 +629,8 @@ def cli(pages):
             "doctor",
             "诊断环境",
             "doctor",
-            "无专用参数",
-            "输出平台与工具版本、错误及警告计数。在项目内追加模块和权限检查。",
+            "[--build]",
+            "输出工具版本、错误及警告计数。在工程内核对模块、框架快照和关闭权限。--build 还检查打包配置，启用打包时要求兼容的工具。",
             "工具缺失或版本过低时返回错误。修复 PATH 或切换工具链后重试。",
         ),
         (
@@ -644,9 +653,9 @@ def cli(pages):
             "dev",
             "运行桌面窗口",
             "dev",
-            "[--no-watch]",
-            "启动宿主并监听修改。--no-watch 只编译启动一次。",
-            "首次 Rust 构建失败时检查原生工具链。运行中的原生修改失败后修复并再次保存。",
+            "[--fast | --no-watch]",
+            "启动宿主并监听修改。--fast 复用 Kotlin 编译器，--no-watch 只编译启动一次。两个选项互斥。",
+            "编译器进程异常时自动回退，源码出错时保留上次页面。首次 Rust 构建失败时检查原生工具链。",
         ),
         (
             "build",
@@ -666,8 +675,11 @@ def cli(pages):
                 "执行方式", ("预检", code(command + " --dry-run")), ("应用变更", code(command))
             )
         elif name in ("dev", "build"):
-            opt = "--no-watch" if name == "dev" else "--no-bundle"
-            control = options("运行参数", ("默认", code(command)), (opt, code(command + " " + opt)))
+            flags = ["--fast", "--no-watch"] if name == "dev" else ["--no-bundle"]
+            control = options(
+                "运行参数", ("默认", code(command)),
+                *((opt, code(command + " " + opt)) for opt in flags),
+            )
         parts.append(
             sec(
                 name,
@@ -778,6 +790,8 @@ def delivery(pages):
         sec(
             "target",
             "选择构建目标",
+            code("ktpane doctor --build"),
+            p("先核对当前项目的打包配置和工具。预检不编译工程，也不验证签名。"),
             '<div class="kg-controls">'
             + env_choice()
             + select("bundle", "输出", [("yes", "应用与打包产物"), ("no", "仅可执行文件")])
@@ -837,9 +851,9 @@ def delivery(pages):
                         "使用新版 CLI 比较 ktpane.lock、本地文件和内置源码。新增文件标记 +，更新标记 ~。确认后执行正式命令。"
                     )
                     + disclosure(
-                        "查看 0.1.0 升到 1.0.0 的差异示例",
+                        "查看原始 1.0.0 升到 alpha 的差异示例",
                         code(
-                            "KtPane 0.1.0 → 1.0.0\n~ web-static/ktpane.mjs\n~ ktpane.lock\nDry run. No files written.",
+                            f"KtPane 1.0.0 → {VERSION}\n~ webApp/src/Main.kt\n+ webApp/composeResources/files/OFL-emoji.txt\n+ webApp/composeResources/files/noto-emoji.woff2\n~ web-static/ktpane.mjs\n~ ktpane.lock\nDry run. No files written.",
                             "输出示意 · 节选",
                         ),
                     )
@@ -875,6 +889,10 @@ def delivery(pages):
                     "App.kt、应用标识、窗口设置、权限、Kotlin 包装脚本与页面布局",
                     "原样保留。应用从 0.1.0 独立编号，模板后续修改需要手工合并。",
                 ),
+                (
+                    "所选模块下的三份字体、三份 OFL 许可和预载入口",
+                    "补齐资源，同名异内容先处理冲突。只迁移内容完全匹配旧模板的 Main.kt。自定义入口请对照新模板接入预载。",
+                ),
                 ("本地与框架对同一文件都有不同修改", "写入前停止，先人工对照。"),
             ),
         ),
@@ -890,7 +908,7 @@ def delivery(pages):
             ),
             note(
                 "保留 ktpane.lock",
-                "不要删除或伪造框架基准。缺少原始锁文件时，可用新 CLI 创建独立项目再迁移应用。upgrade 拒绝降级。",
+                "同版本不同快照、来源未知或回退版本时会停止。不要编辑锁文件绕过检查。缺少原始锁文件时，可用新 CLI 创建独立项目再迁移应用。",
             ),
             links(("/docs/architecture/", "工程结构"), ("/sdk/custom-commands/", "保留自定义命令")),
         ),
@@ -1000,7 +1018,7 @@ def templates(pages):
         pages,
         "/templates/",
         "模板概览",
-        "选择一套能独立构建的工程。从简单窗口到完整编辑器，四套模板共用 Compose Web/Wasm、KtPane UI 和 Tauri 2。",
+        "从空白应用、Studio 工作区或 Notes 文本编辑器起步。想试用组件可以直接浏览官网，离线复测时再创建 Showcase。",
         sec(
             "create",
             "生成创建命令",
@@ -1021,18 +1039,26 @@ def templates(pages):
         sec(
             "starters",
             "比较启动工程",
-            cards([(f"/templates/{key}/", title, desc) for key, (_, title, desc) in TEMPLATES.items()]),
+            cards([
+                (f"/templates/{key}/", title, desc)
+                for key, (_, title, desc) in TEMPLATES.items() if key != "showcase"
+            ]),
             table(
                 ("模板", "浏览器预览", "本地主窗口权限"),
                 ("`minimal`", "输入标题并查看无宿主提示", "窗口和事件"),
                 ("`desktop`", "拖动工作区，切换主题和字号", "窗口和事件"),
                 ("`editor`", "编辑草稿和选区", "窗口、事件与 documents"),
-                ("`showcase`", f"试用 {count} 个控件与示例", "窗口和事件"),
             ),
             p(
-                "四套工程的应用入口均为 `webApp/src/App.kt`。官网可直接运行组件工作台，其余应用可在本机用 ktpane preview 体验，系统功能使用 ktpane dev。"
+                "工程入口均为 `webApp/src/App.kt`。在本机用 ktpane preview 体验界面，系统功能使用 ktpane dev。"
             ),
-            links(("/showcase/", "打开完整工作台"), ACCESS),
+            links(("/components/", "浏览组件与用法"), ACCESS),
+        ),
+        sec(
+            "offline",
+            "可选的离线示例",
+            p(f"Showcase 包含 {count} 个组件的综合示例，启用窗口和事件权限。需要在目标系统复测 WebView 行为时，可用 `--template showcase` 建立本地对照。"),
+            links(("/templates/showcase/", "创建离线 Showcase")),
         ),
     )
 
@@ -1078,13 +1104,13 @@ def templates(pages):
         ),
         "showcase": (
             f"体验 {count} 个组件",
-            links(("/showcase/", "直接打开 Compose 工作台"))
+            links(("/components/", "在官网查找组件与代码"))
             + checks(
                 "搜索 PaneButton，切换网格与列表，进入详情。",
                 "点击主按钮，切换启用状态。展开导入并复制 Kotlin 用法。",
                 "切换到分栏页，改变窗口宽度并观察布局。",
             ),
-            "官网工作台使用同一套 Showcase 组件目录，支持独立查看和嵌入。生成的桌面工程包含目录、示例源文件与本地宿主。修改示例时同时查看 webApp/src/ 下的 ExamplePage.kt 和各组 Examples.kt。",
+            "官网目录提供综合示例、最小用法和分场景代码。Showcase 只包含综合示例，供离线演示和桌面回归，对应官网每个组件的首个预览。修改示例时同时查看 webApp/src/ 下的 ExamplePage.kt 和各组 Examples.kt。",
             [("/components/", "浏览组件"), ("/layouts/split/", "双栏布局")],
         ),
     }
@@ -1404,7 +1430,7 @@ def native(pages):
             "close",
             "在关闭前保护草稿",
             p(
-                "close() 发起可拦截的请求。注册 onCloseRequested 后，先提示用户。取消时继续编辑，保存成功或明确放弃后再调用 destroy()。回调中再次调用 close() 会重复触发请求。"
+                "close() 发起可拦截的请求。用 watchCloseRequests 确认监听成功后再依赖关闭保护。监听失败时应提示用户手动保存并检查权限。取消时继续编辑，保存成功或明确放弃后再调用 destroy()。回调中再次调用 close() 会重复触发请求。"
             ),
             links(("/blocks/unsaved-changes/", "未保存确认"), ("/sdk/events/", "监听与取消"), RESULTS),
         ),
@@ -1636,20 +1662,22 @@ def interactions(pages):
                 "拦截原生关闭请求",
                 code(
                     """import androidx.compose.runtime.*
+import dev.ktpane.sdk.DesktopResult
 import dev.ktpane.sdk.KtPane
 
 @Composable
-fun ConfirmClose(askUser: () -> Unit) {
+fun ConfirmClose(onStatus: (DesktopResult<Unit>) -> Unit, askUser: () -> Unit) {
+    val status by rememberUpdatedState(onStatus)
     val latest by rememberUpdatedState(askUser)
     DisposableEffect(Unit) {
-        val stop = KtPane.window.onCloseRequested { latest() }
+        val stop = KtPane.window.watchCloseRequests({ status(it) }) { latest() }
         onDispose { stop() }
     }
 }""",
                     "Kotlin",
                 )
                 + p(
-                    "用户取消时无需再次请求关闭。确认后从协程调用 KtPane.window.destroy()。强制结束进程或页面重载时可能没有关闭事件。"
+                    "旧入口 `onCloseRequested` 仍可用。新入口的 onStatus 会报告监听成功、未授权或失败，浏览器中返回 Unavailable。监听成功并不意味着有销毁权限。用户取消时保留草稿，保存成功或明确放弃后再从协程调用 KtPane.window.destroy() 并检查结果。"
                 ),
             ),
         ),

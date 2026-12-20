@@ -1,7 +1,11 @@
 mod assets;
 mod bundle;
+mod capabilities;
 mod changes;
 mod doctor;
+mod examples;
+mod fast;
+mod fonts;
 mod init;
 mod project;
 mod scaffold;
@@ -12,7 +16,7 @@ use clap::{Parser, Subcommand};
 
 use anyhow::{Context, Result, ensure};
 use std::{
-    env, fs,
+    env,
     path::{Path, PathBuf},
     process::{Command, ExitCode},
     time::Instant,
@@ -78,13 +82,20 @@ enum Action {
         dry_run: bool,
     },
     /// Check project structure and tools without running the Kotlin wrapper.
-    Doctor,
+    Doctor {
+        /// Require compatible Tauri bundling tools when packaging is enabled.
+        #[arg(long)]
+        build: bool,
+    },
     /// Compile and stage the debug frontend in build/ktpane/web.
     Web,
     /// Serve the app in a browser with automatic refresh and no desktop capabilities.
     Preview,
     /// Launch and watch the app. Frontend refresh resets in-memory state.
     Dev {
+        /// Reuse a bounded Kotlin/Wasm compiler for app edits, with standard build fallback.
+        #[arg(long, conflicts_with = "no_watch")]
+        fast: bool,
         /// Build once. Restart manually after edits.
         #[arg(long)]
         no_watch: bool,
@@ -136,7 +147,7 @@ fn run() -> Result<()> {
     let root = root
         .canonicalize()
         .with_context(|| format!("cannot open {}", root.display()))?;
-    if matches!(action, Action::Doctor) {
+    if let Action::Doctor { build } = action {
         let in_project = explicit
             || [
                 "project.yaml",
@@ -149,7 +160,7 @@ fn run() -> Result<()> {
         if in_project {
             println!("Project  {}", root.display());
         }
-        return doctor::run(in_project.then_some(&root));
+        return doctor::run(in_project.then_some(&root), build);
     }
     println!("Project  {}", root.display());
     if let Action::Init {
@@ -182,38 +193,52 @@ fn run() -> Result<()> {
 
     let _lock = assets::lock(&root)?;
     match action {
-        Action::Preview => return watch::preview(&root),
-        Action::Dev { no_watch: false } => return watch::run(&root),
-        _ => (),
-    }
-    let release = matches!(action, Action::Build { .. });
-    compile_web(&root, release)?;
-    assets::publish(&root, release, || match action {
-        Action::Web => Ok(()),
-        Action::Build { no_bundle } => build_host(&root, !no_bundle),
-        Action::Dev { .. } => {
-            println!("Launching once. Quit and run ktpane dev again after edits.");
-            let result = cargo(&root, "run")
-                .status()
-                .context("cannot start cargo run")?;
-            ensure!(result.success(), "desktop host exited with {result}");
-            Ok(())
+        Action::Preview => watch::preview(&root),
+        Action::Web => {
+            compile_web(&root, false)?;
+            assets::publish(&root, || Ok(()))
+        }
+        Action::Dev { no_watch, fast } => {
+            let config = project::tauri_config(&root)?;
+            project::check_host_frontend(&root, &config)?;
+            if !no_watch {
+                return watch::run(&root, fast);
+            }
+            compile_web(&root, false)?;
+            assets::publish(&root, || {
+                project::verify_config(&root, &config)?;
+                println!("Launching once. Quit and run ktpane dev again after edits.");
+                let result = cargo(&root, "run")
+                    .status()
+                    .context("cannot start cargo run")?;
+                ensure!(result.success(), "desktop host exited with {result}");
+                Ok(())
+            })
+        }
+        Action::Build { no_bundle } => {
+            let config = project::tauri_config(&root)?;
+            project::check_host_frontend(&root, &config)?;
+            let package = !no_bundle && project::bundle_active(&config)?;
+            if package {
+                println!("Tauri CLI  {}", bundle::probe(true)?);
+            }
+            compile_web(&root, true)?;
+            assets::publish_release(&root, |verify| build_host(&root, &config, package, verify))
         }
         Action::Init { .. }
         | Action::Clean { .. }
         | Action::Upgrade { .. }
         | Action::Add { .. }
-        | Action::Preview
-        | Action::Doctor
+        | Action::Doctor { .. }
         | Action::New { .. } => unreachable!(),
-    })
+    }
 }
 
 fn check_project(root: &Path, action: &Action) -> Result<()> {
     let module = format!("{}/module.yaml", project::web_module(root)?);
     let mut files = vec!["project.yaml", WRAPPER, &module];
     if !matches!(action, Action::Web | Action::Preview) {
-        files.extend(["src-tauri/Cargo.toml", "src-tauri/tauri.conf.json"]);
+        files.extend(["src-tauri/Cargo.toml", project::TAURI_CONFIG]);
     }
     let missing: Vec<_> = files
         .into_iter()
@@ -307,7 +332,13 @@ fn desktop_binary(messages: impl std::io::BufRead) -> Result<PathBuf> {
     Ok(path)
 }
 
-fn build_host(root: &Path, package: bool) -> Result<()> {
+fn build_host(
+    root: &Path,
+    config: &serde_json::Value,
+    package: bool,
+    verify: &dyn Fn() -> Result<()>,
+) -> Result<()> {
+    project::verify_config(root, config)?;
     // Use Cargo's artifact path even when the user has customized target-dir or the target triple.
     let output = cargo(root, "build")
         .args(["--release", "--message-format=json-render-diagnostics"])
@@ -320,13 +351,13 @@ fn build_host(root: &Path, package: bool) -> Result<()> {
         output.status
     );
     let executable = desktop_binary(output.stdout.as_slice())?;
-    let host = fs::read(root.join("src-tauri/tauri.conf.json"))?;
-    let cfg: serde_json::Value =
-        serde_json::from_slice(&host).context("invalid tauri.conf.json")?;
-    if package && cfg["bundle"]["active"].as_bool().unwrap_or(false) {
-        bundle::bundle(root, &executable)?;
+    project::verify_config(root, config)?;
+    let triple = bundle::target_triple(&executable)?;
+    if package {
+        bundle::bundle(root, &executable, config, triple, verify)?;
         println!("Release binary  {}", executable.display());
     } else {
+        verify()?;
         println!("Release binary  {} (no installer)", executable.display());
     }
     Ok(())

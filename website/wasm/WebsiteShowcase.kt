@@ -52,6 +52,23 @@ private fun observeTheme(update: (String, String, String, String) -> Unit): Unit
 private fun reportWidth(width: Double): Unit =
     js("window.ktpanePreviewWidth = width")
 
+// This is called inside the executed branch, never inferred from the URL.
+private fun reportSample(component: String, sample: String, digest: String, version: String, source: String): Unit =
+    js("window.ktpanePreview = { component, sample, digest, version, source }")
+
+@Composable
+internal fun PreviewIdentity(component: String, sample: String, digest: String) {
+    SideEffect { reportSample(component, sample, digest, previewVersion, previewSource) }
+}
+
+private fun reportMissing(): Unit = js("window.ktpanePreviewError = 'unknown-preview'")
+
+@Composable
+internal fun MissingPreview() {
+    SideEffect { reportMissing() }
+    PaneText("未找到这个示例，请检查组件名和示例编号。", color = LocalPaneColors.current.danger)
+}
+
 // Measure the inner content, never the iframe itself. Resizing the host must not
 // feed the old viewport height back into its own intrinsic measurement.
 private fun reportHeight(height: Double): Unit = js("""
@@ -67,7 +84,8 @@ private fun reportHeight(height: Double): Unit = js("""
 @Composable
 internal fun WebsiteShowcase(dark: Boolean, catalog: List<Control>, full: @Composable () -> Unit) {
     val embedded = remember { query("embed") == "1" }
-    val item = remember { catalog.find { it.name == query("component") } }
+    val component = remember { query("component") }
+    val item = remember { catalog.find { it.name == component } }
     val recipe = remember { query("recipe") }
     val sample = remember { query("sample") }
     val still = remember { query("still") == "1" }
@@ -94,7 +112,7 @@ internal fun WebsiteShowcase(dark: Boolean, catalog: List<Control>, full: @Compo
     }
     PaneStyle(metrics) {
         PaneTheme(dark = mode, colors = colors) {
-            if (!embedded || (item == null && recipe.isEmpty())) {
+            if (!embedded) {
                 full()
             } else {
                 val wide = recipe.isNotEmpty() || item?.group in listOf("Panel", "Layout", "Chart", "Plot", "Visual") ||
@@ -110,9 +128,11 @@ internal fun WebsiteShowcase(dark: Boolean, catalog: List<Control>, full: @Compo
                         Box(Modifier.onSizeChanged {
                             reportHeight((it.height / density + padding.value * 2).toDouble())
                         }, contentAlignment = Alignment.Center) {
-                            if (still && item?.name == "PaneLiveLineChart" && sample.isEmpty()) {
-                                PaneLiveLineChartExample(simulate = false)
-                            } else if (item != null) WebsiteSample(item, sample) else WebsiteRecipe(recipe)
+                            when {
+                                item != null && recipe.isEmpty() -> WebsiteSample(item, sample, still)
+                                component.isEmpty() && recipe.isNotEmpty() && sample.isEmpty() -> WebsiteRecipe(recipe)
+                                else -> MissingPreview()
+                            }
                         }
                     }
                 }

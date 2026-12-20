@@ -154,3 +154,58 @@ fn missing_tool_broken_sdk_and_invalid_permission_scope_fail_with_guidance() {
     fs::remove_file(app.join("ktpane-sdk/module.yaml")).unwrap();
     assert!(report(f.doctor().output().unwrap(), false).contains("missing ktpane-sdk"));
 }
+
+#[test]
+fn fonts_distinguish_missing_files_licenses_and_a_custom_resolver() {
+    let f = Fixture::new();
+    let app = f.app();
+    let files = app.join("webApp/composeResources/files");
+    let font = files.join("noto-emoji.woff2");
+    let license = files.join("OFL-symbols.txt");
+    let entry = app.join("webApp/src/Main.kt");
+    let original = fs::read(&font).unwrap();
+    fs::remove_file(&font).unwrap();
+    fs::remove_file(&license).unwrap();
+    let text = report(f.doctor().output().unwrap(), false);
+    assert!(text.contains("missing font webApp/composeResources/files/noto-emoji.woff2"));
+    assert!(text.contains("missing font license webApp/composeResources/files/OFL-symbols.txt"));
+    for preview in [true, false] {
+        let mut cmd = f.cli();
+        cmd.args(["upgrade", "--project", "sample"]);
+        if preview {
+            cmd.arg("--dry-run");
+        }
+        report(cmd.output().unwrap(), true);
+        assert_eq!(font.exists(), !preview);
+        assert_eq!(license.exists(), !preview);
+    }
+    assert_eq!(fs::read(&font).unwrap(), original);
+    assert!(report(f.doctor().output().unwrap(), true).contains("offline template preload"));
+    fs::write(&entry, "fun main() = App()").unwrap();
+    assert!(report(f.doctor().output().unwrap(), true).contains("no template font preload"));
+    fs::write(&entry, "fun main() = start(customFontFamily)").unwrap();
+    assert!(report(f.doctor().output().unwrap(), true).contains("custom font setup"));
+    assert!(!app.join("wrapper-was-run").exists());
+}
+
+#[test]
+fn close_guard_advisories_distinguish_missing_grants_and_denials() {
+    let f = Fixture::new();
+    let app = f.app();
+    let path = app.join("src-tauri/capabilities/main.json");
+    let mut json: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    let list = json["permissions"].as_array_mut().unwrap();
+    list.retain(|v| v != "core:event:allow-listen" && v != "core:window:allow-destroy");
+    list.push("core:event:deny-unlisten".into());
+    fs::write(&path, json.to_string()).unwrap();
+    let text = report(f.doctor().output().unwrap(), true);
+    for expected in [
+        "core:event:allow-listen",
+        "core:window:allow-destroy",
+        "explicit core:event:deny-unlisten",
+    ] {
+        assert!(text.contains(expected), "{text}");
+    }
+    assert_eq!(text.matches("Close protection:").count(), 3);
+    assert_eq!(fs::read_to_string(path).unwrap(), json.to_string());
+}

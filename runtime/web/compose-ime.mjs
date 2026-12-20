@@ -2,33 +2,82 @@ const selectionImport = "androidx.compose.ui.platform.setBaseAndExtent_$external
 const rangesImport = "androidx.compose.ui.platform.getTargetRanges_$external_fun";
 const frameImport = "org.w3c.dom.requestAnimationFrame_$external_fun";
 
+// Composition events cross a shadow boundary. A blur between the field and
+// its canvas does not, so observe the end of the session on the target itself.
+function trackComposition(app) {
+  let composing = null;
+  function finish() {
+    composing?.removeEventListener("compositionend", finish, true);
+    composing?.removeEventListener("blur", finish, true);
+    composing = null;
+  }
+  app.addEventListener("compositionstart", event => {
+    const field = event.composedPath()[0];
+    if (!field?.addEventListener || field === composing) return;
+    finish();
+    composing = field;
+    field.addEventListener("compositionend", finish, true);
+    field.addEventListener("blur", finish, true);
+  }, true);
+  app.defaultView?.addEventListener("blur", finish);
+  return {
+    get target() {
+      if (composing?.isConnected === false) finish();
+      return composing;
+    },
+    get composing() { return !!this.target; },
+  };
+}
+
+// Pointer down precedes the canvas taking focus. Preserve the exact element
+// for this gesture, including when several Compose views share one page.
+export function trackInput(doc) {
+  const input = trackComposition(doc);
+  const view = doc.defaultView;
+  let pending = null;
+  function clear() { pending = null; }
+  doc.addEventListener("pointerdown", event => {
+    clear();
+    const canvas = event.composedPath()[0];
+    if (canvas?.tagName !== "CANVAS" || event.button !== 0) return;
+    const root = canvas.getRootNode();
+    const field = root.activeElement;
+    if (root.host && field?.matches(".compose-backing-field")) {
+      pending = { canvas, root, field };
+    }
+  }, true);
+  doc.addEventListener("pointercancel", clear, true);
+  view.addEventListener("blur", clear);
+  input.restoreCaret = () => {
+    const gesture = pending;
+    if (!gesture || gesture.scheduled) return;
+    gesture.scheduled = true; // Older apps also call this from onDragFinished.
+    view.requestAnimationFrame(() => {
+      if (gesture !== pending) return;
+      clear();
+      const { field, canvas, root } = gesture;
+      if (!input.composing && field.isConnected && field.getRootNode() === root &&
+          root.activeElement === canvas && doc.hasFocus()) {
+        field.focus({ preventScroll: true });
+      }
+    });
+  };
+  return input;
+}
+
 // CMP 1.13.0 restores the DOM selection after focus(), even during preedit.
 // In WKWebView that write ends the composition with an empty string. Wrap
 // only Compose's Wasm import, leaving the browser's Selection API untouched.
-export function protectComposition(importObject, app) {
+export function protectComposition(importObject, app, input = trackComposition(app)) {
   const setSelection = importObject.js_code?.[selectionImport];
   if (typeof setSelection !== "function") {
     console.warn("KtPane 未找到 Compose 选区接口，请检查工具链版本和中文组词。");
     return;
   }
 
-  let composing = null;
-  app.addEventListener("compositionstart", event => {
-    // The visible canvas and its backing field live in an open shadow root.
-    const field = event.composedPath()[0];
-    if (!field?.matches?.(".compose-backing-field") || field === composing) return;
-    composing = field;
-    function finish() {
-      if (composing === field) composing = null;
-      field.removeEventListener("compositionend", finish, true);
-      field.removeEventListener("blur", finish, true);
-    }
-    field.addEventListener("compositionend", finish, true);
-    field.addEventListener("blur", finish, true);
-  }, true);
-
   importObject.js_code[selectionImport] = (selection, anchor, start, focus, end) => {
-    if (composing?.contains(anchor) && composing.contains(focus)) return;
+    const composing = input.target;
+    if (composing?.matches?.(".compose-backing-field") && composing.contains(anchor) && composing.contains(focus)) return;
     return setSelection(selection, anchor, start, focus, end);
   };
 }

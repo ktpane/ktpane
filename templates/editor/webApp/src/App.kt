@@ -46,6 +46,7 @@ private class Notebook(private val scope: CoroutineScope, restored: Map<String, 
     var busy by mutableStateOf(false)
         private set
     var issue by mutableStateOf<String?>(null)
+    var closeWarning by mutableStateOf<String?>(null)
     val focus = FocusRequester()
     var fontSize by mutableIntStateOf(restored["fontSize"]?.toIntOrNull()
         ?.takeIf { it in 12..32 && it % 2 == 0 } ?: 18)
@@ -162,7 +163,13 @@ fun App() {
         if (KtPane.isDesktop) KtPane.window.setTitle(title)
     }
     DisposableEffect(note) {
-        val stop = KtPane.window.onCloseRequested { note.request(Action.Close) }
+        val stop = KtPane.window.watchCloseRequests(onStatus = { result ->
+            note.closeWarning = when (result) {
+                is DesktopResult.Ok, DesktopResult.Unavailable -> null
+                DesktopResult.Denied -> "没有监听关闭窗口的权限。请在退出前另存文稿。"
+                else -> "关闭保护未启用。请在退出前另存文稿。"
+            }
+        }) { note.request(Action.Close) }
         onDispose { stop() }
     }
     PaneTheme(dark) {
@@ -176,7 +183,6 @@ fun App() {
                 Issue(note)
                 PaneScaffold(Modifier.weight(1f).fillMaxWidth().padding(start = gutter, end = gutter, top = gutter),
                     widths = widths,
-                    onResizeFinished = { restorePaneCaret() },
                     navigation = { Outline(note) },
                     rail = {
                         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -223,12 +229,14 @@ private fun Toolbar(note: Notebook, compact: Boolean, dark: Boolean, toggleTheme
 
 @Composable
 private fun Issue(note: Notebook) {
-    val message = note.issue ?: return
+    val message = note.issue ?: note.closeWarning ?: return
     val colors = LocalPaneColors.current
     Row(Modifier.fillMaxWidth().background(colors.danger.copy(alpha = .1f)).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically) {
         PaneText(message, Modifier.weight(1f), color = colors.danger, maxLines = 2)
-        PaneButton("关闭", style = PaneButtonStyle.Quiet) { note.issue = null }
+        if (note.issue != null) {
+            PaneButton("关闭", style = PaneButtonStyle.Quiet) { note.issue = null }
+        }
     }
 }
 
