@@ -24,6 +24,7 @@ internal fun StudioInbox(c: ChatSession, scope: CoroutineScope) {
         scope.launch {
             try {
                 host.merge(studioReceipts())
+                restoreStudioRuns(listOf(c))
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -43,7 +44,7 @@ internal fun StudioInbox(c: ChatSession, scope: CoroutineScope) {
         PaneButton("完成", onClick = close)
     }) {
         PaneText("Notes  /  ${c.title}", weight = FontWeight.Medium)
-        PaneText("由 Rust 保存在本机。只读取示例工作区的指定文件，模型与权限仅记录选项。请勿填写敏感信息。",
+        PaneText("记录仅在本机明文保存。模型指回环测试路由，权限选项只作记录。仅允许示例文件，禁止执行工具。",
             Modifier.padding(vertical = 8.dp), color = colors.muted, size = 13.sp)
         PaneText("下一条消息", size = 13.sp, color = colors.muted)
         PaneRadioGroup(listOf("正常", "延迟 3 秒", "拒收一次"), host.mode, Modifier.padding(vertical = 8.dp)) {
@@ -70,6 +71,7 @@ internal fun StudioInbox(c: ChatSession, scope: CoroutineScope) {
                 }
             }
             PaneText("收件 #${row.sequence}    ·    ${index + 1} / ${host.items.size}", weight = FontWeight.Medium)
+            c.harness.runs[row.sequence]?.let { StudioRunDetails(it) }
             SelectionContainer {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     PaneText("${request.session}  ·  修订 ${doc.revision}  ·  选区 ${doc.selection.start}–${doc.selection.end}",

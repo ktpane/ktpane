@@ -4,6 +4,8 @@ const players = $$(".viewer");
 // Keep space for floating panels, which Compose measures outside the normal flow.
 const overlayHeights = {
   PaneAvatarGroup: 352,
+  PaneComposer: 400, PaneHoverCard: 300,
+  PaneMediaGallery: 312, PaneImageViewer: 328, PaneVideoPreview: 336,
   PaneCommand: 440, PaneCommandDock: 364, PaneMenu: 310, PanePopover: 300,
   PaneAlertDialog: 312, PaneDialog: 340, PaneDrawer: 336, PaneFeedback: 370,
   PaneContextMenu: 320, PaneMenubar: 340, PaneSelect: 310, PaneCombobox: 360,

@@ -68,7 +68,7 @@ python3 -B website/deploy.py verify --url http://127.0.0.1:60605
 | 路径 | 二级页面 | 可以尝试 |
 | --- | ---: | --- |
 | `/docs/` | 11 | 按系统查看环境与创建命令、浏览项目结构、比较中文输入、查询组件对照表 |
-| `/components/` | 162 | 检索中英文名称、目录试用、切换场景、查看 Kotlin 源码及参数默认值 |
+| `/components/` | 169 | 检索中英文名称、目录试用、切换场景、查看 Kotlin 源码及参数默认值 |
 | `/layouts/` | 7 | 输入容器宽度、检查临界值、调整预览比例、拖动分栏和复制实验链接 |
 | `/blocks/` | 6 | 操作文件工作区、编辑与预览、设置、退出确认、命令中心和数据看板，复制合并的 App.kt |
 | `/charts/` | 23 | 浏览数据状态、交互图形和自定义图层，核对读数与数据表 |
@@ -76,7 +76,7 @@ python3 -B website/deploy.py verify --url http://127.0.0.1:60605
 | `/templates/` | 4 | 比较三种应用模板、创建离线 Showcase、检查项目名称与应用标识 |
 | `/sdk/` | 10 | 预览 Tauri 权限变化、对照浏览器行为和桌面调用、检查快捷键 |
 
-`/docs/component-map/` 以 [PanelUI Web](https://panelui.dev/docs/web/components) 的 72 个通用组件、21 个图表，以及 [shadcn/ui](https://ui.shadcn.com/docs/components) 的 66 个目录条目为参照。这 159 条映射去重后指向 126 个 KtPane 组件。KtPane 目录另有 36 个组件，覆盖更多桌面编辑、布局和展示场景。这里只按用途建立索引，组件的可用参数和状态见 Kotlin 详情。移动端专用目录不计入桌面 Web 的覆盖范围。
+`/docs/component-map/` 以 [PanelUI Web](https://panelui.dev/docs/web/components) 的 72 个通用组件、21 个图表，以及 [shadcn/ui](https://ui.shadcn.com/docs/components) 的 66 个目录条目为参照。这 159 条映射去重后指向 126 个 KtPane 组件。KtPane 目录另有 43 个组件，覆盖更多桌面编辑、布局和展示场景。这里只按用途建立索引，组件的可用参数和状态见 Kotlin 详情。移动端专用目录不计入桌面 Web 的覆盖范围。
 
 ## 页面与数据
 
@@ -88,7 +88,7 @@ python3 -B website/deploy.py verify --url http://127.0.0.1:60605
 | `/showcase/` | 兼容原有工作台和官网内嵌预览。嵌入参数见 [Wasm 说明](wasm/README.md) |
 | `/examples/` | 旧链接跳转到 `/templates/` |
 
-首页组件墙使用 HTML、CSS、JavaScript。目录中 162 张卡片全部由对应的 Compose 示例生成。页面按滚动位置加载静态缩略图，点图片或「试用」启动同一个示例，点标题进入详情页。任务、统计、文件、日历与通知使用本地演示数据，操作不会发布内容或改动真实文件。主题使用浏览器本地存储。
+首页组件墙使用 HTML、CSS、JavaScript。目录中 169 张卡片全部由对应的 Compose 示例生成。页面按滚动位置加载静态缩略图，点图片或「试用」启动同一个示例，点标题进入详情页。任务、统计、文件、日历与通知使用本地演示数据，操作不会发布内容或改动真实文件。主题使用浏览器本地存储。
 
 工作区、目录试用和详情页预览由 Compose Wasm 绘制。滚动到示例附近时按需启动，切换主题时保留当前实例的状态。滚动到较远位置或重置示例后，实例会被释放，内存状态也会清空。
 
@@ -97,6 +97,7 @@ python3 -B website/deploy.py verify --url http://127.0.0.1:60605
 - 修改站点样式、脚本或页面结构后，执行 `python3 website/build.py` 和 `python3 website/check.py`，刷新页面即可。
 - `data/*.json` 按 Kotlin 组件名存储使用说明、参数、最简用法和场景示例。修改示例代码或顺序时先重新执行 `python3 website/wasm/build.py`，再生成和检查页面。新增组件时还要更新 `build.py` 的分类、目录数量检查和对应的缩略图。
 - 完整交互示例读取 `templates/showcase/webApp/src` 的 Kotlin 源码。修改示例或框架版本后先重建 Wasm，旧产物与新代码不一致会中止页面生成。API 从 `kotlin/ktpane-ui` 读取函数声明，每个重载单列参数表。网站专用的示例路由和主题适配只作用于构建副本。
+- 同一页中的独立变体用 `variantParams` 登记各自的函数名和参数说明。比如在头像页搜索 `PaneResourceAvatar` 可找到同名成员示例，API 区单列其 Kotlin 签名和默认值。
 - `target/website-wasm/` 存放临时工程和 Wasm 产物。完整静态目录位于 `target/website/`。使用根目录的 404 页面避免无效的脚本或 Wasm 地址回退到首页。
 - `website/check.py` 检查站内链接、搜索索引、页面锚点、示例编号、完整展示源码摘要、脚本语法和 Wasm 文件头。参见[示例来源与浏览器抽查](wasm/README.md#验证示例来源)。真实输入法和平台行为需要另外验证。
 
@@ -107,7 +108,7 @@ CLI 版本、Kotlin 输入、运行时、基础样式或目录顺序发生变化
 ```sh
 mkdir -p output/playwright/previews
 playwright-cli open http://127.0.0.1:60605/blocks/
-for i in {0..26}
+for i in {0..28}
 do
   playwright-cli goto "http://127.0.0.1:60605/blocks/?verify&sheets=$i"
   playwright-cli run-code --raw --filename website/wasm/catalog-sheets.mjs > "output/playwright/verify-$i.json"
@@ -118,7 +119,7 @@ playwright-cli run-code --filename tests/website-catalog.mjs
 playwright-cli close
 ```
 
-每张图片按搜索索引的组件顺序排六行，左右两列分别为浅色和深色。162 个组件、五个强调色共 135 张图，包含 1,620 种外观。脚本先测量真实内容高度，对较高示例加宽视口后等比缩放，再以两倍分辨率采集。拍摄时启用减少动效，实时曲线保持初值。点击试用后按可用空间重新布局并恢复正常交互。
+每张图片按搜索索引的组件顺序排六行，左右两列分别为浅色和深色。169 个组件、五个强调色共 145 张图，包含 1,690 种外观。脚本先测量真实内容高度，对较高示例加宽视口后等比缩放，再以两倍分辨率采集。拍摄时启用减少动效，实时曲线保持初值。点击试用后按可用空间重新布局并恢复正常交互。
 
 若像素差异集中在等比缩放后的文字或线条边缘，先核对浏览器。macOS 上用 Playwright 自带的 Chromium Headless Shell 与本机 Chrome 采集同一个 Wasm 示例时，部分缩放结果的像素不同。请先用 Chrome 复核对应分组，保留原比较阈值。
 
@@ -131,13 +132,15 @@ playwright-cli close
 | 测试脚本 | 范围 |
 | --- | --- |
 | `tests/catalog-preview.mjs` | 对照官网和离线示例的复制结果，检查九个配方、源码摘要、版本不匹配与无效组合 |
-| `tests/website-catalog.mjs` | 逐一核对 162 张图片的定位、明暗主题、宽窄屏布局和详情链接，打开七个组件的真实试用并关闭 |
+| `tests/website-content.mjs` | 操作同名引用、后置定义、逐条显示媒体、图片集翻页和失败恢复、图片切换和放大、MP4 播放与失败恢复、双片循环与切换播放、完整 Emoji 索引。浏览器需支持随包 MP4。 |
+| `tests/website-catalog.mjs` | 逐一核对 169 张图片的定位、明暗主题、宽窄屏布局和详情链接，打开九个组件的真实试用并关闭 |
 | `tests/website-alignment.mjs` | 在 1、1.25、1.5、2 倍像素密度下测量标签关闭图标和单选圆点的像素中心 |
 | `tests/website-overlays.mjs` | 左右抽屉进出与中断、减少动效、长列表与固定操作栏、键盘焦点恢复和其他弹层 |
 | `tests/website-spatial.mjs` | 采集画布高亮的离开、重新进入与衰减，以及地球跨经线旋转、拖动和中断 |
 | `tests/website-orbs.mjs` | 检查粒子形态、渲染样式、切换过程、暂停和减少动效 |
 | `tests/website-resize.mjs` | Chromium 合成帧检查。在普通动效和减少动效下反复展开和收起数据表，核对画布像素高度并检查标题区域的空白帧 |
 | `tests/website-display.mjs` | 头像组成员选择、筛选标签禁用、指标单位与变化、分步导出与错误恢复、循环和竖向轮播、自动播放及从右向左阅读 |
+| `tests/website-avatars.mjs` | 同名头像、缺图和坏图回退、隐藏与恢复、提及候选的加载与引用、悬停预览和独立点击、横向单选卡片 |
 | `tests/website-journeys.mjs` | 八栏导航、对照表、模板命令、主题导出、SDK、输入对照、断点和移动菜单。在编辑器中连续十次切换代码和预览，检查实例保留与画布尺寸 |
 | `tests/website-controls.mjs` | 键鼠、原生选择、表单校验、列表、操作通知与图表等交互 |
 | `tests/website-blocks.mjs` | 六个区块的编辑、撤销、保存失败处理、导航、图表联动与断点切换 |

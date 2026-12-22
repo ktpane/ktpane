@@ -131,6 +131,14 @@ impl<'a> App<'a> {
                 name
             };
             let mut bytes = self.render(data);
+            if name == "src-tauri/tauri.conf.json" && matches!(self.template, Template::Showcase) {
+                bytes = std::str::from_utf8(&bytes)?
+                    .replace(
+                        "worker-src 'self' blob:",
+                        "worker-src 'self' blob:; media-src 'self' blob:",
+                    )
+                    .into_bytes();
+            }
             // A generated project may never go through a Git checkout.
             if name == "kotlin.bat" {
                 bytes = std::str::from_utf8(&bytes)?

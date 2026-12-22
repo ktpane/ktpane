@@ -15,6 +15,11 @@ RECIPE_NAMES = (
     "FileExplorer", "Preferences", "ThemeStudio", "UnsavedChanges",
 )
 VERSION = PACKAGE["version"]
+MEDIA = {
+    Path(entry).name: ROOT / entry.removeprefix("/")
+    for entry in PACKAGE["include"]
+    if entry.startswith("/templates/showcase/web-static/media/")
+}
 EXAMPLE_FILES = {
     Path(f).name
     for f in PACKAGE["include"]
@@ -238,13 +243,15 @@ def fingerprint(files):
 
 def source_id(project):
     inputs = dict(project)
+    for name, path in MEDIA.items():
+        inputs["media/" + name] = path.read_bytes()
     for name in (
-        "website/wasm/boot.mjs", "runtime/web/ktpane.mjs", "runtime/web/compose-ime.mjs",
+        "website/wasm/boot.mjs", "runtime/web/ktpane.mjs", "runtime/web/compose-ime.mjs", "runtime/web/media.mjs",
         "templates/base/web-static/index.html", "templates/base/web-static/ktpane.css",
     ):
         inputs[name] = (ROOT / name).read_bytes()
     return fingerprint(
-        (name, data if name.endswith(".woff2") else data.replace(b"\r\n", b"\n"))
+        (name, data if name.endswith((".woff2", ".jpg", ".mp4")) else data.replace(b"\r\n", b"\n"))
         for name, data in inputs.items()
     )
 

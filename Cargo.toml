@@ -1,6 +1,6 @@
 [package]
 name = "ktpane"
-version = "1.2.0-alpha.2"
+version = "1.2.0-alpha.3"
 edition = "2024"
 rust-version = "1.89"
 publish = false
@@ -38,6 +38,7 @@ include = [
     "/src/upgrade/ktpane-1.1.0-beta.3.json",
     "/src/upgrade/ktpane-1.1.0-rc.1.json",
     "/src/upgrade/ktpane-1.2.0-alpha.1.json",
+    "/src/upgrade/ktpane-1.2.0-alpha.2.json",
     "/src/upgrade/legacy/Cargo.toml.in",
     "/src/upgrade/legacy/Cargo.lock.in",
     "/src/upgrade/legacy/boot.mjs",
@@ -56,6 +57,8 @@ include = [
     "/kotlin/ktpane-sdk/src/dev/ktpane/sdk/Interactions.kt",
     "/kotlin/ktpane-sdk/src/dev/ktpane/sdk/KtPane.kt",
     "/kotlin/ktpane-sdk/src/dev/ktpane/sdk/Streams.kt",
+    "/kotlin/ktpane-sdk/src/dev/ktpane/sdk/HostStream.kt",
+    "/kotlin/ktpane-sdk/src/dev/ktpane/sdk/Resources.kt",
     "/kotlin/ktpane-sdk/tests/Bridge.kt",
     "/kotlin/ktpane-sdk/tests/bridge.mjs",
     "/kotlin/ktpane-ui/module.yaml",
@@ -63,6 +66,13 @@ include = [
     "/kotlin/ktpane-ui/src/dev/ktpane/ui/AdaptivePane.kt",
     "/kotlin/ktpane-ui/src/dev/ktpane/ui/AvatarGroup.kt",
     "/kotlin/ktpane-ui/src/dev/ktpane/ui/AsyncImage.kt",
+    "/kotlin/ktpane-ui/src/dev/ktpane/ui/ImageResources.kt",
+    "/kotlin/ktpane-ui/src/dev/ktpane/ui/LinkPreview.kt",
+    "/kotlin/ktpane-ui/src/dev/ktpane/ui/MediaGallery.kt",
+    "/kotlin/ktpane-ui/src/dev/ktpane/ui/VideoPreview.kt",
+    "/kotlin/ktpane-ui/src/dev/ktpane/ui/EmojiIndex.kt",
+    "/kotlin/ktpane-ui/src/dev/ktpane/ui/Markdown.kt",
+    "/kotlin/ktpane-ui/src/dev/ktpane/ui/RichText.kt",
     "/kotlin/ktpane-ui/src/dev/ktpane/ui/Carousel.kt",
     "/kotlin/ktpane-ui/src/dev/ktpane/ui/Charts.kt",
     "/kotlin/ktpane-ui/src/dev/ktpane/ui/Chip.kt",
@@ -96,6 +106,12 @@ include = [
     "/kotlin/ktpane-ui/src/dev/ktpane/ui/Visuals.kt",
     "/kotlin/ktpane-ui/src/dev/ktpane/ui/Workspace.kt",
     "/runtime/web/compose-ime.mjs",
+    "/runtime/web/media.mjs",
+    "/templates/showcase/web-static/media/0.jpg",
+    "/templates/showcase/web-static/media/1.jpg",
+    "/templates/showcase/web-static/media/2.jpg",
+    "/templates/showcase/web-static/media/clock.mp4",
+
     "/runtime/web/ktpane.mjs",
     "/templates/base/gitattributes",
     "/templates/base/gitignore",

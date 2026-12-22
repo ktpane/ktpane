@@ -25,6 +25,19 @@ class ReleaseAuditTests(unittest.TestCase):
         path.write_bytes(data)
         return path
 
+    def test_showcase_media_must_match_reviewed_samples(self):
+        for name in ("0.jpg", "1.jpg", "2.jpg", "clock.mp4"):
+            source = release.REPO / "templates/showcase/web-static/media" / name
+            path = self.write("showcase/media/" + name, source.read_bytes())
+            release.audit(self.root)
+            path.write_bytes(b"different local media")
+            with self.assertRaisesRegex(ValueError, "Unrecognized media"):
+                release.audit(self.root)
+            path.unlink()
+        self.write("showcase/media/private.jpg")
+        with self.assertRaisesRegex(ValueError, "Unexpected file"):
+            release.audit(self.root)
+
     def test_public_files(self):
         self.write("_headers", b"/*\n  X-Content-Type-Options: nosniff\n")
         self.write("_redirects", b"/examples/ /templates/ 301\n")

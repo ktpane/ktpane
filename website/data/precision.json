@@ -193,8 +193,8 @@
   },
   "PaneEmojiPicker": {
     "title": "表情选择器",
-    "summary": "从应用提供的表情集合中按名称、符号或类别查找。",
-    "advice": "用 PaneEmoji(glyph, name, group) 提供表情、可搜索的名称和分类。按 Tab 聚焦表情，按回车选中。模板内置 Noto Color Emoji，离线也能显示彩色表情。请为读屏用户保留文字名称。",
+    "summary": "使用内置 Unicode 17 表情索引检索中文、英文名称、分类和肤色，也可以传入自己的表情集合。",
+    "advice": "点击下方「完整离线索引」示例体验 3,944 个序列。将状态提升到弹窗外即可保留最近选择，切换账户时应换用对应的状态。模板打包了 Noto Color Emoji，部分组合符号的外观取决于字体回退。",
     "usage": "val items = listOf(PaneEmoji(\"😊\", \"微笑\"), PaneEmoji(\"☀️\", \"晴天\"))\nvar chosen by remember { mutableStateOf<String?>(null) }\nPaneEmojiPicker(items, chosen) { chosen = it }",
     "examples": [
       {
@@ -206,6 +206,11 @@
         "title": "添加消息反应",
         "note": "同一符号再次选中时取消反应。下方显示应用提供的文字名称。",
         "code": "val items = listOf(PaneEmoji(\"👍\", \"赞同\"), PaneEmoji(\"❤️\", \"喜欢\"))\nvar active by remember { mutableStateOf<String?>(null) }\nColumn {\n    PaneEmojiPicker(items, active) { active = if (it == active) null else it }\n    PaneText(items.find { it.glyph == active }?.name ?: \"没有反应\")\n}"
+      },
+      {
+        "title": "完整离线索引",
+        "note": "搜索程序员，选择肤色。清空搜索后切到最近使用。",
+        "code": "val state = rememberPaneEmojiState()\nvar current by remember { mutableStateOf<String?>(null) }\nColumn {\n    PaneEmojiPicker(state, current) { current = it }\n    PaneText(\"已选 \" + current.orEmpty())\n}"
       }
     ],
     "params": {
@@ -215,7 +220,10 @@
       "placeholder": "搜索框提示。",
       "allLabel": "不限分类的标签。",
       "emptyText": "过滤后没有结果时的提示。",
-      "onSelect": "选中时回传完整的 glyph 字符串，可包含多个 Unicode 标量。"
+      "onSelect": "选中时回传完整的 glyph 字符串，可包含多个 Unicode 标量。",
+      "state": "提供完整离线表情索引，管理最近使用和肤色。",
+      "resources": "可选图片表情集合，使用来源和短码定位。",
+      "onCustomSelect": "提供资源时必填，回传完整的自定义表情对象。"
     },
     "related": [
       "PaneBubble",

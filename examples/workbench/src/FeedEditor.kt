@@ -27,16 +27,16 @@ internal data class FeedDraft(
     val parent: Entry?, val text: String, val selection: TextRange,
     val mentions: List<PaneReference>, val files: List<String>,
     val failed: Set<String> = emptySet(), val revision: Long = 0,
-    val operation: String = "",
+    val operation: String = "", val relayPost: Boolean = false, val sensitive: Boolean = false,
 ) {
     // A length-prefixed record keeps Unicode, empty values and newlines intact.
     fun encode(): String = buildString {
         fun field(value: String) { append(value.length); append(':'); append(value) }
-        field("3")
-        field((parent?.id ?: 0).toString())
+        field("4")
+        field((parent?.id ?: if (relayPost) RELAY_POST else 0).toString())
         field((parent?.threadId ?: 0).toString())
         field((parent?.author ?: 0).toString())
-        field(parent?.body.orEmpty())
+        field(parent?.takeUnless { it.sensitive }?.body.orEmpty())
         field(text)
         field(selection.start.toString())
         field(selection.end.toString())
@@ -44,6 +44,7 @@ internal data class FeedDraft(
         field(parent?.rootEventId.orEmpty())
         field(revision.toString())
         field(operation)
+        field(if (sensitive) "1" else "0")
         field(mentions.size.toString())
         mentions.forEach { field(it.id); field(it.text); field(it.start.toString()); field(it.source) }
         field(files.size.toString())
@@ -61,7 +62,7 @@ internal fun decodeFeedDraft(value: String): FeedDraft? = runCatching {
     }
     fun number() = field().toInt()
     val version = number()
-    check(version in 1..3)
+    check(version in 1..4)
     val id = number()
     val threadId = when {
         version >= 2 -> number().takeIf { it != 0 }
@@ -73,7 +74,7 @@ internal fun decodeFeedDraft(value: String): FeedDraft? = runCatching {
     check(author in writers.indices)
     val body = field()
     val parent = when (id) {
-        0 -> null
+        0, RELAY_POST -> null
         in 1..19999 -> syntheticEntry(id).copy(author = author, body = body)
         else -> Entry(id, author, body, threadId = threadId)
     }
@@ -88,6 +89,7 @@ internal fun decodeFeedDraft(value: String): FeedDraft? = runCatching {
     } else parent
     val revision = if (version >= 3) field().toLong() else 0L
     val operation = if (version >= 3) field() else ""
+    val sensitive = version >= 4 && number().also { require(it in 0..1) } == 1
     val refs = List(number().also { require(it in 0..text.length) }) {
         PaneReference(field(), field(), number(), if (version >= 3) field() else "people").also { require(text.startsWith(it.text, it.start)) }
     }
@@ -98,29 +100,21 @@ internal fun decodeFeedDraft(value: String): FeedDraft? = runCatching {
         file
     }
     check(i == value.length)
-    FeedDraft(restored, text, selection, refs, files, failed, revision, operation)
+    FeedDraft(restored, text, selection, refs, files, failed, revision, operation, relayPost = id == RELAY_POST, sensitive = sensitive)
 }.getOrNull()
-
-// Small, explicitly curated sample. The full Unicode catalogue and remote
-// providers belong to the later content release.
-private val symbols = listOf(
-    PaneEmoji("🙂", "微笑"), PaneEmoji("🙌", "欢呼"), PaneEmoji("✨", "闪亮"),
-    PaneEmoji("❤️", "爱心"), PaneEmoji("🌙", "月亮"), PaneEmoji("🌿", "绿叶"),
-    PaneEmoji("🐈", "小猫"), PaneEmoji("🔥", "火焰"), PaneEmoji("👩🏽‍💻", "程序员"),
-    PaneEmoji("🇨🇳", "中国"), PaneEmoji("👨‍👩‍👧‍👦", "家庭"), PaneEmoji("#️⃣", "井号"),
-    PaneEmoji("👍🏽", "赞"), PaneEmoji("🐦‍🔥", "凤凰"), PaneEmoji("☕", "咖啡"),
-    PaneEmoji("🥳", "庆祝")
-)
 
 private val samples = listOf("湖畔暮色.png", "徒步路线.pdf", "林间小径.png")
 
-internal class FeedEditor(val author: Int, val parent: Entry?, saved: FeedDraft?, val origin: String?) {
-    private val target = parent?.id ?: 0
+internal class FeedEditor(val author: Int, val parent: Entry?, saved: FeedDraft?, val origin: String?,
+    private val relayPost: Boolean = false) {
+    val isRelay get() = relayPost || parent?.eventId != null
+    private val target = parent?.id ?: if (relayPost) RELAY_POST else 0
     private val base = saved ?: FeedDraft(parent, "", TextRange.Zero, emptyList(), emptyList())
     val field = TextFieldState(base.text, base.selection)
     val refs = PaneReferences(base.mentions)
     val files = base.files.toMutableStateList()
     val invalid = files.filter { it !in samples || it in base.failed }.toMutableStateList()
+    var sensitive by mutableStateOf(base.sensitive)
     private var last = base
     var confirm by mutableStateOf(false)
     var failure by mutableStateOf("")
@@ -130,7 +124,7 @@ internal class FeedEditor(val author: Int, val parent: Entry?, saved: FeedDraft?
     var closingWindow by mutableStateOf(false)
 
     private fun hasChangesSince(before: FeedDraft) = field.text.toString() != before.text ||
-        refs.items != before.mentions || files.toList() != before.files || invalid.toSet() != before.failed
+        sensitive != before.sensitive || refs.items != before.mentions || files.toList() != before.files || invalid.toSet() != before.failed
 
     private fun snapshot(publish: Boolean = false): FeedDraft {
         val doc = field.paneEditorSnapshot(refs, last.revision + 1,
@@ -143,7 +137,7 @@ internal class FeedEditor(val author: Int, val parent: Entry?, saved: FeedDraft?
         }
         val version = if (retry || (!publish && operation.isNotEmpty())) last.revision else doc.revision
         return FeedDraft(parent, doc.text, doc.selection, doc.references, doc.attachments.map { it.name },
-            doc.attachments.filter { it.failed }.map { it.name }.toSet(), version, operation).also { last = it }
+            doc.attachments.filter { it.failed }.map { it.name }.toSet(), version, operation, relayPost, sensitive).also { last = it }
     }
     val dirty get() = hasChangesSince(base)
     fun finish(state: FeedState) {
@@ -178,7 +172,7 @@ internal class FeedEditor(val author: Int, val parent: Entry?, saved: FeedDraft?
     suspend fun send(state: FeedState) {
         if (sending || field.isPaneComposing || field.text.isBlank() || invalid.isNotEmpty()) return
         sending = true
-        val relay = parent?.eventId != null
+        val relay = isRelay
         val sent = snapshot(publish = relay)
         if (relay) {
             if (!DraftStore.write("feed", writers[author].handle, target.toString(), sent.encode())) {
@@ -201,8 +195,14 @@ internal class FeedEditor(val author: Int, val parent: Entry?, saved: FeedDraft?
                 return
             }
             state.tab = RELAY_TAB
-            state.visit(state.relay.entries.first())
-            state.thread(RELAY_ROOT).requestScrollToItem(state.relay.receivedIndex)
+            val row = checkNotNull(state.relay.received)
+            val root = state.relay.entries.first { it.eventId == row.rootEventId }
+            if (state.listed(row) && state.listed(root)) {
+                state.visit(root)
+                val position = if (root == row) 0 else 1 + state.visibleReplies(root.id).orEmpty().indexOf(row)
+                state.thread(root.id).requestScrollToItem(position)
+                if (root == row) state.relay.timeline.requestScrollToItem(0)
+            }
         } else addSample(state, sent)
         sending = false
         if (hasChangesSince(sent)) {
@@ -214,7 +214,7 @@ internal class FeedEditor(val author: Int, val parent: Entry?, saved: FeedDraft?
             return
         }
         state.drafts.remove(target)
-        state.toast.show(if (relay) "第二个客户端已验签收取" else "已添加到本地时间线")
+        state.toast.show(if (relay) "已独立验签 · ${state.relay.delivery?.summary.orEmpty()}" else "已添加到本地时间线")
         finish(state)
     }
 
@@ -273,11 +273,12 @@ internal fun FeedOverlay(state: FeedState) {
         actions = { PaneButton("关闭") { state.draftsOpen = false } }) {
         if (state.drafts.isEmpty()) PaneText("这个身份暂无草稿")
         state.drafts.forEach { (_, draft) ->
-            PaneListItem(if (draft.parent == null) "新动态" else "回复 ${writers[draft.parent.author].name}",
-                false, description = draft.text.trim().replace('\n', ' ').take(60)) { state.edit(draft.parent) }
+            PaneListItem(if (draft.relayPost) "新动态 · 本机中继" else if (draft.parent == null) "新动态" else "回复 ${writers[draft.parent.author].name}",
+                false, description = if (draft.sensitive) "敏感内容已隐藏" else draft.text.trim().replace('\n', ' ').take(60)) { state.edit(draft.parent, relayPost = draft.relayPost) }
         }
     }
-    state.composer?.let { editor -> key(editor) { FeedComposeDialog(state, editor) } }
+    val emojiState = remember(state.account) { PaneEmojiState() }
+    state.composer?.let { editor -> key(editor) { FeedComposeDialog(state, editor, emojiState) } }
     state.photo?.let { index ->
         PaneDialog("湖畔暮色", { state.photo = null }, actions = { PaneButton("关闭") { state.photo = null } }) {
             FeedArt(state, Entry(0, 0, "", image = index))
@@ -286,7 +287,7 @@ internal fun FeedOverlay(state: FeedState) {
 }
 
 @Composable
-private fun FeedComposeDialog(state: FeedState, editor: FeedEditor) {
+private fun FeedComposeDialog(state: FeedState, editor: FeedEditor, emojiState: PaneEmojiState) {
     val c = LocalPaneColors.current
     val scope = rememberCoroutineScope()
     val focus = remember { FocusRequester() }
@@ -303,8 +304,8 @@ private fun FeedComposeDialog(state: FeedState, editor: FeedEditor) {
         BoxWithConstraints(Modifier.fillMaxSize().padding(12.dp), contentAlignment = Alignment.Center) {
             val small = maxWidth < 470.dp
             val short = maxHeight < 450.dp
-            val pickerWidth = minOf(312.dp, maxWidth)
-            val pickerHeight = (maxHeight - 70.dp).coerceAtLeast(90.dp)
+            val pickerWidth = minOf(364.dp, maxWidth)
+            val pickerHeight = (maxHeight - 70.dp).coerceIn(90.dp, 416.dp)
             val inset = if (small) 10.dp else 20.dp
             Column(Modifier.widthIn(max = 672.dp).fillMaxWidth().height(minOf(670.dp, maxHeight))
                 .clip(RoundedCornerShape(18.dp)).background(c.surface)
@@ -318,28 +319,37 @@ private fun FeedComposeDialog(state: FeedState, editor: FeedEditor) {
                 Row(Modifier.fillMaxWidth().height(if (short) 40.dp else 56.dp).padding(horizontal = inset),
                     verticalAlignment = Alignment.CenterVertically) {
                     PaneText(title, Modifier.weight(1f), size = 18.sp, weight = FontWeight.SemiBold)
-                    PaneText(if (editor.parent?.eventId != null) "本机中继 · 文字" else "离线样例", color = c.muted, size = 12.sp)
+                    PaneText(if (editor.isRelay) "本机中继 · ${state.relay.targets} 个目标" else "离线样例", color = c.muted, size = 12.sp)
                     PaneIconButton(PaneIcons.Close, "关闭编辑器") { close() }
                 }
                 FeedLine()
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(inset),
                     verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    editor.parent?.let { QuotedNote(it) }
+                    editor.parent?.let { QuotedNote(state, it) }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         PaneButton("编辑", style = if (preview) PaneButtonStyle.Quiet else PaneButtonStyle.Secondary) { preview = false }
                         PaneButton("预览", style = if (!preview) PaneButtonStyle.Quiet else PaneButtonStyle.Secondary) { preview = true }
                         Spacer(Modifier.weight(1f))
-                        Portrait(editor.author, 28.dp)
+                        FeedAvatar(state, editor.author, 28.dp, always = true, signed = editor.isRelay)
                         PaneText(writers[editor.author].name, Modifier.padding(start = 6.dp))
                     }
-                    if (preview) FeedText(editor.field.text.toString().ifBlank { "暂无内容" })
+                    if (preview) FeedPreview(editor.field.text.toString(), editor.refs.items.toList())
                     else {
                         PaneComposer(state = editor.field, sources = sources, references = editor.refs,
                             modifier = Modifier.fillMaxWidth(), fieldModifier = Modifier.focusRequester(focus),
+                            suggestionLeading = { item ->
+                                if (item.source == "people") {
+                                    val writer = writers.indexOfFirst { it.handle == item.id }
+                                    if (writer >= 0) FeedAvatar(state, writer, 27.dp, signed = editor.isRelay)
+                                }
+                            },
                             minLines = 3, maxLines = 24,
-                            placeholder = "写下回复，输入 @ 提及朋友",
+                            placeholder = if (editor.parent == null) "写下动态，输入 @ 提及朋友" else "写下回复，输入 @ 提及朋友",
                             onSuggestionsVisible = { editor.suggestions = it })
                         LaunchedEffect(Unit) { withFrameNanos { }; focus.requestFocus() }
+                    }
+                    if (editor.isRelay) PaneSwitch(editor.sensitive, "标记为敏感内容", Modifier.fillMaxWidth()) {
+                        editor.sensitive = it
                     }
                     editor.files.forEach { file ->
                         val failed = file in editor.invalid
@@ -357,7 +367,7 @@ private fun FeedComposeDialog(state: FeedState, editor: FeedEditor) {
                 FeedLine()
                 Row(Modifier.fillMaxWidth().padding(horizontal = inset, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    PaneIconButton(FeedGlyph.image, "添加示例附件", enabled = editor.parent?.eventId == null && samples.any { it !in editor.files }) {
+                    PaneIconButton(FeedGlyph.image, "添加示例附件", enabled = !editor.isRelay && samples.any { it !in editor.files }) {
                         val next = samples.first { it !in editor.files }
                         editor.files.add(next)
                         if (next.endsWith(".pdf")) editor.invalid.add(next)
@@ -378,7 +388,7 @@ private fun FeedComposeDialog(state: FeedState, editor: FeedEditor) {
                                     true
                                 } else false
                             }, 8.dp) {
-                                PaneEmojiPicker(symbols, selected = null) { symbol ->
+                                PaneEmojiPicker(state = emojiState, selected = null) { symbol ->
                                     editor.field.edit {
                                         val start = selection.min
                                         replace(start, selection.max, symbol)

@@ -77,7 +77,10 @@ const field = async () => {
 }
 const press = async key => {await page.keyboard.press(key,{delay:45}); await wait()}
 const click = async (name, role="button") => {
-  const locator = page.getByRole(role,{name,exact:typeof name==="string"}).last()
+  // The feed behind the editor also has a 回复 button. The editing surface
+  // can gain focus before the dialog's semantics have been published.
+  const scope = name === "回复" ? page.getByRole("dialog") : page
+  const locator = scope.getByRole(role,{name,exact:typeof name==="string"}).last()
   const box = await locator.boundingBox({timeout:18000})
   assert.ok(box && box.width && box.height,String(name))
   await page.mouse.click(box.x + box.width/2, box.y + box.height/2, {delay:50})
@@ -226,7 +229,7 @@ try {
   assert.equal(replies.length,3)
   console.log("verified", {mentionLink:"mika",identity:"yu",delayedAck:true,failedAttachmentReopened:true,
     retryEnabled:true,restarts:5})
-  // These records are the two pre-entity-source formats. Seed only the
+  // Two pre-entity-source formats plus the last version before warnings. Seed only the
   // isolated browser profile, then migrate through ordinary editor actions.
   const legacy = "@小满 旧稿"
   await page.evaluate(text => {
@@ -236,10 +239,21 @@ try {
       const value = fields.map(x=>String(x).length+":"+x).join("")
       localStorage.setItem("ktpane.workbench.v1/4/feed/7/weekend/"+target,value)
     }
+    const prev=[3,-999999,0,0,"",text,text.length,text.length,"","",7,"",1,"mika","@小满",0,"people",0]
+    localStorage.setItem("ktpane.workbench.v1/4/feed/7/weekend/-999999",prev.map(x=>String(x).length+":"+x).join(""))
   },legacy)
   await page.reload()
   await ready()
-  assert.equal((await state()).drafts,2)
+  assert.equal((await state()).drafts,3)
+  await click("发布动态")
+  assert.equal(await field(),legacy)
+  await contains(/提及 \(1\)/)
+  assert.doesNotMatch(await tree(),/switch "标记为敏感内容" .*checked/)
+  await click("标记为敏感内容","switch")
+  await click("关闭编辑器")
+  await click("保存")
+  const record=await page.evaluate(()=>localStorage.getItem("ktpane.workbench.v1/4/feed/7/weekend/-999999"))
+  assert.ok(record?.startsWith("1:4") && record.includes("people"))
   await click("发现")
   for (const [button,target] of [["回复当前笔记",2],["回复动态 1",1]]) {
     await click(button)
@@ -249,11 +263,11 @@ try {
     await press("Escape")
     await click("保存")
     const migrated = await page.evaluate(id=>localStorage.getItem("ktpane.workbench.v1/4/feed/7/weekend/"+id),target)
-    assert.ok(migrated?.startsWith("1:3") && migrated.includes("mika") && migrated.includes("people")
+    assert.ok(migrated?.startsWith("1:4") && migrated.includes("mika") && migrated.includes("people")
       && migrated.includes(legacy+"！"))
   }
   assert.equal(replies.length,3)
-  console.log("verified", {draftFormats:[1,2],migratedTo:3})
+  console.log("verified", {draftFormats:[1,2,3],migratedTo:4})
   assert.deepEqual(errors,[])
 } catch (e) {
   console.error("Failed", {error:e.message.slice(0,300),errors,replies:replies.length,reads:incoming.length})

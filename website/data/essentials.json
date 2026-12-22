@@ -104,6 +104,11 @@
         "title": "只读时锁定订阅",
         "note": "切换权限时只影响按钮可操作性，先前的订阅偏好仍然保留。",
         "code": "var subscribed by remember { mutableStateOf(true) }\nvar locked by remember { mutableStateOf(true) }\nColumn {\n    PaneSwitch(locked, \"只读\") { locked = it }\n    PaneToggle(\"订阅\", subscribed, pressedLabel = \"已订阅\", enabled = !locked) {\n        subscribed = it\n    }\n}"
+      },
+      {
+        "title": "确认后再更新状态",
+        "note": "移入已订阅的按钮或用键盘聚焦，查看取消操作。提交期间不能重复请求。退回后仍保留上次确认的状态。",
+        "code": "var subscribed by remember { mutableStateOf(true) }\nvar pending by remember { mutableStateOf<Boolean?>(null) }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneToggle(\"订阅\", subscribed, \"已订阅\", \"取消订阅\", busy = pending != null) {\n        pending = it\n    }\n    pending?.let { value ->\n        Row {\n            PaneButton(\"确认\") { subscribed = value; pending = null }\n            PaneButton(\"退回\", style = PaneButtonStyle.Quiet) { pending = null }\n        }\n    }\n}"
       }
     ],
     "params": {
@@ -112,7 +117,10 @@
       "modifier": "调整按钮尺寸和间距。",
       "pressedLabel": "按下后显示的文字，默认沿用 label。",
       "enabled": "是否允许切换，默认开启。",
-      "onPressedChange": "传出新的布尔状态，由调用方更新 pressed。"
+      "onPressedChange": "传出新的布尔状态，由调用方更新 pressed。",
+      "releaseLabel": "已选中时，悬停或键盘聚焦后显示的撤销动作。",
+      "busy": "等待回执期间阻止重复请求，保留已确认的选中值。",
+      "busyLabel": "等待期间的文字，默认为「处理中」。"
     },
     "related": [
       "PaneToggleGroup",
@@ -268,8 +276,8 @@
   },
   "PaneChoiceCards": {
     "title": "单选卡片",
-    "summary": "用带说明的选项卡片进行单选，支持跳过禁用项。",
-    "advice": "方案间的差异需要额外说明时，把最影响决策的内容放在各项下方。整张卡可以点击，上下键切换选择。如果某个方案暂不可用，请在说明中给出原因。",
+    "summary": "用纵向说明卡片或横向预览卡片进行单选，支持跳过禁用项。",
+    "advice": "需要解释差异时使用纵向说明，适合并排比较的少量选项可使用横向预览。保留清晰的选项名称，整张卡片都能点击。",
     "usage": "var choice by remember { mutableStateOf<Int?>(null) }\nPaneChoiceCards(listOf(\"本机\", \"云端\"), choice) { choice = it }",
     "examples": [
       {
@@ -279,8 +287,8 @@
       },
       {
         "title": "选择配送方式",
-        "note": "从空选择开始。点选卡片后展示对应费用，重选按钮可以恢复未选状态。",
-        "code": "var selected by remember { mutableStateOf<Int?>(null) }\nval cost = listOf(\"免费\", \"12 元\")\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneChoiceCards(listOf(\"门店自取\", \"快递配送\"), selected,\n        descriptions = mapOf(0 to \"当天领取\", 1 to \"预计两天送达\")) { selected = it }\n    PaneText(selected?.let { \"费用 · \" + cost[it] } ?: \"请选择配送方式\")\n    PaneButton(\"重选\", enabled = selected != null) { selected = null }\n}"
+        "note": "从空选择开始。点击图标或文字都能选择对应卡片，左右键切换配送方式。查看下方时效与费用，再点重选恢复初始状态。",
+        "code": "var selected by remember { mutableStateOf<Int?>(null) }\nval delivery = listOf(\"当天领取 · 免费\", \"预计两天送达 · 12 元\")\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneChoiceCards(listOf(\"门店自取\", \"快递配送\"), selected, preview = { index ->\n        PaneIcon(if (index == 0) PaneIcons.Inbox else PaneIcons.ArrowUpRight,\n            size = 26.dp, tint = LocalPaneColors.current.accent)\n    }) { selected = it }\n    PaneText(selected?.let { delivery[it] } ?: \"请选择配送方式\")\n    PaneButton(\"重选\", enabled = selected != null) { selected = null }\n}"
       }
     ],
     "params": {
@@ -289,11 +297,13 @@
       "modifier": "设置整组卡片的外边距和尺寸。",
       "descriptions": "由选项索引映射到附加说明的可选字典。",
       "disabled": "不可选择的索引集合，键盘导航会跳过这些项。",
-      "onSelect": "点击卡片或按键切换后传出新的选项索引。"
+      "onSelect": "点击卡片或按键切换后传出新的选项索引。",
+      "preview": "按索引绘制选项名称上方的装饰性预览。卡片横向等宽排列，每张只有一个选择目标。把必要信息放在名称中，预览里避免嵌套按钮。"
     },
     "related": [
       "PaneRadioGroup",
-      "PaneCard"
+      "PaneCard",
+      "PaneAvatar"
     ]
   },
   "PaneProgressButton": {

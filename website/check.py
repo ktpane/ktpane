@@ -7,6 +7,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from tempfile import TemporaryDirectory
 import json
+import re
 import subprocess
 import sys
 
@@ -87,6 +88,35 @@ class Page(HTMLParser):
             self.expected = self.code = None
 
 
+def check_workbench_media(page, html, csp):
+    """Check the host connection policy against both of the reader's allowlists."""
+    origins = set()
+    for kind in ("images", "videos"):
+        tags = re.findall(rf'<meta name="fieldnotes-{kind}" content="([^"]*)">', html)
+        if len(tags) != (1 if page == "feed" else 0):
+            raise ValueError(f"Unexpected {kind} configuration in {page}")
+        if tags:
+            sources = tags[0].split()
+            if not sources or any(not re.fullmatch(r"https://[a-z0-9.-]+(:\d+)?", o) for o in sources):
+                raise ValueError(f"Fieldnotes expects explicit HTTPS origins for {kind}")
+            origins.update(sources)
+
+    def connections(policy):
+        return [sorted(parts[1:]) for rule in policy.split(";")
+                if (parts := rule.split()) and parts[0] == "connect-src"]
+
+    base = catalog.ROOT / "templates/base/src-tauri/tauri.conf.json"
+    local, = connections(json.loads(base.read_text())["app"]["security"]["csp"])
+    # The opt-in metadata endpoint is deliberately not a media origin.
+    metadata = "https://scout.jumble.social"
+    if metadata in origins:
+        raise ValueError("The metadata service cannot be a media source")
+    if page == "feed":
+        origins.add(metadata)
+    if connections(csp) != [sorted(origins.union(local))]:
+        raise ValueError(f"Host and reader media origins differ in {page}")
+
+
 def check_cli(executable):
     """Use the real documented commands, without launching a host. Use CARGO_NET_OFFLINE with a primed cache."""
     executable = executable.resolve(strict=True)
@@ -108,7 +138,11 @@ def check_cli(executable):
                 raise ValueError(f"Website and CLI disagree on {key} main window permissions")
             if (project / "webApp/src/App.kt").read_text() != app_source(key, name):
                 raise ValueError(f"Website template source differs from {key}")
+            media = project / "web-static/media"
             if key == "showcase":
+                for item, source in catalog.MEDIA.items():
+                    if (media / item).read_bytes() != source.read_bytes():
+                        raise ValueError(f"CLI and preview media differ for {item}")
                 for dest, path in catalog.template_files():
                     actual = (project / dest).read_bytes()
                     expected = path.read_bytes()
@@ -117,6 +151,8 @@ def check_cli(executable):
                         expected = expected.replace(b"\r\n", b"\n")
                     if actual != expected:
                         raise ValueError(f"CLI and preview sources differ for {dest}")
+            elif media.exists():
+                raise ValueError(f"Unexpected media samples in {key}")
         for page in WORKBENCHES:
             (script, *args), (_, _, dest, _) = workbench_args(page, str(executable))
             creator = HERE.parent / script
@@ -125,10 +161,13 @@ def check_cli(executable):
             html = (project / "web-static/index.html").read_text()
             if f'<meta name="workbench" content="{page}">' not in html:
                 raise ValueError(f"Unexpected workbench route for {page}")
+            config = json.loads((project / "src-tauri/tauri.conf.json").read_text())
+            check_workbench_media(page, html, config["app"]["security"]["csp"])
             policy = json.loads((project / "src-tauri/capabilities/main.json").read_text())
             commands = {
-                "feed": ["feed_relay"],
-                "chat": ["replay_steps", "studio_submit", "studio_inbox"],
+                "feed": ["feed_relay", "feed_watch", "feed_unwatch", "feed_open_url"],
+                "chat": ["replay_steps", "studio_submit", "studio_inbox", "studio_watch", "studio_unwatch",
+                         "studio_start", "studio_runs"],
             }[page]
             permissions = catalog_index.template_permissions("minimal") + [
                 "allow-" + name.replace("_", "-") for name in commands
@@ -136,11 +175,16 @@ def check_cli(executable):
             if (policy.get("windows") != ["main"] or "remote" in policy
                     or sorted(policy["permissions"]) != sorted(permissions)):
                 raise ValueError(f"Unexpected workbench permissions for {page}")
-            modules = ["feed.rs"] if page == "feed" else ["replay.rs", "studio.rs", "studio_store.rs"]
+            modules = ["feed.rs"] if page == "feed" else [
+                "replay.rs", "studio.rs", "studio_store.rs", "studio_harness.rs", "studio_provider.rs",
+            ]
             for module in modules:
                 if (project / "src-tauri/src" / module).read_bytes() != (creator.parent / module).read_bytes():
                     raise ValueError(f"Stale host module {module}")
             if page == "feed":
+                for item, source in catalog.MEDIA.items():
+                    if (project / "web-static/media" / item).read_bytes() != source.read_bytes():
+                        raise ValueError(f"Stale workbench sample {item}")
                 for source in (creator.parent / "relay/src").glob("*.rs"):
                     if (project / "src-tauri/relay/src" / source.name).read_bytes() != source.read_bytes():
                         raise ValueError(f"Stale relay module {source.name}")
@@ -183,7 +227,10 @@ def check():
             assert term in row["text"], (term, name)
     packaged = DIST / "showcase/composeResources/webapp.generated.resources/files"
     assert (DIST / "showcase/boot.mjs").read_bytes() == (HERE / "wasm/boot.mjs").read_bytes()
-    for module in ("compose-ime.mjs", "ktpane.mjs"):
+    for item, path in catalog.MEDIA.items():
+        assert (DIST / "showcase/media" / item).read_bytes() == path.read_bytes(), item
+    assert 'content="media-src blob:"' in (DIST / "showcase/index.html").read_text()
+    for module in ("compose-ime.mjs", "ktpane.mjs", "media.mjs"):
         assert (DIST / "showcase" / module).read_bytes() == (HERE.parent / "runtime/web" / module).read_bytes(), module
     assert pages["/components/"].cards == [
         ("试用 " + n, *divmod(i, SHEET_ROWS)) for i, n in enumerate(ORDER)

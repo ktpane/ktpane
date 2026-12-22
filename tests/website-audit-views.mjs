@@ -7,7 +7,7 @@ async page => {
   const filter = base.searchParams.get("names")?.split(",");
   const entries = await (await page.request.get(base.origin + "/assets/search.json")).json();
   const catalog = entries.filter(e=> /^\/components\/[^/]+\/$/.test(e.url));
-  if (catalog.length !== 162 || new Set(catalog.map(e=>e.name)).size !== catalog.length) throw Error("Check component inventory");
+  if (catalog.length !== 169 || new Set(catalog.map(e=>e.name)).size !== catalog.length) throw Error("Check component inventory");
   const list = filter ? catalog.filter(e=>filter.includes(e.name)) : catalog;
   if (filter && list.length!==filter.length) throw Error("Unknown component");
   const results = {}, errors = [];

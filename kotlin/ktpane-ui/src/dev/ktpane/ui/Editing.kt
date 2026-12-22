@@ -155,7 +155,7 @@ fun PaneTagInput(
     var notice by remember(draft) { mutableStateOf("") }
     var noticeFor by remember(draft) { mutableStateOf("") }
     fun add() {
-        if (!enabled || draft.composition != null) return
+        if (!enabled || draft.isPaneComposing) return
         val text = draft.text.toString()
         if (text.isBlank()) return
         val batch = parseTags(tags, text, separators)
@@ -180,14 +180,7 @@ fun PaneTagInput(
         if (!composing && enabled && text == draft.text.toString() && text.any { it in separators }) add()
     }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(gap)) {
-        if (tags.isNotEmpty()) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(gap), verticalArrangement = Arrangement.spacedBy(gap)) {
-                tags.forEachIndexed { index, tag ->
-                    PaneChip(tag, selected = true, modifier = Modifier.widthIn(max = 220.dp),
-                        enabled = enabled, removeLabel = "$removeLabel $tag", onRemove = { remove(index) })
-                }
-            }
-        }
+        TagValues(tags, enabled, removeLabel, ::remove)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(gap)) {
             BasicTextField(state = draft, enabled = enabled, interactionSource = source,
@@ -196,7 +189,7 @@ fun PaneTagInput(
                 lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 2),
                 modifier = Modifier.weight(1f).focusRequester(focus)
                     .onPreviewKeyEvent { event ->
-                        if (!enabled || event.type != KeyEventType.KeyDown || draft.composition != null)
+                        if (!enabled || event.type != KeyEventType.KeyDown || draft.isPaneComposing)
                             return@onPreviewKeyEvent false
                         when (event.key) {
                             Key.Enter, Key.NumPadEnter -> add()
@@ -220,6 +213,62 @@ fun PaneTagInput(
         if (notice.isNotEmpty() && text == noticeFor && !composing)
             PaneText(notice, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 size = LocalPaneMetrics.current.caption, color = colors.danger, maxLines = 2)
+    }
+}
+
+@Composable
+private fun TagValues(tags: List<String>, enabled: Boolean, removeLabel: String, remove: (Int) -> Unit) {
+    if (tags.isEmpty()) return
+    val gap = LocalPaneMetrics.current.gap
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(gap), verticalArrangement = Arrangement.spacedBy(gap)) {
+        tags.forEachIndexed { index, tag ->
+            key(tag, index) {
+                PaneChip(tag, selected = true, modifier = Modifier.widthIn(max = 220.dp),
+                    enabled = enabled, removeLabel = "$removeLabel $tag", onRemove = { remove(index) })
+            }
+        }
+    }
+}
+
+/** Single-value requests. The caller owns the confirmed tags and clears the draft after success.
+ * Separators stay literal. Neither a rejected request nor Backspace edits the confirmed list. */
+@Composable
+fun PaneTagInput(
+    tags: List<String>,
+    draft: TextFieldState,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    busy: Boolean = false,
+    placeholder: String = "输入标签",
+    addLabel: String = "添加",
+    removeLabel: String = "移除",
+    busyLabel: String = "正在保存",
+    canAdd: (String) -> Boolean = { true },
+    onAdd: (String) -> Unit,
+    onRemove: (String) -> Unit,
+) {
+    val gap = LocalPaneMetrics.current.gap
+    val active = enabled && !busy
+    val value = draft.text.toString().trim()
+    fun permitted(item: String) = active && draft.composition == null && item.isNotEmpty() &&
+        tags.none { it.trim().lowercase() == item.lowercase() } && canAdd(item)
+    fun submit() {
+        val item = draft.text.toString().trim()
+        if (!draft.isPaneComposing && permitted(item)) onAdd(item)
+    }
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(gap)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(gap)) {
+            PaneTextField(draft, Modifier.weight(1f).onPreviewKeyEvent { event ->
+                if (event.type != KeyEventType.KeyDown || !active || draft.isPaneComposing ||
+                    (event.key != Key.Enter && event.key != Key.NumPadEnter)) return@onPreviewKeyEvent false
+                submit()
+                true
+            }, placeholder, active)
+            PaneIconButton(PaneIcons.Add, addLabel, enabled = permitted(value), busy = busy,
+                busyLabel = busyLabel, onClick = ::submit)
+        }
+        TagValues(tags, active, removeLabel) { index -> onRemove(tags[index]) }
     }
 }
 

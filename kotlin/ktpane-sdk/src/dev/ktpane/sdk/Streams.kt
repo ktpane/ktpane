@@ -23,6 +23,7 @@ class PaneDecision(val session: String, val request: String, val call: String, v
 data class PaneDelta<T>(val sequence: Long, val value: T)
 
 /**
+ * [initialSequence] is the last applied event. Use -1 when the first event is zero.
  * Applies a contiguous prefix of a scoped event stream. The caller owns transport,
  * resync and task cancellation. No gap can cause an unbounded local buffer.
  */
@@ -34,7 +35,7 @@ class PaneSubscription<T>(
     private val gap: (expected: Long) -> Unit,
     private val capacity: Int = 128,
 ) {
-    init { require(initialSequence >= 0 && capacity > 0 && session.isNotBlank() && generation >= 0) }
+    init { require(initialSequence >= -1 && capacity > 0 && session.isNotBlank() && generation >= 0) }
 
     var sequence = initialSequence
         private set
@@ -90,7 +91,7 @@ class PaneSubscription<T>(
         if (dispatching) return
         dispatching = true
         try {
-            while (active && pending.containsKey(sequence + 1)) {
+            while (active && sequence < Long.MAX_VALUE && pending.containsKey(sequence + 1)) {
                 val next = sequence + 1
                 val value = pending.getValue(next)
                 pending.remove(next)

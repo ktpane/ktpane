@@ -36,17 +36,33 @@ internal fun overlayProgress(
     open: Boolean,
     returnFocus: FocusRequester?,
     duration: Int = PaneMotion.Overlay,
+    minExitFrames: Int = 1,
 ): State<Float>? {
     val reduced = paneReduceMotion()
     val restore by rememberUpdatedState(returnFocus)
     var mounted by remember { mutableStateOf(open) }
     val progress = remember { Animatable(if (open && reduced) 1f else 0f) }
-    LaunchedEffect(open, reduced) {
+    LaunchedEffect(open, reduced, duration, minExitFrames) {
         if (open || mounted) {
             mounted = true
             val destination = if (open) 1f else 0f
-            if (reduced) progress.snapTo(destination)
-            else progress.animateTo(destination, tween(if (open) duration else duration * 3 / 4))
+            if (reduced || duration <= 0) progress.snapTo(destination)
+            else if (!open && minExitFrames > 1) {
+                // A long IME/layout frame can otherwise consume the entire short
+                // exit tween. Bound visual progress only. Semantics and input are
+                // already disabled by overlayInput, and reopening cancels this job.
+                val start = progress.value
+                val exitNanos = duration * 750_000L
+                val step = (exitNanos / minExitFrames).coerceAtLeast(1L)
+                var elapsed = 0L
+                var previous = withFrameNanos { it }
+                while (start > 0f && elapsed < exitNanos) {
+                    val now = withFrameNanos { it }
+                    elapsed = (elapsed + (now - previous).coerceIn(0L, step)).coerceAtMost(exitNanos)
+                    previous = now
+                    progress.snapTo(start * (1f - elapsed.toFloat() / exitNanos))
+                }
+            } else progress.animateTo(destination, tween(if (open) duration else duration * 3 / 4))
             if (!open) {
                 mounted = false
                 // Let the dialog layer detach before focusing the original window.

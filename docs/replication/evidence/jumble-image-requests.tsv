@@ -1,0 +1,19 @@
+原版 26.11.2 观察区间	样本	图片文件	请求编号	GET 交给网络层	HTTP 发送	响应	读取图片缓存
+始终看 A 后改为从不，B C 已进视口且尚未点击	A	pwa-512x512.png	134	1	1	HTTP/1.1 200	否
+始终看 A 后改为从不，B C 已进视口且尚未点击	A	og-image.png	135	1	1	HTTP/1.1 200	否
+始终看 A 后改为从不，B C 已进视口且尚未点击	B	ren.png		0	0		否
+始终看 A 后改为从不，B C 已进视口且尚未点击	B	aya.png		0	0		否
+始终看 A 后改为从不，B C 已进视口且尚未点击	C	theo.png		0	0		否
+始终看 A 后改为从不，B C 已进视口且尚未点击	C	nia.png		0	0		否
+点 B 至滚动和详情返回后退出	B	ren.png	275	1	1	HTTP/1.1 200	否
+点 B 至滚动和详情返回后退出	B	aya.png	276	1	1	HTTP/1.1 200	否
+点 B 至滚动和详情返回后退出	C	theo.png		0	0		否
+点 B 至滚动和详情返回后退出	C	nia.png		0	0		否
+重启保留从不，B C 再次进入视口	B	ren.png		0	0		否
+重启保留从不，B C 再次进入视口	B	aya.png		0	0		否
+重启保留从不，B C 再次进入视口	C	theo.png		0	0		否
+重启保留从不，B C 再次进入视口	C	nia.png		0	0		否
+恢复始终，B C 同时自动显示	B	ren.png	123	1	0		是
+恢复始终，B C 同时自动显示	B	aya.png	124	1	0		是
+恢复始终，B C 同时自动显示	C	theo.png	125	1	1	HTTP/1.1 200	否
+恢复始终，B C 同时自动显示	C	nia.png	126	1	1	HTTP/1.1 200	否

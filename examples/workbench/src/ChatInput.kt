@@ -43,6 +43,8 @@ private val chatSources = listOf(
     }
 )
 
+private val runtimeSources = listOf(commands("本机 Harness", "压缩会话" to "compact")) + chatSources.drop(3)
+
 @Composable
 internal fun ChatInput(c: ChatSession, scope: CoroutineScope, short: Boolean, width: Dp) {
     val colors = chatColors
@@ -51,6 +53,8 @@ internal fun ChatInput(c: ChatSession, scope: CoroutineScope, short: Boolean, wi
     val pending = c.pending
     val compact = width < 460.dp
     val state = c.editor
+    val emojiState = rememberPaneEmojiState()
+    var emoji by remember { mutableStateOf(false) }
     val busy = c.stream != null
     val send = !busy && !c.host.working && state.text.isNotBlank() && state.composition == null && !c.waiting
     fun submit() {
@@ -76,7 +80,7 @@ internal fun ChatInput(c: ChatSession, scope: CoroutineScope, short: Boolean, wi
         if (pending != null) {
             Approval(c, pending, short)
         } else {
-            PaneComposer(state, chatSources, modifier = Modifier.fillMaxWidth()
+            PaneComposer(state, if (hasHarnessBridge()) runtimeSources else chatSources, modifier = Modifier.fillMaxWidth()
                 .background(colors.muted.copy(alpha = .13f), shape)
                 .border(1.dp, colors.line.copy(alpha = .6f), shape),
                 anchor = PaneSuggestionAnchor.Editor,
@@ -96,6 +100,11 @@ internal fun ChatInput(c: ChatSession, scope: CoroutineScope, short: Boolean, wi
                         }
                         focus.requestFocus()
                     }
+                    if (width >= 360.dp) {
+                        PaneIconButton(FeedGlyph.smile, "插入表情", Modifier.size(30.dp)) {
+                            if (!state.isPaneComposing) emoji = true
+                        }
+                    }
                     val access = chatAccess
                     val models = chatModels
                     PaneStyle(CompactPaneMetrics.copy(body = 12.sp, controlHeight = 28.dp)) {
@@ -103,7 +112,7 @@ internal fun ChatInput(c: ChatSession, scope: CoroutineScope, short: Boolean, wi
                             groups = mapOf(0 to "请求快照 · 不授予系统权限")) { c.permission = it }
                         Spacer(Modifier.weight(1f))
                         PaneMenu(if (compact) "模型" else models[c.model] + "  ▾", models,
-                            groups = mapOf(0 to "请求快照 · 不调用模型")) { c.model = it }
+                            groups = mapOf(0 to "请求模型 · 本机回环")) { c.model = it }
                     }
                     PaneIconButton(if (busy) PaneIcons.Close else PaneIcons.Up,
                         if (busy) "停止生成" else if (KtPane.isDesktop) "发送至本地宿主" else "发送消息", enabled = busy || send,
@@ -112,6 +121,17 @@ internal fun ChatInput(c: ChatSession, scope: CoroutineScope, short: Boolean, wi
                     }
                 }
             }
+        }
+    }
+    PaneDialog(emoji, "插入表情", { emoji = false }, returnFocus = focus,
+        actions = { PaneButton("关闭") { emoji = false } }) {
+        PaneEmojiPicker(state = emojiState, selected = null) { glyph ->
+            state.edit {
+                val at = selection.min
+                replace(at, selection.max, glyph)
+                selection = TextRange(at + glyph.length)
+            }
+            emoji = false
         }
     }
 }

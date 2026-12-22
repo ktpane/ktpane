@@ -42,8 +42,10 @@ def index(dist, items, order, source):
             artifacts[path] = sha256((dist / path).read_bytes()).hexdigest()
         return path
 
-    for module in ("webApp.wasm", "skiko.wasm", "boot.mjs", "ktpane.mjs", "compose-ime.mjs"):
+    for module in ("webApp.wasm", "skiko.wasm", "boot.mjs", "ktpane.mjs", "compose-ime.mjs", "media.mjs"):
         artifact("showcase/" + module)
+    for sample in catalog.MEDIA:
+        artifact("showcase/media/" + sample)
     components = {}
     for i, name in enumerate(order):
         item = items[name]

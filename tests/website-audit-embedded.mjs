@@ -6,7 +6,7 @@ async page => {
   const catalog = await (await page.request.get(base.origin+"/assets/search.json")).json();
   const selected = base.searchParams.get("names")?.split(",");
   const pages = catalog.filter(e => /^\/components\/[^/]+\/$/.test(e.url) && (!selected || selected.includes(e.name)));
-  if (pages.length!==(selected?.length??162)) throw Error("Unexpected component inventory");
+  if (pages.length!==(selected?.length??169)) throw Error("Unexpected component inventory");
   const tab = await page.context().newPage(), results = {}, errors = [];
   let current;
   tab.setDefaultTimeout(18000);

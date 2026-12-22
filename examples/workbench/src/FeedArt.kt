@@ -19,19 +19,25 @@ import kotlinx.coroutines.delay
 import kotlin.math.*
 
 internal object FeedGlyph {
-    private fun icon(name: String, data: String) =
+    private fun icon(name: String, data: String, filled: Boolean = false) =
         ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f).apply {
             addPath(pathData = PathParser().parsePathString(data).toNodes(), stroke = SolidColor(Color.Black),
+                fill = if (filled) SolidColor(Color.Black) else null,
                 strokeLineWidth = 1.9f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round)
         }.build()
 
     val home = icon("Home", "M3 10L12 3L21 10V21H15V14H9V21H3Z")
     val heart = icon("Like", "M12 21C7 17 2 13 2 8C2 2 9 1 12 7C15 1 22 2 22 8C22 13 17 17 12 21Z")
-    val bookmark = icon("Bookmark", "M5 4Q5 3 6 3H18Q19 3 19 4V21L12 16L5 21Z")
+    private const val bookmarkPath = "M5 4Q5 3 6 3H18Q19 3 19 4V21L12 16L5 21Z"
+    val bookmark = icon("Bookmark", bookmarkPath)
+    val bookmarked = icon("Bookmarked", bookmarkPath, filled = true)
     val reply = icon("Reply", "M3 21L4.5 16C-1 7 8 1 15 4C25 7 23 21 9 19L3 21Z")
     val layers = icon("Columns", "M3 4H21V20H3ZM12 4V20")
     val image = icon("Image", "M3 4H21V20H3ZM3 17L8 12L13 17L17 13L21 17M15 9A1 1 0 1 0 17 9A1 1 0 1 0 15 9")
     val smile = icon("Smile", "M2 12A10 10 0 1 0 22 12A10 10 0 1 0 2 12M8 14Q12 19 16 14M9 9V10M15 9V10")
+    val eye = icon("Reveal", "M2 12Q12 -3 22 12Q12 27 2 12ZM9 12A3 3 0 1 0 15 12A3 3 0 1 0 9 12")
+    val more = icon("More", "M5 12H5.25M12 12H12.25M19 12H19.25")
+    val lock = icon("Private", "M5 10H19Q20 10 20 12V19Q20 21 18 21H6Q4 21 4 19V12Q4 10 5 10ZM8 10V7A4 4 0 0 1 16 7V10M12 14V17")
     val flag = icon("Signal", "M3 17V21M9 12V21M15 7V21M21 3V21")
 }
 

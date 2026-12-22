@@ -209,6 +209,32 @@ fun PaneHoverCard(
     width: Dp = 260.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    HoverPanel(delayMillis, width, content) { anchor, open ->
+        PaneButton(label, modifier.then(anchor), style = PaneButtonStyle.Quiet, onClick = open)
+    }
+}
+
+/** Attach the supplied modifier to the focusable trigger, before its clickable
+ * or focusable modifier. Activation belongs to the caller, independently of
+ * the delayed, non-interactive preview. */
+@Composable
+fun PaneHoverCard(
+    trigger: @Composable (Modifier) -> Unit,
+    modifier: Modifier = Modifier,
+    delayMillis: Long = 300,
+    width: Dp = 260.dp,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    HoverPanel(delayMillis, width, content) { anchor, _ -> trigger(modifier.then(anchor)) }
+}
+
+@Composable
+private fun HoverPanel(
+    delayMillis: Long,
+    width: Dp,
+    content: @Composable ColumnScope.() -> Unit,
+    anchor: @Composable (Modifier, () -> Unit) -> Unit,
+) {
     require(delayMillis >= 0 && width > 0.dp)
     val trigger = remember { MutableInteractionSource() }
     val panel = remember { MutableInteractionSource() }
@@ -230,14 +256,14 @@ fun PaneHoverCard(
         }
     }
     Box {
-        PaneButton(label, modifier.hoverable(trigger).onFocusChanged { focused = it.isFocused }
+        anchor(Modifier.hoverable(trigger).onFocusChanged { focused = it.isFocused }
             .onPreviewKeyEvent { event ->
                 if (event.type == KeyEventType.KeyDown && event.key == Key.Escape && shown) {
                     shown = false
                     dismissed = true
                     true
                 } else false
-            }, style = PaneButtonStyle.Quiet) {
+            }) {
             dismissed = false
             shown = true
         }

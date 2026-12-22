@@ -49,3 +49,90 @@ pub async fn studio_inbox(app: tauri::AppHandle) -> Result<Vec<store::Receipt>, 
         .await
         .map_err(|_| "storage")?
 }
+
+#[path = "studio_harness.rs"]
+mod harness;
+#[path = "studio_provider.rs"]
+mod provider;
+
+use std::sync::Mutex;
+use tauri::ipc::Channel;
+
+struct Watch {
+    owner: String,
+    generation: i32,
+    channel: Channel<String>,
+}
+
+// The sample owns one main window and a single overview subscription across sessions.
+static WATCH: Mutex<Option<Watch>> = Mutex::new(None);
+
+pub fn shutdown() {
+    harness::shutdown();
+    if let Ok(mut watch) = WATCH.lock() {
+        watch.take();
+    }
+}
+
+#[tauri::command]
+pub fn studio_watch(
+    owner: String,
+    generation: i32,
+    channel: Channel<String>,
+    payload: String,
+) -> Result<(), &'static str> {
+    if owner != "studio" || generation < 0 || !payload.is_empty() {
+        return Err("invalid");
+    }
+    *WATCH.lock().map_err(|_| "watch")? = Some(Watch {
+        owner,
+        generation,
+        channel,
+    });
+    Ok(())
+}
+
+#[tauri::command]
+pub fn studio_unwatch(owner: String, generation: i32) -> Result<(), &'static str> {
+    let mut watch = WATCH.lock().map_err(|_| "watch")?;
+    if watch
+        .as_ref()
+        .is_some_and(|w| w.owner == owner && w.generation == generation)
+    {
+        watch.take();
+    }
+    Ok(())
+}
+
+fn publish(run: &harness::Run) {
+    if let (Ok(data), Ok(mut watch)) = (serde_json::to_string(run), WATCH.lock()) {
+        if watch
+            .as_ref()
+            .is_some_and(|w| w.channel.send(data).is_err())
+        {
+            watch.take();
+        }
+    }
+}
+
+#[tauri::command]
+pub async fn studio_runs(app: tauri::AppHandle) -> Result<Vec<harness::Run>, &'static str> {
+    let root = directory(&app)?;
+    tauri::async_runtime::spawn_blocking(move || harness::runs(&root))
+        .await
+        .map_err(|_| "storage")?
+}
+
+#[tauri::command]
+pub async fn studio_start(
+    app: tauri::AppHandle,
+    sequence: usize,
+    message_id: String,
+) -> Result<harness::Run, &'static str> {
+    let root = directory(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        harness::start(&root, sequence, &message_id, publish)
+    })
+    .await
+    .map_err(|_| "storage")?
+}

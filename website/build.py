@@ -66,7 +66,7 @@ EXTRA_GROUPS = {
     "Motion": ("动态呈现", "用数字、动效与图形传达状态。"),
     "Visual": ("比较与流向", "比较配对数据、比例、目标和流向。"),
     "Plot": ("进阶图形", "用不同形状展示分布、关系和实时变化。"),
-    "Workbench": ("多栏与编辑", "为多栏桌面应用保留阅读空间，编辑引用并异步展示内容。"),
+    "Workbench": ("工作区与内容", "处理多栏阅读、引用编辑、Markdown 正文、按需加载、图片集和本地短片。"),
 }
 catalog_source = (SRC / "App.kt").read_text()
 for key, (label, text) in EXTRA_GROUPS.items():
@@ -354,9 +354,10 @@ def parameters(signature):
         yield key, kind, default
 
 
-def api_tables(name):
+def api_tables(name, descriptions=None):
     variants = overloads(name)
-    descriptions = CAT[name]["params"]
+    if descriptions is None:
+        descriptions = CAT[name]["params"]
     tables, seen = [], set()
     for index, signature in enumerate(variants, 1):
         rows = []
@@ -377,6 +378,18 @@ def api_tables(name):
     if seen != descriptions.keys():
         raise ValueError(f"Stale parameter descriptions for {name} {descriptions.keys() - seen}")
     return "".join(tables)
+
+
+def api_reference(name):
+    # A related composable can share a catalog page while keeping its own
+    # checked signature and defaults, separate from the main API's overloads.
+    sections = []
+    for symbol, descriptions in [(name, CAT[name]["params"]), *CAT[name].get("variantParams", {}).items()]:
+        signatures = "\n\n".join(overloads(symbol))
+        sections.append(f"""<p>在 Compose 界面中使用 <code>dev.ktpane.ui.{esc(symbol)}</code>。</p>
+        {api_tables(symbol, descriptions)}
+        <details><summary>查看完整 Kotlin 签名</summary>{codebox(signatures)}</details>""")
+    return "".join(sections)
 
 
 def detail(name, idx):
@@ -443,8 +456,6 @@ def detail(name, idx):
         f'<a class="{"sub" if ref.startswith("example-") else ""}" href="#{ref}">{label}</a>'
         for ref, label in toc
     )
-    tables = api_tables(name)
-    signatures = "\n\n".join(overloads(name))
     related = "".join(f'<a class="btn" href="{url(n)}">{n}{i("right")}</a>' for n in c["related"])
     from experiments import contextual
 
@@ -462,9 +473,7 @@ def detail(name, idx):
     {codebox(c["usage"], imports=c["sample_imports"])}<details><summary>运行这段代码</summary>{live(name, "usage", height)}</details></section>
     <section id="examples"><h2>场景示例</h2>{"".join(samples)}</section>
     <section id="keys"><h2>键盘与焦点</h2><p>{esc(keyboard)}</p></section>
-    <section id="api"><h2>API 参考</h2><p>在 Compose 界面中使用 <code>dev.ktpane.ui.{name}</code>。</p>
-    {tables}
-    <details><summary>查看完整 Kotlin 签名</summary>{codebox(signatures)}</details></section>
+    <section id="api"><h2>API 参考</h2>{api_reference(name)}</section>
     <section id="related"><h2>相关组件</h2><div class="row">{related}</div></section>
     <div class="page-turn">{nav}</div></article>
     <aside class="toc"><b>本页内容</b>{right}<hr><a href="/components/">返回组件目录 {i("right")}</a></aside></div>"""

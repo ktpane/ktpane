@@ -44,6 +44,7 @@ fun App() {
                         "form" -> Editors()
                         "compose" -> ComposerDemo()
                         "streams" -> PaneText(checkStreams())
+                        "media" -> Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp)) { PaneMediaShelf(Modifier.widthIn(max = 620.dp)) }
                         else -> FeedPage()
                     }
                 }
@@ -53,12 +54,13 @@ fun App() {
 }
 
 @Composable
-fun WorkbenchSettings() {
+fun WorkbenchSettings(extra: @Composable ColumnScope.() -> Unit = {}) {
     val focus = remember { FocusRequester() }
     var open by remember { mutableStateOf(false) }
     PaneIconButton(PaneIcons.Filter, "工作台设置", Modifier.size(32.dp).focusRequester(focus)) { open = true }
     PaneDialog(open, "工作台设置", { open = false }, focus,
         actions = { PaneButton("完成") { open = false } }) {
+        extra()
         Preferences()
     }
 }

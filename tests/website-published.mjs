@@ -100,7 +100,7 @@ async page => {
     await tab.goto(origin+"/components/",{waitUntil:"domcontentloaded"});
 
     const cards=tab.locator(".catalog-card"), count=await cards.count();
-    check(count===162,"Catalog count "+count);
+    check(count===169,"Catalog count "+count);
     await tab.locator("#filter").fill("PaneRadioGroup");
     check(await tab.locator(".catalog-card:visible").count()===1,"Catalog filter");
     const card=tab.locator('.catalog-card[data-component="PaneRadioGroup"]');

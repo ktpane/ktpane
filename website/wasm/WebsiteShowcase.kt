@@ -117,7 +117,8 @@ internal fun WebsiteShowcase(dark: Boolean, catalog: List<Control>, full: @Compo
             } else {
                 val wide = recipe.isNotEmpty() || item?.group in listOf("Panel", "Layout", "Chart", "Plot", "Visual") ||
                     item?.name in listOf("PaneSidebar", "PaneNavRail", "PaneDocumentTabs", "PaneDataTable",
-                        "PaneCanvas", "PaneTable", "PaneWorkbench", "PaneFlow", "PaneLaneBoard")
+                        "PaneCanvas", "PaneTable", "PaneWorkbench", "PaneFlow", "PaneLaneBoard",
+                        "PaneVideoPreview")
                 val density = LocalDensity.current.density
                 Box(Modifier.fillMaxSize().background(if (recipe == "ThemeStudio") colors.canvas else colors.surface)
                     .verticalScroll(rememberScrollState()).padding(padding), contentAlignment = Alignment.Center) {

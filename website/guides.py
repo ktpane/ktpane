@@ -1086,20 +1086,27 @@ def templates(pages):
                 "本地工作台",
                 (
                     "Fieldnotes · 动态流",
-                    p("在「本机中继」回复第二条评论，输入 @ 选择同名成员。发送后点击提及并重开核对。签名文字只经本机 WebSocket 收发。切到「发现」可验证离线长列表和示例附件。")
+                    p("在「本机中继」打开「中继与身份」并投递 12 条动态。点击新消息提示，切换作者后返回。回复时输入 @ 选择同名成员，发送后点提及核对身份。签名文字通过本机 WebSocket 收发。媒体预览与发帖分开。")
+                    + p("打开「工作台设置」→「常规 · 媒体」，将「自动加载媒体文件」从「始终」改为「从不」。在含两张图片的动态里点「显示 2 项媒体内容」，再进入详情单独确认。只有当前页面的这条动态会展开。设置保存在本机，手动展开状态不跨重启。")
+                    + p("正文图片与视频分别限制 HTTPS 来源。自动加载或手动显示时，工作台会向允许的来源请求媒体。视频支持以 .mp4 或 .webm 结尾的直链，默认静音。「视频自动播放」默认开启，「视频循环播放」默认关闭。下方组件示例仅使用随包资源。")
+                    + links(("/components/deferred-content/", "按需显示内容"), ("/components/media-gallery/", "等高图片集"),
+                            ("/components/video-preview/#example-3", "双片预览"))
                     + code(workbench_commands("feed"))
                     + links(("/components/aspect-ratio/#example-3", "异步封面"), ("/components/prompt/#example-3", "同名候选")),
                 ),
                 (
                     "Studio · 会话",
-                    p("输入 @Notes 选择第二份同名文件，点击发送并打开「收件箱」核对宿主读取的路径、内容和会话。试用拒收和延迟回执。回答、工具和审批仍为本地回放，不请求模型或执行工具。")
+                    p("在 macOS 安装匹配版本的 DeepSeek Harness 后，新建会话并输入 @Notes，选择第二份同名文件。发送后打开「收件箱」核对路径与内容。本机 dsh 进程将请求发给隔离的测试服务，回答可核对文件内容。此路径不请求外部模型。回放和模拟审批单独展示。")
                     + code(workbench_commands("chat"))
                     + links(("/components/message-scroller/#example-3", "跟随长回复"), ("/components/trace/#example-3", "保持展开状态")),
                 ),
             ),
             p(
                 "以上为 macOS 和 Linux 命令。再次打开已有示例时，只需运行对应的最后一行。"
-                "Fieldnotes 的本地主窗口新增 `allow-feed-relay`。Studio 仅新增 `allow-studio-submit`、`allow-studio-inbox` 和 `allow-replay-steps`。测试身份仅用于本机，密钥未加密，请勿导入个人密钥或使用保密内容。"
+                "Fieldnotes 的本地主窗口新增 `allow-feed-relay`、`allow-feed-watch`、`allow-feed-unwatch` 和 `allow-feed-open-url`。仅在允许联网获取摘要后，链接预览才会把完整网址交给 scout.jumble.social。"
+                "Studio 新增 `allow-studio-submit`、`allow-studio-inbox`、`allow-replay-steps`、`allow-studio-watch`、"
+                "`allow-studio-unwatch`、`allow-studio-start` 和 `allow-studio-runs`。"
+                "测试身份仅用于本机，密钥未加密，请勿导入个人密钥或使用保密内容。"
             ),
         ),
     )

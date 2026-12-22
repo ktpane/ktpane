@@ -31,41 +31,37 @@ pub struct Reference {
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Submission {
-    message_id: String,
+    pub(super) message_id: String,
     workspace: String,
-    session: String,
+    pub(super) session: String,
     revision: u32,
-    model: String,
+    pub(super) model: String,
     permission: String,
-    text: String,
+    pub(super) text: String,
     selection: [usize; 2],
     references: Vec<Reference>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct ResolvedFile {
-    id: String,
+pub(super) struct ResolvedFile {
+    pub(super) id: String,
     bytes: usize,
-    content: String,
+    pub(super) content: String,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Receipt {
     pub sequence: usize,
-    request: Submission,
-    files: Vec<ResolvedFile>,
+    pub(super) request: Submission,
+    pub(super) files: Vec<ResolvedFile>,
 }
 
 type Result<T> = std::result::Result<T, &'static str>;
 
 fn check(value: bool) -> Result<()> {
-    if value {
-        Ok(())
-    } else {
-        Err("invalid")
-    }
+    if value { Ok(()) } else { Err("invalid") }
 }
 
 impl Submission {
@@ -123,7 +119,7 @@ impl Submission {
     }
 }
 
-fn bounded_read(path: &Path, limit: u64) -> Result<Vec<u8>> {
+pub(super) fn bounded_read(path: &Path, limit: u64) -> Result<Vec<u8>> {
     let metadata = fs::symlink_metadata(path).map_err(|_| "storage")?;
     if !metadata.is_file() || metadata.len() > limit {
         return Err("storage");
@@ -138,7 +134,7 @@ fn bounded_read(path: &Path, limit: u64) -> Result<Vec<u8>> {
     Ok(contents)
 }
 
-fn write_atomic(path: &Path, bytes: &[u8], create: bool) -> Result<()> {
+pub(super) fn write_atomic(path: &Path, bytes: &[u8], create: bool) -> Result<()> {
     let parent = path.parent().ok_or("storage")?;
     let mut staged = NamedTempFile::new_in(parent).map_err(|_| "storage")?;
     staged
@@ -157,7 +153,7 @@ fn write_atomic(path: &Path, bytes: &[u8], create: bool) -> Result<()> {
     Ok(())
 }
 
-fn directory(path: PathBuf) -> Result<PathBuf> {
+pub(super) fn directory(path: PathBuf) -> Result<PathBuf> {
     fs::create_dir_all(&path).map_err(|_| "storage")?;
     if !fs::symlink_metadata(&path).map_err(|_| "storage")?.is_dir() {
         return Err("storage");

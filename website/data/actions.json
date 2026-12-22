@@ -43,6 +43,11 @@
         "title": "隔开危险操作",
         "note": "将移除操作单独显示在菜单底部。示例只修改内存里的收藏状态，移除后仍然可以再次收藏。",
         "code": "var saved by remember { mutableStateOf(true) }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneBadge(if (saved) \"已收藏\" else \"未收藏\")\n    PaneMenu(\"管理收藏\", listOf(\"加入收藏\", \"移出收藏\"),\n        disabled = if (saved) setOf(0) else setOf(1),\n        groups = mapOf(0 to \"添加\", 1 to \"移除\"), danger = setOf(1)) { index ->\n        saved = index == 0\n    }\n}"
+      },
+      {
+        "title": "图标按钮与菜单项",
+        "note": "在紧凑的工具栏里，用图标展开操作。第二项禁用，键盘会跳过它。",
+        "code": "var status by remember { mutableStateOf(\"草稿\") }\nval items = listOf(\"置顶\", \"导出\", \"归档\")\nRow(verticalAlignment = Alignment.CenterVertically) {\n    PaneText(status)\n    PaneIconMenu(PaneIcons.Edit, \"草稿操作\", items,\n        disabled = setOf(1), icons = mapOf(0 to PaneIcons.Star, 2 to PaneIcons.Inbox)) {\n        status = \"已\" + items[it]\n    }\n}"
       }
     ],
     "params": {
@@ -59,7 +64,22 @@
     "related": [
       "PanePopover",
       "PaneCommand"
-    ]
+    ],
+    "variantParams": {
+      "PaneIconMenu": {
+        "icon": "触发菜单的图标。",
+        "label": "必填的无障碍操作名称。",
+        "options": "按展示顺序排列的操作名称。空列表或全部禁用时无法展开。",
+        "modifier": "控制触发按钮的尺寸与位置。",
+        "enabled": "控制整个菜单是否可用。",
+        "disabled": "不可执行的选项下标集合，下标从 0 开始。",
+        "groups": "下标与组标题的映射，标题插入在相应操作之前。",
+        "shortcuts": "在对应操作右侧展示的快捷键说明，不会自动绑定按键。",
+        "danger": "以危险色显示的选项下标集合，是否二次确认由调用方决定。",
+        "onSelect": "执行操作后传入其在 options 中的下标，组标题不占下标。",
+        "icons": "选项下标对应的图标。部分项没有图标时仍对齐文字。"
+      }
+    }
   },
   "PaneCommand": {
     "title": "命令面板",

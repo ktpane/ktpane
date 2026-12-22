@@ -44,6 +44,11 @@
         "title": "给命令单独的来源",
         "note": "输入斜杠选择命令。命令只插入文本，菜单固定在编辑器附近。",
         "code": "val state = remember { TextFieldState() }\nval commands = remember { listOf(PaneSuggestionSource('/', \"操作\", \"commands\") {\n    listOf(PaneSuggestion(\"summary\", \"摘要\", insert = \"/summary\", reference = false))\n}) }\nPaneComposer(state, commands, anchor = PaneSuggestionAnchor.Editor, placeholder = \"输入 / 选择命令\")"
+      },
+      {
+        "title": "按偏好显示提及头像",
+        "note": "输入 @ 后用上下键选择两位同名成员，回车后核对引用的来源和账号。关闭头像再输入 @，观察名字如何填补空位。示例照片使用 Showcase 随包图片。",
+        "code": "val state = remember { TextFieldState() }\nval refs = remember { PaneReferences() }\nvar show by remember { mutableStateOf(true) }\nval photos = remember { mapOf(\"xiaoman\" to \"media/0.jpg\", \"mika\" to \"media/1.jpg\") }\nval sources = remember {\n    listOf(PaneSuggestionSource('@', \"成员\", \"people\") { query ->\n        photos.keys.filter { query in it || query in \"小满\" }\n            .map { id -> PaneSuggestion(id, \"小满\", id, insert = \"@小满\") }\n    })\n}\nColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {\n    PaneSwitch(show, \"显示提及头像\") { show = it }\n    PaneComposer(state, sources, references = refs, placeholder = \"输入 @ 查找成员\",\n        fieldModifier = Modifier.border(1.dp, LocalPaneColors.current.line,\n            RoundedCornerShape(10.dp)).padding(12.dp),\n        suggestionLeading = { option ->\n            if (show && option.source == \"people\") {\n                PaneResourceAvatar(option.id, option.label, photos[option.id], size = 28.dp)\n            }\n        })\n    PaneText(refs.items.joinToString { it.source + \"/\" + it.id }.ifEmpty { \"尚未引用成员\" })\n}"
       }
     ],
     "params": {
@@ -63,11 +68,13 @@
       "onPick": "返回带来源的已选建议项。",
       "onCaret": "报告光标位置。",
       "header": "编辑区顶部插槽，可显示回复目标。",
-      "footer": "编辑区底部插槽，可放置引用回读或提交按钮。"
+      "footer": "编辑区底部插槽，可放置引用回读或提交按钮。",
+      "suggestionLeading": "按候选项的 source 和 id 绘制前导内容。插槽留空时不占间距。省略此参数沿用默认样式，光标旁显示姓名头像，编辑器边缘只显示文字。"
     },
     "related": [
       "PaneTextArea",
-      "PanePrompt"
+      "PanePrompt",
+      "PaneAvatar"
     ]
   },
   "PaneAsyncImage": {
@@ -99,6 +106,252 @@
     "related": [
       "PaneAspectRatio",
       "PaneSkeleton"
+    ]
+  },
+  "PaneRichText": {
+    "title": "可选择富文本",
+    "summary": "在正文中标记用户引用、短码图片和链接。引用点击保留来源，拖选正文可复制原始文本。",
+    "advice": "引用偏移按 UTF-16 计数。只有正文与引用相符时才会命中。传入链接回调后先校验目标，再决定如何打开。自定义表情使用来源与短码联合定位，资源缺失时保留短码。",
+    "usage": "PaneRichText(\"从海岸到山谷 👩🏽‍💻\\nhttps://example.org/route\")",
+    "examples": [
+      {
+        "title": "同名引用",
+        "note": "选择第二位作者，核对显示的来源与编号。",
+        "code": "var id by remember { mutableStateOf(\"请选择作者\") }\nval authors = listOf(\n    PaneReference(\"7\", \"@风\", 0, \"coast\"),\n    PaneReference(\"7\", \"@风\", 3, \"valley\")\n)\nColumn {\n    PaneRichText(\"@风 @风\", references = authors, onReference = { id = it.source + \"/\" + it.id })\n    PaneText(id)\n}"
+      },
+      {
+        "title": "保留损坏的表情",
+        "note": "这里两个包都使用 pin。没有图片时仍可选中和复制短码。",
+        "code": "val a = PaneEmojiResource(\"coast\", \"pin\", null)\nval b = PaneEmojiResource(\"hill\", \"pin\", null)\nPaneRichText(\":pin: :pin:\", references = listOf(a.reference(0), b.reference(6)),\n    resources = listOf(a, b))"
+      },
+      {
+        "title": "段末链接预览 · PaneLinkPreview",
+        "note": "拖动预览区改变宽度。切换无摘要状态，再点卡片，核对目标始终为段末网址。数据取自本地示例。",
+        "code": "var missing by remember { mutableStateOf(false) }\nvar selected by remember { mutableStateOf(\"点击卡片查看目标\") }\nval text = PaneContentBlock.Text(\"https://example.org/a 与 https://example.org/b\", emptyList())\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneSwitch(missing, \"无摘要\") { missing = it }\n    for ((run, link) in text.linkParagraphs()) {\n        PaneRichText(run.value)\n        if (link != null) PaneLinkPreview(link, providerKey = missing, onOpen = { selected = it }) {\n            delay(300)\n            if (missing) PaneLinkMetadata() else PaneLinkMetadata(\"山谷的清晨\", \"沿步道向北，穿过薄雾。\", \"./media/0.jpg\")\n        }\n    }\n    PaneText(selected)\n}"
+      }
+    ],
+    "params": {
+      "text": "纯文本或已带样式和链接的 AnnotatedString。",
+      "modifier": "正文布局与间距。",
+      "references": "结构化引用，重叠或文字不匹配的引用会被跳过。",
+      "maxLines": "最多显示的行数。",
+      "resources": "按来源和短码区分的图片表情。",
+      "onReference": "回传被点击的 PaneReference。",
+      "onLink": "只回传匹配的 HTTP 与 HTTPS 文本，不会主动导航。",
+      "inlineContent": "为已标注的行内位置提供内容。"
+    },
+    "related": [
+      "PaneMarkdown",
+      "PaneComposer",
+      "PaneEmojiPicker"
+    ],
+    "variantParams": {
+      "PaneLinkPreview": {
+        "url": "HTTP 或 HTTPS 原始网址。先由应用校验和授权。",
+        "modifier": "按父容器宽度切换纯文字、方图与横图。",
+        "providerKey": "切换来源、账号或权限时更换此键，释放上一请求。",
+        "allowedOrigins": "缩略图可访问的 HTTPS 来源，默认仅限本机资源。",
+        "preload": "进入视口上下此距离内开始查询，默认 400 dp。",
+        "onOpen": "回传原始网址。省略时为只读。",
+        "load": "应用提供的挂起查询，返回 PaneLinkMetadata。失败时显示域名和原网址。"
+      }
+    }
+  },
+  "PaneMarkdown": {
+    "title": "Markdown 阅读",
+    "summary": "将标题、列表、引用和基础表格排成可阅读的段落，代码块可单独滚动和复制。",
+    "advice": "支持常用的 Markdown 子集。每次传入当前完整文本，后到的链接定义会更新前文。HTML 保留为文本。应用负责确认外链和图片来源。",
+    "usage": "PaneMarkdown(\"## 行程\\n- 海岸\\n- 山谷\\n> 注意潮汐\")",
+    "examples": [
+      {
+        "title": "追加长代码",
+        "note": "先横向滚动，再追加内容，现有代码块保留滚动状态。",
+        "code": "var count by remember { mutableIntStateOf(1) }\nColumn {\n    PaneMarkdown(\"```Kotlin\\n\" + \"// Route segment  \".repeat(20) + \"\\n\" +\n        \"println(path)\\n\".repeat(count) + \"```\", documentKey = \"path\")\n    PaneButton(\"追加一行\") { count++ }\n}"
+      },
+      {
+        "title": "查看表格",
+        "note": "窄窗可左右滚动。表格只接受列数一致的基础分隔形式。",
+        "code": "PaneMarkdown(\"| 地点 | 海拔 | 天气 |\\n| --- | --- | --- |\\n| 海岸 | 6 m | 晴 |\\n| 山谷 | 420 m | 阴 |\")"
+      }
+    ],
+    "params": {
+      "text": "同一条消息截至当前的完整正文。",
+      "modifier": "列布局的宽度或间距。",
+      "documentKey": "消息稳定标识，同一文档追加内容时保持不变。",
+      "image": "独占一行的图片处理插槽。默认保留原文并且不请求图片。",
+      "onLink": "用户点击有效 HTTP 或 HTTPS 链接时回调。"
+    },
+    "related": [
+      "PaneRichText",
+      "PaneCodeBlock"
+    ]
+  },
+  "PaneResourceImage": {
+    "title": "资源图片",
+    "summary": "读取随包图片、已选文件或允许的 HTTPS 图片，按目标像素复用请求，失败后可重试。",
+    "advice": "示例使用 Showcase 随包图片。复制到其他模板时，用项目里的同源图片路径替换 media/0.jpg。图片内容变化时应更新版本化地址。",
+    "usage": "PaneResourceImage(\"media/0.jpg\", \"远景\", Modifier.width(280.dp), ratio = 820f / 480f)",
+    "examples": [
+      {
+        "title": "从失败切回正常",
+        "note": "第一份资源类型不匹配。换为有效图片即可恢复。",
+        "code": "var valid by remember { mutableStateOf(false) }\nColumn {\n    PaneResourceImage(if (valid) \"media/1.jpg\" else \"ktpane.css\", \"竖图\", Modifier.width(172.dp), 2f / 3f)\n    PaneButton(\"切换资源\") { valid = !valid }\n}"
+      },
+      {
+        "title": "方形裁剪",
+        "note": "竖图裁成方形预览。",
+        "code": "PaneResourceImage(\"media/1.jpg\", \"竖图\", Modifier.width(180.dp),\n    scale = androidx.compose.ui.layout.ContentScale.Crop)"
+      }
+    ],
+    "params": {
+      "source": "随包图片路径、有效的文件资源地址或已授权的 HTTPS URL。",
+      "description": "图片说明，也是加载提示。",
+      "modifier": "指定外框宽度和布局。",
+      "ratio": "预留区域的宽高比，必须是有限正数。",
+      "scale": "图片在预留区域里的缩放策略。",
+      "allowedOrigins": "默认空列表，仅可用同源资源和有效的文件票据。远程图片需指定完整 HTTPS 来源，宿主的 connect-src 与服务端 CORS 也需允许。"
+    },
+    "related": [
+      "PaneImageViewer",
+      "PaneAsyncImage",
+      "PaneMediaGallery"
+    ]
+  },
+  "PaneImageViewer": {
+    "title": "图片查看器",
+    "summary": "在当前窗口中放大、拖动和切换图片。关闭后焦点返回原来的按钮。",
+    "advice": "示例读取 Showcase 随包图片，其他工程请替换成自己的同源图片地址。由外层保存当前下标，保留原始按钮以便关闭时恢复焦点。",
+    "usage": "var open by remember { mutableStateOf(false) }\nPaneButton(\"打开图片\") { open = true }\nif (open) PaneImageViewer(listOf(PanePicture(\"media/2.jpg\", \"方图\")), 0, {}, { open = false })",
+    "examples": [
+      {
+        "title": "从第二张开始",
+        "note": "打开后按方向键向左，核对标题和页数。",
+        "code": "var index by remember { mutableIntStateOf(-1) }\nval photos = listOf(PanePicture(\"media/0.jpg\", \"横图\", 820f / 480f), PanePicture(\"media/2.jpg\", \"方图\"))\nPaneButton(\"从第二张查看\") { index = 1 }\nif (index >= 0) PaneImageViewer(photos, index, { index = it }, { index = -1 })"
+      },
+      {
+        "title": "按 Esc 返回",
+        "note": "关闭后用键盘再次打开。",
+        "code": "val focus = remember { FocusRequester() }\nvar open by remember { mutableStateOf(false) }\nPaneButton(\"查看竖图\", Modifier.focusRequester(focus)) { open = true }\nif (open) PaneImageViewer(listOf(PanePicture(\"media/1.jpg\", \"竖图\", 2f / 3f)),\n    0, {}, { open = false }, focus)"
+      }
+    ],
+    "params": {
+      "items": "按阅读顺序排列的图片列表。",
+      "index": "从零开始的当前下标。",
+      "onIndexChange": "接收翻页后的下标。",
+      "onDismissRequest": "请求关闭，调用方移除查看器。",
+      "returnFocus": "可选的触发按钮焦点。",
+      "allowedOrigins": "默认空列表，仅可用同源资源和有效的文件票据。远程图片需指定完整 HTTPS 来源，宿主的 connect-src 与服务端 CORS 也需允许。",
+      "loop": "有多张图片时允许首尾循环，适用于翻页按钮和方向键。默认在首尾停止。",
+      "panOnZoom": "放大后用四个方向键平移图片，到达边界也不翻页。默认仍用左右键翻页。"
+    },
+    "related": [
+      "PaneResourceImage",
+      "PaneDialog",
+      "PaneMediaGallery"
+    ]
+  },
+  "PaneVideoPreview": {
+    "title": "短片预览 · 实验性",
+    "summary": "在 Compose 画布上预览短片。多个播放器可以同时显示，切换播放时各自保留进度。",
+    "advice": "示例使用随包的 6 秒 MP4，复制时替换成自己的资源并在宿主 CSP 中允许 media-src blob:。短片整段读取，格式支持取决于 WebView。需要等用户确认后再读取时，把播放器放进 PaneDeferredContent。",
+    "usage": "PaneVideoPreview(\"media/clock.mp4\", \"帧号与时钟\", Modifier.widthIn(max = 380.dp))",
+    "examples": [
+      {
+        "title": "退出并重开",
+        "note": "播放到中间后关闭，再打开时重新读取短片。",
+        "code": "var open by remember { mutableStateOf(false) }\nColumn(Modifier.widthIn(max = 380.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneButton(if (open) \"关闭预览\" else \"打开预览\") { open = !open }\n    if (open) PaneVideoPreview(\"media/clock.mp4\", \"时钟\")\n}"
+      },
+      {
+        "title": "替换无效资源",
+        "note": "用静态图片触发失败提示，再切回有效视频。",
+        "code": "var valid by remember { mutableStateOf(false) }\nColumn(Modifier.widthIn(max = 380.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneButton(\"切换视频源\") { valid = !valid }\n    PaneVideoPreview(if (valid) \"media/clock.mp4\" else \"media/0.jpg\", \"解码测试\")\n}"
+      },
+      {
+        "title": "两个播放器切换播放",
+        "note": "让 A 完全进入视口，观察帧号走满 6 秒后从头循环。点 B 的播放键，A 暂停并保留进度。关掉第二个播放器，再从原位置继续播放 A。",
+        "code": "var second by remember { mutableStateOf(true) }\nval clip = Modifier.widthIn(max = 320.dp).fillMaxWidth()\nColumn(Modifier.widthIn(max = 652.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {\n    PaneSwitch(second, \"显示第二个播放器\") { second = it }\n    FlowRow(\n        Modifier.fillMaxWidth(),\n        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),\n        verticalArrangement = Arrangement.spacedBy(12.dp),\n    ) {\n        Column(clip, verticalArrangement = Arrangement.spacedBy(6.dp)) {\n            PaneText(\"A · 自动播放与循环\")\n            PaneVideoPreview(\"media/clock.mp4\", \"自动播放的帧号时钟\", autoplay = true, loop = true)\n        }\n        if (second) {\n            Column(clip, verticalArrangement = Arrangement.spacedBy(6.dp)) {\n                PaneText(\"B · 手动播放\")\n                PaneVideoPreview(\"media/clock.mp4\", \"手动播放的帧号时钟\")\n            }\n        }\n    }\n}"
+      }
+    ],
+    "params": {
+      "source": "同源短片路径、已选择的文件资源地址，或获准的 HTTPS 短片直链。",
+      "description": "视频帧的文字说明。",
+      "modifier": "限制预览及其控制条的宽度与间距。",
+      "allowedOrigins": "允许请求的 HTTPS 来源。默认不允许跨站视频。远程短片还需要宿主 connect-src 和服务端 CORS 放行。",
+      "autoplay": "默认关闭。开启后，画面完整可见 200 毫秒时尝试播放。画面从完整可见变为部分可见时会暂停，仍可手动播放。关闭自动播放仍会加载预览。",
+      "loop": "默认关闭。开启后，播放到末尾会从头继续。",
+      "failure": "自定义加载或播放失败时的内容。接收错误说明 message 和重试回调 retry。调用 retry 会重新创建播放器。留空时显示默认提示和「重新载入」按钮。"
+    },
+    "related": [
+      "PaneDeferredContent",
+      "PaneResourceImage",
+      "PaneSlider"
+    ]
+  },
+  "PaneDeferredContent": {
+    "title": "按需显示内容",
+    "summary": "等待用户确认时只显示一个按钮。可见后才组合实际内容，图片请求也从这时开始。",
+    "advice": "将请求放进 content。列表按稳定 ID 记录逐项确认，页面离开后是否保留由应用决定。示例读取随包图片，复制到项目时换成自己的资源。",
+    "usage": "var visible by remember { mutableStateOf(false) }\nPaneDeferredContent(visible, { visible = true }, \"显示 1 项媒体内容\") {\n    PaneResourceImage(\"media/2.jpg\", \"赤色山谷\", Modifier.size(144.dp))\n}",
+    "examples": [
+      {
+        "title": "自动加载与单次确认",
+        "note": "开启自动加载后再关闭，图片重新隐藏。手动显示一次，再来回切换开关，这次图片会保持可见。",
+        "code": "var automatic by remember { mutableStateOf(false) }\nvar revealed by remember { mutableStateOf(false) }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneSwitch(automatic, \"自动加载图片\") { automatic = it }\n    PaneDeferredContent(automatic || revealed, { revealed = true }, \"显示 1 项媒体内容\") {\n        PaneMediaGallery(listOf(PanePicture(\"media/0.jpg\", \"紫色山峦\")), maxHeight = 144.dp)\n    }\n}"
+      },
+      {
+        "title": "只显示文字提示",
+        "note": "关闭图标。打开说明后可由外部按钮重新隐藏内容。",
+        "code": "var expanded by remember { mutableStateOf(false) }\nPaneDeferredContent(expanded, { expanded = true }, \"阅读拍摄说明\", icon = null) {\n    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n        PaneText(\"从山谷出发，在天黑前到达山脊。\")\n        PaneButton(\"隐藏说明\") { expanded = false }\n    }\n}"
+      }
+    ],
+    "params": {
+      "visible": "调用方控制可见状态。为 false 时不组合 content。",
+      "onReveal": "点击或键盘确认按钮时请求显示，由调用方更新 visible。",
+      "label": "说明将要显示的内容，数量由调用方计算。",
+      "modifier": "设置外层布局。",
+      "icon": "确认按钮上的图标，传 null 隐藏图标。",
+      "content": "可见时才组合的内容。重新隐藏后，内容离开组合。"
+    },
+    "related": [
+      "PaneMediaGallery",
+      "PaneResourceImage",
+      "PaneVideoPreview"
+    ]
+  },
+  "PaneMediaGallery": {
+    "title": "等高图片集",
+    "summary": "按图片比例排成一行，超出可用宽度时可以横向浏览。点击图片即可放大、翻页，关闭后返回原图。",
+    "advice": "已知尺寸时给 PanePicture 传宽高比，减少载入时的位移。未知时仅传地址与说明，等图片解码后计算比例。示例里的 media/ 文件可换成项目自己的图片。",
+    "usage": "PaneMediaGallery(listOf(\n    PanePicture(\"media/0.jpg\", \"紫色山峦\", 820f / 480f),\n    PanePicture(\"media/1.jpg\", \"青色山峰\", 480f / 720f),\n    PanePicture(\"media/2.jpg\", \"赤色山谷\", 1f),\n))",
+    "examples": [
+      {
+        "title": "从损坏的资源恢复",
+        "note": "第二张图使用无效的图片文件，第一张仍能查看。切换资源后观察竖图解码并按实际比例排列。",
+        "code": "var valid by remember { mutableStateOf(false) }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneMediaGallery(listOf(\n        PanePicture(\"media/0.jpg\", \"紫色山峦\", 820f / 480f),\n        PanePicture(if (valid) \"media/1.jpg\" else \"ktpane.css\", \"青色山峰\"),\n    ), maxHeight = 160.dp)\n    PaneButton(if (valid) \"使用无效图片\" else \"切换到竖图\") { valid = !valid }\n}"
+      },
+      {
+        "title": "只浏览缩略图",
+        "note": "默认关闭大图查看器。打开开关再点击同一张图片，可进入大图模式。",
+        "code": "var viewer by remember { mutableStateOf(false) }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneSwitch(viewer, \"允许查看大图\") { viewer = it }\n    PaneMediaGallery(\n        listOf(PanePicture(\"media/2.jpg\", \"赤色山谷\"), PanePicture(\"media/1.jpg\", \"青色山峰\")),\n        enableViewer = viewer,\n        maxHeight = 124.dp,\n    )\n}"
+      },
+      {
+        "title": "多个图片集共用一个查看器",
+        "note": "从赤色山谷进入 3 / 3，按右键回到第一张。放大后用方向键平移，Esc 关闭后焦点回到赤色山谷。",
+        "code": "val photos = listOf(\n    PanePicture(\"media/0.jpg\", \"紫色山峦\", 820f / 480f),\n    PanePicture(\"media/1.jpg\", \"青色山峰\", 480f / 720f),\n    PanePicture(\"media/2.jpg\", \"赤色山谷\", 1f),\n)\nvar selected by remember { mutableIntStateOf(-1) }\nvar origin by remember { mutableStateOf<FocusRequester?>(null) }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneMediaGallery(photos.take(2), maxHeight = 96.dp, onOpen = { index, trigger ->\n        selected = index\n        origin = trigger\n    })\n    PaneText(\"穿过山谷，走上山脊。\")\n    PaneMediaGallery(photos.drop(2), maxHeight = 96.dp, onOpen = { index, trigger ->\n        selected = 2 + index\n        origin = trigger\n    })\n}\nif (selected >= 0) {\n    PaneImageViewer(photos, selected, { selected = it }, { selected = -1 }, origin,\n        loop = true, panOnZoom = true)\n}"
+      }
+    ],
+    "params": {
+      "items": "按展示顺序提供 PanePicture 列表。每张包含资源地址、说明和可选宽高比。",
+      "modifier": "约束图片集布局，通常使用父级的可用宽度。",
+      "allowedOrigins": "默认空列表，仅可用同源资源和有效的文件票据。远程图片需指定完整 HTTPS 来源，宿主的 connect-src 与服务端 CORS 也需允许。",
+      "enableViewer": "未传 onOpen 时，默认允许点击图片进入查看器。关闭后仍可横向浏览。",
+      "maxHeight": "图片的高度上限。实际高度还受窗口高度、容器宽度和图片比例限制。溢出或比例未知时，下方为分页指示器留出 28 dp。",
+      "onOpen": "可选的点击回调，接收组内下标和焦点请求器。传入后由调用方打开图片，优先于 enableViewer。"
+    },
+    "related": [
+      "PaneDeferredContent",
+      "PaneResourceImage",
+      "PaneImageViewer"
     ]
   }
 }

@@ -185,8 +185,14 @@ def contextual(name, item):
     if name == "PaneTheme":
         targets.append(("主题编辑器", "/themes/builder/"))
     keys = {
+        "PaneAvatar": "头像向辅助技术提供姓名。需要操作时，在头像与姓名外放一个可聚焦的控件，保留独立的文字入口。",
         "PaneAvatarGroup": "Tab 进入头像组后头像展开。聚焦剩余人数，用回车或向下键打开名单，Esc 关闭并回到人数按钮。",
+        "PaneChoiceCards": "纵向卡片用上下键切换，横向预览卡片用左右键切换。禁用项会被跳过。",
+        "PaneComposer": "输入触发字符后，用上下键选择候选，回车或 Tab 插入，Esc 关闭。候选前的图片和图标应让焦点留在编辑器中。",
+        "PaneHoverCard": "用 Tab 聚焦触发控件，等待预览出现。保持焦点并按 Esc 收起。自定义触发控件可以单独响应回车。",
         "PaneCarousel": "聚焦箭头、封面或页点，用左右键切换，Home 和 End 跳至首尾。启用自动播放时，进入焦点会暂停。",
+        "PaneDeferredContent": "用 Tab 聚焦显示按钮，回车或空格显示当前条目。另一条仍须单独确认。",
+        "PaneMediaGallery": "缩窄窗口，聚焦图片后用左右键横向浏览，Home 和 End 跳至首尾。回车看大图，Esc 返回。",
         "PaneChip": "按空格切换筛选。Tab 进入独立的移除按钮，按 Delete、Backspace 或回车移除该项。",
         "PaneStat": "数值和对比信息作为一组朗读。示例中的切换统计周期按钮可以用回车或空格操作。",
         "PaneSteps": "用 Tab 聚焦可用步骤，按回车或空格选择。横向使用左右键，纵向使用上下键，Home 和 End 跳到首尾可用步骤。",

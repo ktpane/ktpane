@@ -1,5 +1,13 @@
 # KtPane changelog
 
+## 1.2.0-alpha.3 · local preview
+
+- Subscribe to typed Tauri channels and support ordered event sources starting at zero. Closing a channel stops observation only.
+- Display selectable rich text, Markdown, inline resources and a searchable, bilingual Emoji 17.0 index. Load local images with shared requests, open a zoomable viewer and render experimental short-clip samples inside Compose.
+- Receive signed events after history ends, merge four local relay streams, and recover the original signed delivery after a missing acknowledgement in Fieldnotes.
+- Send structured Studio requests through an isolated local Harness SDK process, inspect its events and recover the journal without automatically resubmitting uncertain work. The loopback provider makes replies deterministic.
+- Preserve the [alpha.2 migration source](src/upgrade/ktpane-1.2.0-alpha.2.json). See [the acceptance record](docs/alpha3-1.2.md) for host and media limits.
+
 ## 1.2.0-alpha.2
 
 - Keep macOS Pinyin on the new line in WKWebView, and package [Devanagari glyphs and shaping tables](docs/a2-fonts.md) for offline editors. Upgrade unchanged template entries and preserve customized ones.

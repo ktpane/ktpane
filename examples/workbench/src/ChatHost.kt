@@ -237,7 +237,10 @@ internal class StudioHost(
                     ack.duplicate -> "已确认此前收件"
                     else -> "宿主已收件"
                 }
-                status = "$result #${ack.sequence} · 未调用模型"
+                status = if (hasHarnessBridge()) "$result #${ack.sequence} · 本机回环" else "$result #${ack.sequence} · 未调用模型"
+                if (replay == null && !ack.duplicate) {
+                    c.harness.dispatch(scope, records.single { it.sequence == ack.sequence })
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {

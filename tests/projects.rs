@@ -32,7 +32,7 @@ fn creates_a_standalone_kotlin_app_without_acquiring_file_access() {
     let actual: serde_json::Value =
         serde_json::from_slice(&fs::read(root.join("ktpane.lock")).unwrap()).unwrap();
     let expected: serde_json::Value =
-        serde_json::from_str(include_str!("fixtures/ktpane-1.2.0-alpha.2.json")).unwrap();
+        serde_json::from_str(include_str!("fixtures/ktpane-1.2.0-alpha.3.json")).unwrap();
     assert_eq!(actual, expected, "review the version and migration path");
     for file in [
         "project.yaml",
@@ -311,7 +311,7 @@ fn showcase_pairs_each_preview_with_its_compiled_kotlin_source() {
             }
         }
     }
-    assert_eq!(examples.len(), 162);
+    assert_eq!(examples.len(), 169);
 
     let catalog = fs::read_to_string(web.join("src/App.kt")).unwrap();
     for entry in catalog.split("Control(\"").skip(1) {
@@ -393,6 +393,7 @@ fn preview_migrations_require_the_frozen_manifest_and_preserve_local_changes() {
         "1.1.0-beta.3",
         "1.1.0-rc.1",
         "1.2.0-alpha.1",
+        "1.2.0-alpha.2",
     ] {
         check_preview_migration(version);
     }
@@ -484,6 +485,7 @@ fn check_preview_migration(version: &str) {
     let lock = app.join("ktpane.lock");
     let current = fs::read(&lock).unwrap();
     let fixture = match version {
+        "1.2.0-alpha.2" => include_str!("fixtures/ktpane-1.2.0-alpha.2.json"),
         "1.2.0-alpha.1" => include_str!("fixtures/ktpane-1.2.0-alpha.1.json"),
         "1.1.0-rc.1" => include_str!("fixtures/ktpane-1.1.0-rc.1.json"),
         "1.1.0-beta.3" => include_str!("fixtures/ktpane-1.1.0-beta.3.json"),
@@ -492,7 +494,7 @@ fn check_preview_migration(version: &str) {
     let mut original: serde_json::Value = serde_json::from_str(fixture).unwrap();
     original["version"] = version.into();
     let previous = serde_json::to_vec(&original).unwrap();
-    let runtime = app.join("ktpane-ui/src/dev/ktpane/ui/Messages.kt");
+    let runtime = app.join("ktpane-sdk/src/dev/ktpane/sdk/Streams.kt");
     let original_runtime = fs::read(&runtime).unwrap();
     fs::write(&runtime, "// user's local change").unwrap();
     // Even a manifest with exactly the right files needs a known release,
@@ -515,7 +517,7 @@ fn check_preview_migration(version: &str) {
         }
     }
     fs::write(&lock, &previous).unwrap();
-    // The new message API changes a managed UI file. Local conflicts must stop the migration.
+    // The stream API changes a managed UI file. Local conflicts must stop the migration.
     assert!(!cli(&app, &["upgrade"]).status.success());
     assert_eq!(fs::read(&lock).unwrap(), previous);
     assert_eq!(fs::read(&runtime).unwrap(), b"// user's local change");

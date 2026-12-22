@@ -123,6 +123,7 @@ internal class ChatSession(val id: String, val title: String, sample: Boolean = 
     var inspector by mutableStateOf(0)
     var permission by mutableIntStateOf(restored?.permission ?: 1)
     var model by mutableIntStateOf(restored?.model ?: 0)
+    val harness = StudioHarness(this)
     val host = StudioHost(this, restored, saved.takeIf { restored == null })
     var stream by mutableStateOf<ChatTurn?>(null)
     var progress by mutableIntStateOf(0)

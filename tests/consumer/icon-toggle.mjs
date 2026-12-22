@@ -1,0 +1,41 @@
+import {createRequire} from "node:module"
+import assert from "node:assert/strict"
+const {chromium}=createRequire(import.meta.url)("playwright")
+const url=new URL(process.argv[2])
+assert.match(url.origin,/^http:\/\/127\.0\.0\.1:\d+$/)
+const browser=await chromium.launch()
+try{
+  const page=await browser.newPage({viewport:{width:360,height:380}})
+  const errors=[]
+  page.on("pageerror",error=>errors.push(error.message))
+  await page.route("**/*",r=>new URL(r.request().url()).origin===url.origin?r.continue():r.abort())
+  await page.goto(url.href)
+  const tree=()=>page.locator("body").ariaSnapshot()
+  const click=async (name,role="button")=>{
+    const el=page.getByRole(role,{name,exact:true})
+    const b=await el.boundingBox({timeout:8000})
+    await page.mouse.click(b.x+b.width/2,b.y+b.height/2,{delay:65})
+    await page.waitForTimeout(300)
+  }
+  await page.getByRole("button",{name:"Pin"}).waitFor({timeout:12000})
+  await click("Focus")
+  await page.keyboard.press("Enter",{delay:65})
+  await page.waitForTimeout(360)
+  console.log(await tree())
+  assert.match(await tree(),/committed false . requests 1/)
+  await click("Pin","progressbar")
+  await click("Reject")
+  assert.match(await tree(),/committed false . requests 1/)
+  await click("Pin")
+  await click("Confirm")
+  assert.match(await tree(),/committed true . requests 2/)
+  await click("Disable","switch")
+  await click("Unpin")
+  assert.match(await tree(),/committed true . requests 2/)
+  await click("Disable","switch")
+  await click("Unpin")
+  await click("Confirm")
+  assert.match(await tree(),/committed false . requests 3/)
+  assert.deepEqual(errors,[])
+  console.log(await tree())
+}finally{await browser.close()}

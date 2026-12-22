@@ -37,9 +37,9 @@ private fun observeChat(read: () -> String): () -> Unit = js("""
 """)
 
 @Composable
-private fun ChatMeasurements(c: ChatSession) {
+private fun ChatMeasurements(c: ChatSession, ready: Boolean) {
     val density = LocalDensity.current.density
-    DisposableEffect(c, density) {
+    DisposableEffect(c, density, ready) {
         val remove = observeChat {
             val view = c.list.layoutInfo
             val anchor = c.list.readingAnchor()
@@ -49,7 +49,8 @@ private fun ChatMeasurements(c: ChatSession) {
             val active = c.pending
             """{"anchor":"${anchor?.key}","offset":${anchor?.offset?.div(density)},"bottom":$gap,
                 "viewport":${view.viewportEndOffset / density},"height":${tail?.size?.div(density)},
-                "current":${c.progress},"follow":${c.reading.following},"steps":${c.messages.size},
+                "loaded":$ready,"answered":${c.harness.runs.values.count { it.stage == "completed" }},
+                "updates":${c.harness.channelUpdates},"current":${c.progress},"follow":${c.reading.following},"steps":${c.messages.size},
                 "verified":${c.progress == 1000 && c.messages.lastOrNull()?.body == chatFixture},
                 "codeX":${code?.horizontal?.value?.div(density)},"lines":${code?.appended},
                 "expanded":${c.expanded.size},"tab":${c.inspector},"trajectory":${c.trajectory},
@@ -98,7 +99,8 @@ internal fun ChatAction(
 fun ChatPage() {
     val scope = rememberCoroutineScope()
     val sessions = remember {
-        mutableStateListOf(ChatSession("notes", "笔记编辑器的布局检查"), ChatSession("docs", "离线文档与目录恢复"))
+        mutableStateListOf(ChatSession("notes", "笔记编辑器的布局检查", !hasHarnessBridge()),
+            ChatSession("docs", "离线文档与目录恢复", !hasHarnessBridge()))
             .apply {
                 DraftStore.keys("harness", "local").filter { it.matches(Regex("new-[0-9]+")) }.forEach {
                     add(ChatSession(it, "草稿 ${it.removePrefix("new-")}", false))
@@ -107,7 +109,8 @@ fun ChatPage() {
     }
     var current by remember { mutableStateOf(sessions.first()) }
     var ready by remember { mutableStateOf(!KtPane.isDesktop) }
-    ChatMeasurements(current)
+    ChatMeasurements(current, ready)
+    ObserveStudioRuns(sessions)
     var sidebar by remember { mutableStateOf(true) }
     var drawer by remember { mutableStateOf(false) }
     var sid by remember { mutableIntStateOf(sessions.maxOf { it.id.removePrefix("new-").toIntOrNull() ?: 0 }) }
@@ -122,6 +125,11 @@ fun ChatPage() {
                     sid = maxOf(sid, id.removePrefix("new-").toIntOrNull() ?: 0)
                 }
                 sessions.forEach { it.host.merge(records, recovering = true) }
+                restoreStudioRuns(sessions)
+                if (hasHarnessBridge()) {
+                    val selected = DraftStore.read("studio-active", "local", "id")
+                    sessions.firstOrNull { it.id == selected }?.let { current = it }
+                }
                 ready = true
             } catch (e: CancellationException) {
                 throw e
@@ -132,6 +140,7 @@ fun ChatPage() {
     }
     fun switch(to: ChatSession) {
         if (to !== current) current.disconnect("已切换会话")
+        if (hasHarnessBridge()) DraftStore.write("studio-active", "local", "id", to.id)
         current = to
         drawer = false
     }
@@ -170,7 +179,7 @@ fun ChatPage() {
             }
             Spacer(Modifier.height(14.dp))
             ChatAction("新建会话", Modifier.fillMaxWidth(), PaneIcons.Edit, onClick = ::create)
-            ChatAction("加载更早历史", Modifier.fillMaxWidth(), PaneIcons.Inbox) {
+            if (!hasHarnessBridge()) ChatAction("加载更早历史", Modifier.fillMaxWidth(), PaneIcons.Inbox) {
                 val id = "past/${current.messages.size}"
                 current.messages.add(0, ChatTurn(id, "工作区快照", "已记录旧版文稿与当前窗口大小。", 0))
                 drawer = false
@@ -188,7 +197,7 @@ fun ChatPage() {
             Row(Modifier.fillMaxWidth().padding(top = 8.dp, start = 6.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Spacer(Modifier.size(7.dp).background(Color(0xff49bd90), CircleShape))
-                PaneText(if (KtPane.isDesktop) "本地宿主 · 模型未连接" else "浏览器回放",
+                PaneText(if (KtPane.isDesktop) "本机回环 · 无外部模型" else "浏览器回放",
                     Modifier.weight(1f), color = chatColors.muted, size = 13.sp, maxLines = 1)
                 WorkbenchSettings()
             }
@@ -242,12 +251,14 @@ fun ChatPage() {
                             }
                         }
                         Spacer(Modifier.weight(1f))
-                        if (c.stream == null) {
+                        if (hasHarnessBridge()) {
+                            PaneText("Harness SDK  ·  本机回环", color = chatColors.muted, size = 12.sp, maxLines = 1)
+                        } else if (c.stream == null) {
                             ChatAction("回放回答", small = true) { c.play(scope, "请展开完整的检查清单。") }
                         } else {
                             ChatAction("停止回放", small = true) { c.stop() }
                         }
-                        ChatAction("模拟审批", small = true) { c.ask(scope) }
+                        if (!hasHarnessBridge()) ChatAction("模拟审批", small = true) { c.ask(scope) }
                     }
                     PaneSeparator()
                     if (c.trajectory) {
@@ -285,9 +296,10 @@ private fun ChatRoom(c: ChatSession, scope: CoroutineScope, modifier: Modifier) 
                 Row(Modifier.align(Alignment.CenterHorizontally).padding(bottom = 24.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     PaneIcon(PaneIcons.Sparkles, tint = chatColors.accent, size = 26.dp)
-                    PaneText("今天想做什么？", size = 24.sp, weight = FontWeight.SemiBold)
+                    PaneText(if (hasHarnessBridge()) "验证本机会话" else "今天想做什么？", size = 24.sp, weight = FontWeight.SemiBold)
                 }
-                PaneText(if (KtPane.isDesktop) "Notes   /   本地宿主" else "Notes   /   浏览器回放",
+                PaneText(if (hasHarnessBridge()) "输入 @Notes 选择示例文件，或用 /compact 压缩会话。官方 dsh 仅连接本机回环，回答展示实际收件内容。"
+                    else if (KtPane.isDesktop) "Notes   /   本地宿主" else "Notes   /   浏览器回放",
                     Modifier.padding(start = 6.dp, bottom = 10.dp), color = chatColors.muted)
             }
             ChatInput(c, scope, short, width)
@@ -298,6 +310,7 @@ private fun ChatRoom(c: ChatSession, scope: CoroutineScope, modifier: Modifier) 
                 c.host.status.isNotEmpty() -> c.host.status
                 KtPane.isDesktop && c.host.mode == 1 -> "下一条延迟回执 3 秒，可继续编辑"
                 KtPane.isDesktop && c.host.mode == 2 -> "下一条由宿主拒收，保留草稿"
+                hasHarnessBridge() -> "仅本机读回 · 不执行工具 · 请勿输入敏感信息"
                 KtPane.isDesktop -> "发送到本地收件箱 · 不调用模型或工具"
                 empty -> "只在本地演示，无需模型密钥"
                 c.progress == 1000 -> "已回放 1000 / 1000 · 逐字校验通过"
@@ -333,6 +346,10 @@ private fun ChatResponse(c: ChatSession, turn: ChatTurn, scope: CoroutineScope) 
         Spacer(Modifier.height(18.dp))
         if (turn.receipt != null) {
             val item = turn.receipt
+            if (hasHarnessBridge()) {
+                StudioAnswer(c, turn, item)
+                return@PaneMessage
+            }
             val count = item.request.document.references.size
             ChatAction("宿主已收件 #${item.sequence}  ·  ${count} 个引用  ·  查看详情", icon = PaneIcons.Inbox, small = true) {
                 c.host.selected = item

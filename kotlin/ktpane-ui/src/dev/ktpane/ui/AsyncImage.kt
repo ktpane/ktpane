@@ -45,11 +45,14 @@ fun <T : Any> PaneAsyncImage(
             var error by remember { mutableStateOf<Throwable?>(null) }
             var attempt by remember { mutableIntStateOf(0) }
             val opacity = remember { Animatable(0f) }
-            LaunchedEffect(size, attempt) {
-                if (size.width <= 0 || size.height <= 0) return@LaunchedEffect
+            // Measurement can change size after composition but before this
+            // effect starts. Always use the snapshot that actually keyed it.
+            val target = size
+            LaunchedEffect(target, attempt) {
+                if (target.width <= 0 || target.height <= 0) return@LaunchedEffect
                 error = null
                 try {
-                    val ready = loader(size)
+                    val ready = loader(target)
                     ensureActive()
                     image = ready
                 } catch (cancel: CancellationException) {
@@ -61,8 +64,11 @@ fun <T : Any> PaneAsyncImage(
             }
             val loaded = image
             val failed = error
-            if (loaded == null) placeholder()
-            else {
+            if (loaded == null) {
+                // A failed request must retire its loading slot, including any
+                // animation or effects owned by a custom placeholder.
+                if (failed == null) placeholder()
+            } else {
                 LaunchedEffect(reduced) {
                     if (reduced) opacity.snapTo(1f)
                     else opacity.animateTo(1f, tween(PaneMotion.Selection))

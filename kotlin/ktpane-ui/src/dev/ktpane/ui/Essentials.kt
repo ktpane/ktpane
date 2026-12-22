@@ -34,6 +34,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -180,16 +182,66 @@ fun PaneToggle(
     enabled: Boolean = true,
     onPressedChange: (Boolean) -> Unit,
 ) {
+    ToggleControl(label, pressed, modifier, pressedLabel, null, false, "", enabled, onPressedChange)
+}
+
+/** The owner commits the change. Preview the reverse action on hover or keyboard focus. */
+@Composable
+fun PaneToggle(
+    label: String,
+    pressed: Boolean,
+    pressedLabel: String,
+    releaseLabel: String,
+    busy: Boolean,
+    modifier: Modifier = Modifier,
+    busyLabel: String = "处理中",
+    enabled: Boolean = true,
+    onPressedChange: (Boolean) -> Unit,
+) {
+    ToggleControl(label, pressed, modifier, pressedLabel, releaseLabel, busy, busyLabel, enabled, onPressedChange)
+}
+
+@Composable
+private fun ToggleControl(
+    label: String, pressed: Boolean, modifier: Modifier, pressedLabel: String,
+    releaseLabel: String?, busy: Boolean, busyLabel: String, enabled: Boolean,
+    onPressedChange: (Boolean) -> Unit,
+) {
     val source = remember { MutableInteractionSource() }
     val colors = LocalPaneColors.current
     val metrics = LocalPaneMetrics.current
-    Box(modifier.border(1.dp, if (pressed) colors.accent else colors.line, RoundedCornerShape(metrics.radius))
-        .controlFrame(source, enabled, pressed)
-        .toggleable(pressed, source, null, enabled, Role.Button, onPressedChange)
+    val active = enabled && !busy
+    val preview = if (releaseLabel != null) {
+        val hover by source.collectIsHoveredAsState()
+        val focus by source.collectIsFocusedAsState()
+        pressed && active && (hover || focus)
+    } else false
+    val ink = when {
+        preview -> colors.danger
+        pressed -> colors.accent
+        else -> colors.ink
+    }
+    // Size to the longest action so moving across the button cannot change its hit area.
+    val size = if (releaseLabel != null) {
+        val measurer = rememberTextMeasurer()
+        val style = LocalTextStyle.current.copy(fontSize = metrics.body, fontWeight = FontWeight.Bold)
+        val px = listOf(label, pressedLabel, releaseLabel, busyLabel).maxOf {
+            measurer.measure(it, style, maxLines = 1).size.width
+        }
+        Modifier.widthIn(min = with(LocalDensity.current) { px.toDp() } + 24.dp)
+    } else Modifier
+    Box(modifier.then(size).border(1.dp, if (pressed) ink else colors.line, RoundedCornerShape(metrics.radius))
+        .controlFrame(source, active, pressed)
+        .toggleable(pressed, source, null, active, Role.Button, onPressedChange)
         .heightIn(min = metrics.controlHeight).padding(horizontal = 12.dp, vertical = metrics.gap),
         contentAlignment = Alignment.Center) {
-        PaneText(if (pressed) pressedLabel else label, color = if (pressed) colors.accent else colors.ink,
-            weight = if (pressed) FontWeight.Bold else FontWeight.Medium)
+        val text = when {
+            busy -> busyLabel
+            preview -> releaseLabel!!
+            pressed -> pressedLabel
+            else -> label
+        }
+        PaneText(text, color = ink, weight = if (pressed) FontWeight.Bold else FontWeight.Medium)
     }
 }
 
@@ -394,30 +446,64 @@ fun PaneChoiceCards(
     disabled: Set<Int> = emptySet(),
     onSelect: (Int) -> Unit,
 ) {
+    ChoiceCards(options, selected, modifier, descriptions, disabled, null, onSelect)
+}
+
+/** A row of equal-width alternatives with a decorative preview above each
+ * accessible label. Use for small sets. The whole tile is one radio target. */
+@Composable
+fun PaneChoiceCards(
+    options: List<String>,
+    selected: Int?,
+    preview: @Composable (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    disabled: Set<Int> = emptySet(),
+    onSelect: (Int) -> Unit,
+) {
+    ChoiceCards(options, selected, modifier, emptyMap(), disabled, preview, onSelect)
+}
+
+@Composable
+private fun ChoiceCards(
+    options: List<String>, selected: Int?, modifier: Modifier,
+    descriptions: Map<Int, String>, disabled: Set<Int>,
+    preview: (@Composable (Int) -> Unit)?, onSelect: (Int) -> Unit,
+) {
     val metrics = LocalPaneMetrics.current
     val colors = LocalPaneColors.current
     val active = options.indices.filterNot { it in disabled }
     val focus = remember(options.size) { List(options.size) { FocusRequester() } }
-    Column(modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(metrics.gap)) {
-        options.forEachIndexed { index, label ->
-            val current = index == selected
-            val enabled = index !in disabled
-            val source = remember { MutableInteractionSource() }
-            val progress = selectionProgress(current)
-            val color = lerp(colors.line, colors.accent, progress)
-            Row(Modifier.fillMaxWidth().border(1.dp, color, RoundedCornerShape(metrics.radius))
-                .controlFrame(source, enabled, current)
-                .moveInGroup(active, focus, index, vertical = true, select = onSelect)
-                .selectable(current, source, null, enabled, Role.RadioButton) { onSelect(index) }
-                .padding(metrics.gap + 4.dp), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(metrics.gap)) {
-                RadioIndicator(progress)
-                Column(Modifier.weight(1f)) {
-                    PaneText(label, weight = FontWeight.Medium)
-                    descriptions[index]?.let { PaneText(it, color = colors.muted, size = metrics.caption) }
+    @Composable fun option(index: Int, cell: Modifier) {
+        val current = index == selected
+        val enabled = index !in disabled
+        val source = remember { MutableInteractionSource() }
+        val progress = selectionProgress(current)
+        val tile = cell.border(1.dp, lerp(colors.line, colors.accent, progress), RoundedCornerShape(metrics.radius))
+            .controlFrame(source, enabled, current)
+            .moveInGroup(active, focus, index, vertical = preview == null, select = onSelect)
+            .selectable(current, source, null, enabled, Role.RadioButton) { onSelect(index) }
+            .padding(metrics.gap + 4.dp)
+        if (preview != null) {
+            Column(tile, horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(metrics.gap)) {
+                Box(Modifier.fillMaxWidth().clearAndSetSemantics { }, contentAlignment = Alignment.Center) {
+                    preview(index)
                 }
+                PaneText(options[index], weight = FontWeight.Medium)
+            }
+        } else Row(tile, verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(metrics.gap)) {
+            RadioIndicator(progress)
+            Column(Modifier.weight(1f)) {
+                PaneText(options[index], weight = FontWeight.Medium)
+                descriptions[index]?.let { PaneText(it, color = colors.muted, size = metrics.caption) }
             }
         }
+    }
+    if (preview != null) Row(modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(metrics.gap)) {
+        options.indices.forEach { option(it, Modifier.weight(1f)) }
+    } else Column(modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(metrics.gap)) {
+        options.indices.forEach { option(it, Modifier.fillMaxWidth()) }
     }
 }
 

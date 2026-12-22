@@ -1,8 +1,72 @@
 # KtPane UI
 
+### 1.2.0-alpha.3 内容与媒体
+
+- [内容工程](../tests/consumer/Content.kt) 示例涵盖离线索引、可选表情、短码身份、引用与 Markdown。旧版显式传入条目的 `PaneEmojiPicker` 仍可用。索引模式在宿主页面 `rememberPaneEmojiState()`，将同一个状态传给重新打开的选择器。
+- [图片接口](../kotlin/ktpane-ui/src/dev/ktpane/ui/ImageResources.kt) 封装同源请求、缩放采样和重试。已知宽高比时传 `ratio` 占位。内容变化时更新版本化 URL。查看器由调用者持有列表与选中索引，图片被移除时应按资源键重新找位置。
+- [预览播放器](../kotlin/ktpane-ui/src/dev/ktpane/ui/VideoPreview.kt) 供短片实验。视频元素脱离 DOM，音频和媒体时钟留在 WebView，取样帧进入 Compose。多个播放器可同时挂载，同一页面只播放其中一个。早期试验数据见[媒体试验](a3-media.md)。
+- [文件入口](../kotlin/ktpane-sdk/src/dev/ktpane/sdk/Resources.kt) 使用页面内临时票据。挂载后在目标区域响应拖入和粘贴，释放时分别关闭接收区和票据。不要把 URL 保存为重启可读的路径。
+
 [159 个组件的走查记录](component-audit.md)列出了每项的参照、键鼠操作、动效和窄屏表现。
 
 在生成工程的 `webApp/src/App.kt` 中导入 `dev.ktpane.ui.*`。组件源码随工程放在本地模块 `ktpane-ui`，可直接阅读和修改。UI 模块面向 Compose Web/Wasm，支持在普通浏览器中调试。调用系统文件对话框等桌面能力还需要 [KtPane SDK](sdk.md) 和 Tauri 宿主。
+
+## 按需显示图片集
+
+[PaneDeferredContent 与 PaneMediaGallery](../kotlin/ktpane-ui/src/dev/ktpane/ui/MediaGallery.kt) 可以独立使用。前者在 `visible = false` 时只组合显示按钮，后者按顺序排图，溢出时可横向浏览。点图打开 `PaneImageViewer`，按 Esc 返回。传 `enableViewer = false` 可关闭大图入口。
+
+以下示例使用 [Showcase 随包图片](../templates/showcase/web-static/media/)。在其他工程替换成自己的资源。应用负责自动加载规则和单条记录的授权范围。将所有需要延迟的请求放到 `content` 中，提前预取或提前创建播放器会绕过这一步。
+
+```kotlin
+@Composable
+fun TrailPictures(postId: String, automatic: Boolean) {
+    var revealed by remember(postId) { mutableStateOf(false) }
+    PaneDeferredContent(
+        visible = automatic || revealed,
+        onReveal = { revealed = true },
+        label = "显示 2 项媒体内容",
+    ) {
+        PaneMediaGallery(listOf(
+            PanePicture("media/0.jpg", "紫色山峦", 820f / 480f),
+            PanePicture("media/1.jpg", "青色山峰", 480f / 720f),
+        ))
+    }
+}
+```
+
+- 单条记录离开组合后，示例中的手动选择会丢失。要跨滚动保留选择，将状态提升到页面，按稳定 ID 保存。切换账号或页面时按应用规则清理。隐藏时内容会退出组合，已经下载的图片仍可能在缓存中。
+- `PanePicture` 的第三个参数是宽除以高。尺寸未知时省略，图片集会在解码后调整宽度。使用 `maxHeight` 限制高度，实际显示还受窗口和容器尺寸约束。
+- 正文把图片分成多组时，可传 `onOpen` 接收组内下标和触发图片的 `FocusRequester`。将下标换算成整篇中的位置，再交给统一的 `PaneImageViewer`。传入回调后由调用方决定是否打开，优先于 `enableViewer`。[示例](../website/data/workbench.json)演示跨组翻页并将焦点还给触发图片。
+- 查看器默认在首尾停止，左右键始终翻页。启用 `loop` 后支持首尾循环，启用 `panOnZoom` 后，放大时四个方向键只移动图片。点百分比按钮恢复到 100% 即可用方向键翻页。
+- `PaneMediaGallery`、`PaneResourceImage` 和 `PaneImageViewer` 默认不请求跨站图片。若应用允许指定的远程图床，为 `allowedOrigins` 传入完整的 HTTPS 来源列表，如 `listOf("https://images.example.org")`，另检查宿主 CSP 的 `connect-src` 和图床 CORS。来源由应用配置，避免从用户提交的链接直接生成。图片集会把同一份列表传给大图查看器。
+
+## 同页短片预览
+
+给同一个页面上的两段视频分别传入 `PaneVideoPreview`。下面两段共用同一个文件，便于对照帧号。宽屏、窄屏下都可以用 [官网的双片示例](../website/data/workbench.json)试验如何切换和移除播放器。
+
+```kotlin
+Column(Modifier.widthIn(max = 320.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    PaneVideoPreview("media/clock.mp4", "帧号 A", autoplay = true, loop = true)
+    PaneVideoPreview("media/clock.mp4", "帧号 B")
+}
+```
+
+- 两段都默认静音。A 的视频画面完全可见并停留 200 毫秒后尝试自动播放，到达末尾循环。B 沿用默认的手动播放和单次播放。启动 B 时 A 暂停，保留进度。移除 B 会释放它自己的解码资源。
+- 画面从完整可见变成部分可见时暂停一次，仍可手动继续播放。完全离开可见区域后暂停。重新完整进入时，只有开启了自动播放的播放器才会尝试继续。
+- 关闭 `autoplay` 仍会读取可见视频的预览。需要在确认前避免发出媒体请求时，将整个播放器放进 `PaneDeferredContent`。
+- 普通尺寸下，播放时鼠标静止约 2.5 秒会隐藏控制条。移动鼠标后恢复，键盘聚焦、打开菜单和暂停时保留控件。
+- 播放短片需让宿主 CSP 的 `media-src` 允许 `blob:`。跨站 HTTPS 视频另需设置 `allowedOrigins`，并检查宿主 `connect-src` 与视频服务器 CORS。短片整段读取，容器和编解码支持取决于 WebView。
+
+默认失败提示带有「重新载入」按钮。传入 `failure` 可以替换整块错误界面。下面的「重试」按钮会调用组件提供的回调，为当前资源重新创建播放器。
+
+```kotlin
+PaneVideoPreview("media/clock.mp4", "帧号时钟", failure = { message, retry ->
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        PaneText(message)
+        PaneButton("重试") { retry() }
+    }
+})
+```
 
 ## 组合工作区和编辑器
 
@@ -65,7 +129,7 @@ ktpane dev
 
 ![PaneSelect 示例，左侧选择图片格式和背景，右侧查看对应的 Kotlin 函数](ui-example.png)
 
-162 个综合示例分组放在生成工程的 `webApp/src/*Examples.kt` 中。CLI 创建工程时会将这些文件的副本放入 `webApp/composeResources/files/` 供离线显示。新模板在 `ExamplePage.kt` 用一行 `// ktpane:publish-showcase-sources` 开启同步。`dev`、`preview`、`web` 和 `build` 只在本次暂存目录刷新已列入 CLI 清单且已有对应资源的示例文本。编辑前确认代码可以公开，删掉标记可停用。旧 Showcase 需自行加标记并对照[新版示例页](../templates/showcase/webApp/src/ExamplePage.kt)合并辅助函数提取逻辑。直接运行 Kotlin Toolchain 仍要手工同步 `.kt.txt`。保留独立的 `@Composable` 行、`fun 组件名Example(` 声明和顶格结束的右花括号。
+169 个综合示例分组放在生成工程的 `webApp/src/*Examples.kt` 中。CLI 创建工程时会将这些文件的副本放入 `webApp/composeResources/files/` 供离线显示。新模板在 `ExamplePage.kt` 用一行 `// ktpane:publish-showcase-sources` 开启同步。`dev`、`preview`、`web` 和 `build` 只在本次暂存目录刷新已列入 CLI 清单且已有对应资源的示例文本。编辑前确认代码可以公开，删掉标记可停用。旧 Showcase 需自行加标记并对照[新版示例页](../templates/showcase/webApp/src/ExamplePage.kt)合并辅助函数提取逻辑。直接运行 Kotlin Toolchain 仍要手工同步 `.kt.txt`。保留独立的 `@Composable` 行、`fun 组件名Example(` 声明和顶格结束的右花括号。
 
 ## 按场景查找组件
 
@@ -131,6 +195,10 @@ fun App() {
 
 - 已有文字说明时，用 `PaneIcon(PaneIcons.Inbox)` 作为装饰。单独传达信息的图标可设置 `description`。
 - 可点击的图标用 `PaneIconButton(PaneIcons.Edit, "编辑标题") { … }`。按钮和图标共用一个焦点，非空的 `label` 同时用于辅助功能和提示。设置 `busy = true` 可阻止重复提交。
+- [PaneToggle 撤销提示](../tests/consumer/Toggle.kt) 传入 pressedLabel、releaseLabel 和 busy。选中后悬停或键盘聚焦能看到撤销动作。调用方收到回执再更新 pressed，确认和失败提示由业务决定。
+- [PaneTagInput 单项模式](../tests/consumer/Tags.kt) 传入草稿和 onAdd、onRemove。等待确认时设置 busy，成功后用提交时的文本核对当前草稿再清空。移除按值请求，空草稿退格不删除。批量粘贴仍用 onTagsChange。
+- 紧凑操作菜单用 [PaneIconMenu](../tests/consumer/IconMenu.kt)。提供非空操作名称，按原始选项下标指定图标和禁用项。触发器和文字菜单共用键盘与焦点逻辑。需要等待确认的操作由页面持有状态，避免菜单关闭时丢失。
+- 图标需要保留选中值时，使用 `PaneIconToggle(PaneIcons.Sparkles, "收藏", saved, checkedIcon = PaneIcons.Check, checkedLabel = "取消收藏") { target -> request(target) }`。调用方控制 `checked`、`checkedTint` 和 `busy`，等写入成功再提交目标值。见[独立工程](../tests/consumer/IconToggle.kt)。
 - 鼠标停留或键盘聚焦 400 毫秒后，`PaneTooltip` 显示提示。聚焦时按 Esc 可收起提示。按下鼠标、Enter 或空格时会先收起提示，避免遮住即将打开的浮层。
 
 [`PaneMotion`](../kotlin/ktpane-ui/src/dev/ktpane/ui/Motion.kt) 提供以毫秒计的共享时长。自定义动画可用 `tween(PaneMotion.Selection)`。开启减少动效后，切换状态时直接显示结果，保留点击、键盘操作和拖动时的反馈。
@@ -195,6 +263,12 @@ fun ResponsiveEditor() {
 | `PaneTextField` / `PaneTextArea` | 单行和多行输入。优先用状态接口。多行可通过 `onCaret` 获得 Compose 排版报告的插入点矩形、行数和选区末端 |
 | `PaneCheckbox` / `PaneSwitch` | 传入 `checked`、`label`，由调用方在 `onCheckedChange` 中保存变化 |
 | `PaneTabs` / `PaneRadioGroup` | 传入非空文字列表、所选下标和 `onSelect`。左右键同时移动焦点和选中项，Home 和 End 跳到首尾。单选组与 `PaneChoiceCards` 共用同心绘制的圆环和内点 |
+| `PaneContentBlock.Text.linkParagraphs` | 按行拆出正文和最后一个普通链接，保留行内引用位置。调用方决定哪些链接属于普通链接，在选出结果之后检查是否可以联网 |
+| `PaneLinkPreview` | 用 `providerKey` 隔离来源和账号。距窗口 400 dp 内调用挂起的 `load`，返回 `PaneLinkMetadata`。异常回退到域名和路径。图片需提供 `allowedOrigins`。省略 `onOpen` 为只读。禁止预览时移除整个调用。见[双来源示例](../tests/consumer/Links.kt) |
+| `PaneResourceAvatar` | 传稳定的 `identity` 和可读的 `name`。有图时居中裁剪，空值、拒绝访问或解码失败时按身份生成渐变，可替换 `placeholder` 和 `fallback`。需要隐藏时从组合中省略整个调用，传空地址仍会保留头像位置 |
+| `PaneHoverCard` | 可继续传 `label`，或用 `trigger = { anchor -> … }` 自定义触发项。把 `anchor` 放在真正可聚焦的控件上，位于 `clickable` 或 `focusable` 之前。悬停或聚焦打开辅助说明，点击行为由调用者提供。表单使用弹层 |
+| `PaneChoiceCards` | `preview = { index -> … }` 在等宽选项内显示示意图和标题。左右键换项，Home 和 End 选择首尾，跳过禁用项。图形只作说明，每张卡只有一个单选目标。原来的纵向说明卡保持上下键操作 |
+| `PaneComposer` | `suggestionLeading = { item -> … }` 可按 `item.source` 和 `item.id` 提供图标或头像。省略整个内容时收回间距，行本身保留键盘选择和确认。见[独立工程](../tests/consumer/Avatars.kt) |
 | `PaneAvatarGroup` | `overlap` 默认为头像直径的四分之一。宽度不足时，更多成员会归入 `+N`。悬停或聚焦头像可展开间距。名单可用 Esc、关闭按钮或外部点击收起，焦点回到 `+N` 后可按 Enter 重开 |
 | `PaneChip` | `onSelectedChange` 控制正文选择，`onRemove` 单独启用移除按钮。焦点在移除按钮时也可按 Delete 或退格键。用 `removeLabel` 指明要移除的内容 |
 | `PaneSelect` | 短列表下拉选择。保持下标在候选范围内。方向键移动焦点，Enter 确认，Escape 关闭 |

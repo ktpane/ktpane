@@ -38,7 +38,9 @@ internal data class Entry(
     val threadId: Int? = null, val parentId: Int? = null,
     val mentions: List<PaneReference> = emptyList(),
     // Signed event identity survives process restarts. Local integer keys belong to list rendering.
-    val eventId: String? = null, val rootEventId: String? = null,
+    val eventId: String? = null, val rootEventId: String? = null, val parentEventId: String? = null,
+    val sensitive: Boolean = false,
+    val participants: Set<String>? = null, val signedText: String? = null,
 )
 private val quotes = listOf(
     Entry(9001, 2, "灯塔往南四公里是旧码头，坐末班渡轮回来刚好能看到日落。 #徒步路线",
@@ -69,7 +71,7 @@ internal data class Profile(val writer: Int, val origin: String)
 internal data class FeedReturn(val anchor: PaneReadingAnchor, val tab: Int, val query: String)
 
 @Stable
-internal class FeedState {
+internal class FeedState(val scope: kotlinx.coroutines.CoroutineScope) {
     val notes = List(1000) { syntheticEntry(it + 1) }.toMutableStateList()
     private val pending = mutableStateMapOf<Int, Entry>()
     private var nextId = 1001
@@ -93,7 +95,45 @@ internal class FeedState {
     val following get() = follows.getValue(account)
     val replies = mutableStateMapOf<Int, List<Entry>>()
     val search = TextFieldState()
-    val relay = FeedRelay()
+    val mediaPreferences = FeedMediaPreferences()
+    val relay = FeedRelay(::listed)
+
+    fun listed(post: Entry) = visible(post, authorPage = false)
+
+    // Jumble still shows individual gated cards on an explicitly opened profile.
+    fun visible(post: Entry, authorPage: Boolean): Boolean {
+        if (post.eventId != null) {
+            if (!relay.ready(this)) return false
+            val filters = relay.mutes(this)
+            // NoteList checks the original event content, even for the current author.
+            if (filters != null && filters.allWords.isNotEmpty()) {
+                val original = if (post.participants != null) post
+                    else relay.entries.firstOrNull { it.eventId == post.eventId } ?: return false
+                val content = (original.signedText ?: original.body).lowercase()
+                if (filters.allWords.any { it in content }) return false
+            }
+            if (relay.role == "writer" && post.author == account) return true
+            if (post.sensitive && mediaPreferences.warnings == WarningMode.Hide) return false
+            if (authorPage) return true
+            val muted = filters?.targets.orEmpty()
+            if (writers[post.author].handle in muted) return false
+            if (mediaPreferences.hideMentions && muted.isNotEmpty()) {
+                // A restored draft can contain an older projection of its parent.
+                val tags = post.participants ?: relay.entries.firstOrNull { it.eventId == post.eventId }?.participants ?: return false
+                if (tags.any { it in muted }) return false
+            }
+        }
+        return !post.sensitive || mediaPreferences.warnings != WarningMode.Hide
+    }
+    fun inlineBody(post: Entry): String = when {
+        !listed(post) -> "内容已隐藏"
+        post.sensitive && mediaPreferences.warnings != WarningMode.Show -> "敏感内容已隐藏"
+        else -> post.body
+    }
+    fun visibleReplies(id: Int) = replies[id]?.let { list ->
+        if (id <= RELAY_ROOT || mediaPreferences.warnings == WarningMode.Hide) list.filter(::listed) else list
+    }
+
     var tab by mutableIntStateOf(if (KtPane.isDesktop) RELAY_TAB else 0)
     var compact by mutableStateOf(false)
     var split by mutableStateOf(true)
@@ -109,6 +149,7 @@ internal class FeedState {
 
     fun syncDrafts() {
         drafts.clear()
+        if (tab == RELAY_TAB && relay.role != "writer") return
         val owner = writers[account].handle
         for (target in DraftStore.keys("feed", owner)) {
             val id = target.toIntOrNull() ?: continue
@@ -117,18 +158,29 @@ internal class FeedState {
         }
     }
 
-    fun edit(post: Entry?, origin: String? = null) {
+    fun edit(post: Entry?, origin: String? = null, relayPost: Boolean = false) {
+        if ((post?.eventId != null || relayPost) && relay.role != "writer") {
+            relay.settings = true
+            toast.show("请先选择可签名的本机身份")
+            return
+        }
         if (post?.eventId != null && relay.entries.none { it.id == post.id && it.eventId == post.eventId }) {
             toast.show("原讨论尚未载入，请先刷新本机中继")
             return
         }
-        val id = post?.id ?: 0
+        val id = post?.id ?: if (relayPost) RELAY_POST else 0
         val saved = drafts[id]
         if (saved != null && saved.parent?.eventId != post?.eventId) {
             toast.show("原讨论与草稿目标不一致，已保留草稿")
             return
         }
-        composer = FeedEditor(account, post, saved, origin)
+        // A legacy draft can contain a stale quote. Always use the verified parent.
+        val current = if (post?.eventId != null) relay.entries.first { it.eventId == post.eventId } else post
+        if (current != null && !listed(current)) {
+            toast.show("原讨论已被内容设置隐藏")
+            return
+        }
+        composer = FeedEditor(account, current, saved, origin, relayPost)
         draftsOpen = false
     }
 
@@ -140,7 +192,11 @@ internal class FeedState {
     fun back() {
         val person = profile
         if (person != null) {
-            restoreFocus = person.origin
+            if (person.origin == "mutes" && tab == RELAY_TAB && relay.role == "writer")
+                relay.managingMutes = true
+            else if (person.origin == "follows" && tab == RELAY_TAB && relay.role == "writer")
+                relay.managingFollows = true
+            else restoreFocus = person.origin
             profile = null
         } else {
             restoreFocus = selected?.id?.let { "feed-$it" }
@@ -179,7 +235,7 @@ internal class FeedState {
     }
 
     suspend fun loadThread(id: Int) {
-        if (id == RELAY_ROOT || replies.containsKey(id)) return
+        if (id <= RELAY_ROOT || replies.containsKey(id)) return
         delay(360)
         if (!replies.containsKey(id)) {
             replies[id] = List(54) { i ->

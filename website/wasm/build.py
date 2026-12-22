@@ -117,7 +117,9 @@ def package(dest, source):
     html = html.replace("Loading __KTPANE_TITLE__…", "正在加载 KtPane UI…")
     write(dest / "boot.mjs", (HERE / "boot.mjs").read_bytes())
     write(dest / "ktpane.css", (static / "ktpane.css").read_bytes())
-    for name in ("ktpane.mjs", "compose-ime.mjs"):
+    for name, path in catalog.MEDIA.items():
+        write(dest / "media" / name, path.read_bytes())
+    for name in ("ktpane.mjs", "compose-ime.mjs", "media.mjs"):
         write(dest / name, (ROOT / "runtime/web" / name).read_bytes())
     for name in ("LICENSE", "NOTICE"):
         write(dest / "licenses/ktpane" / name, (ROOT / name).read_bytes())
@@ -147,6 +149,7 @@ def package(dest, source):
     current = catalog.read(ROOT / "templates/showcase/webApp/src")
     if catalog.source_id(catalog.project_files(current)) != source:
         raise ValueError("Preview sources changed during compilation. Rebuild the website.")
+    html = html.replace("<head>", '<head>\n  <meta http-equiv="Content-Security-Policy" content="media-src blob:">')
     tag = catalog.proof(source, dest)
     html = html.replace("</head>", f"  {tag}\n</head>")
     write(dest / "index.html", html.replace("__KTPANE_TITLE__", "KtPane UI · Showcase"))

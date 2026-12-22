@@ -59,6 +59,7 @@ def package(temp):
         "templates/base/web-static/index.html",
         "templates/base/web-static/ktpane.css",
         "runtime/web/compose-ime.mjs",
+        "runtime/web/media.mjs",
         "runtime/web/ktpane.mjs",
         "examples/ime-lab/kotlin",
         "examples/ime-lab/kotlin.bat",
@@ -212,6 +213,8 @@ def verify_templates(cli, source, included, temp):
                 ):
                     data = data.replace(f"__KTPANE_{key}__".encode(), value.encode())
                 actual = (app / name).read_bytes()
+                if name == "src-tauri/tauri.conf.json" and template == "showcase":
+                    data = data.replace(b"worker-src 'self' blob:", b"worker-src 'self' blob:; media-src 'self' blob:")
                 if name == "kotlin.bat":
                     data = b"".join(line + b"\r\n" for line in data.splitlines())
                 if name == "src-tauri/capabilities/main.json" and template == "editor":

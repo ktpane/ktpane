@@ -60,6 +60,18 @@ private fun list(prefix: String): JsArray<JsString> = js("""
 
 /** Isolated traffic, delayed registration and stale responses. Exposed on the test route only. */
 internal fun checkStreams(): String {
+    for (start in 0..1) {
+        val seen = mutableListOf<Int>()
+        val gaps = mutableListOf<Long>()
+        val s = PaneSubscription<Int>("S", 3, start - 1L, { seen += it }, { gaps += it }, 1)
+        fun send(vararg values: Int) = s.receive("S", 3, values.map { PaneDelta(it.toLong(), it) })
+        send(start, start + 2, start + 3)
+        send(start + 1, start + 1)
+        check(gaps == listOf(start + 1L, start + 3L))
+        send(start + 3)
+        check(seen == (start..start + 3).toList())
+        s.cancel()
+    }
     var listeners = 0
     for (id in listOf("A", "B")) repeat(100) { epoch ->
         val values = mutableListOf<Int>()

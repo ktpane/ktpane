@@ -27,7 +27,8 @@ PUBLIC_FILES = {
     *("assets/" + name + ".css" for name in ("base", "chapters", "docs", "guides", "minis", "samples")),
     *("assets/" + name + ".js" for name in ("experiments", "guides", "live", "samples", "site")),
     *("showcase/" + name for name in (
-        "boot.mjs", "ktpane.css", "compose-ime.mjs", "ktpane.mjs", "skiko.mjs", "skiko.wasm",
+        "boot.mjs", "ktpane.css", "compose-ime.mjs", "ktpane.mjs", "media.mjs", "skiko.mjs", "skiko.wasm",
+        "media/0.jpg", "media/1.jpg", "media/2.jpg", "media/clock.mp4",
         "webApp.mjs", "webApp.import-object.mjs", "webApp.js-builtins.mjs", "webApp.wasm",
         "vendors/@js-joda/core/dist/js-joda.esm.js",
     )),
@@ -91,6 +92,11 @@ def public_examples():
 
 
 def check_content(name, data):
+    if name.startswith("showcase/media/"):
+        source = REPO / "templates/showcase/web-static/media" / Path(name).name
+        if not source.is_file() or data != source.read_bytes():
+            raise ValueError(f"Unrecognized media sample in {name}")
+        return
     # Skiko's virtual filesystem initializes /home/web_user inside the browser.
     if name == "showcase/skiko.mjs":
         data = data.replace(b'"/home/web_user"', b'""')

@@ -11,18 +11,30 @@ from concurrent.futures import ThreadPoolExecutor
 
 SOURCE = Path(__file__).resolve().parents[1] / "examples/workbench/studio_store.rs"
 MAIN = r"""
-mod studio_store;
+#[path="studio_store.rs"] mod store;
+#[path="studio_provider.rs"] mod provider;
+#[path="studio_harness.rs"] mod harness;
 use std::{io::Read, path::Path};
 
 fn main() {
     let root = Path::new("isolated-store");
     let result = match std::env::args().nth(1).as_deref() {
-        Some("read") => studio_store::inbox(root).map(|records| serde_json::json!(records)),
+        Some("read") => store::inbox(root).map(|records| serde_json::json!(records)),
+        Some("runs") => harness::runs(root).map(|v| serde_json::json!(v)),
+        Some("start") => {
+            let mut value = String::new();
+            std::io::stdin().read_to_string(&mut value).unwrap();
+            let args: serde_json::Value = serde_json::from_str(&value).unwrap();
+            let result = harness::start(root,args["sequence"].as_u64().unwrap() as usize,
+                args["messageId"].as_str().unwrap(),|row| println!("{}",serde_json::json!({"event":row})));
+            harness::shutdown();
+            result.map(|v|serde_json::json!(v))
+        }
         mode => {
             let mut value = String::new();
             std::io::stdin().read_to_string(&mut value).unwrap();
             let request = serde_json::from_str(&value).unwrap();
-            studio_store::accept(root, request, mode == Some("refuse")).map(|ack| serde_json::json!(ack))
+            store::accept(root, request, mode == Some("refuse")).map(|ack| serde_json::json!(ack))
         }
     };
     println!("{}", serde_json::to_string(&result).unwrap());
@@ -32,7 +44,8 @@ fn main() {
 
 def probe(project):
     (project / "src").mkdir()
-    shutil.copy(SOURCE, project / "src/studio_store.rs")
+    for filename in ("studio_store.rs", "studio_harness.rs", "studio_provider.rs"):
+        shutil.copy(SOURCE.with_name(filename), project / "src" / filename)
     (project / "src/main.rs").write_text(MAIN)
     (project / "Cargo.toml").write_text("""
 [package]
@@ -46,7 +59,7 @@ tempfile = "3"
 [profile.dev]
 debug = 0
 """)
-    target = project / "target"
+    target = Path(os.environ.get("STUDIO_TEST_TARGET", project / "target")).resolve()
     subprocess.run(["cargo", "build", "--quiet", "--offline", "--target-dir", target], cwd=project, check=True)
     binary = target / "debug" / ("ktpane-studio-check.exe" if os.name == "nt" else "ktpane-studio-check")
     prefix = "👩🏽‍💻 你好 "
@@ -128,9 +141,15 @@ debug = 0
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--ui", help="URL of the loopback Studio build for the additional Chromium test")
+    parser.add_argument("--harness-ui", help="Loopback URL for Chromium, real dsh and isolated Messages peer")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="ktpane-studio-") as root:
         binary = probe(Path(root))
+        if args.harness_ui:
+            project = Path(root) / "harness"
+            project.mkdir()
+            script = Path(__file__).resolve().with_name("studio-ui.mjs")
+            subprocess.run(["node",script,args.harness_ui,binary,"--harness"], cwd=project, check=True)
         if args.ui:
             project = Path(root) / "ui"
             project.mkdir()

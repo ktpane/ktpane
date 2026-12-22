@@ -1,4 +1,4 @@
-"""Exercise beta.3 → rc.1, rc.1 → 1.2.0-alpha.1 or alpha.1 → alpha.2 with backup restore on four custom apps.
+"""Exercise beta.3 → rc.1, rc.1 → 1.2.0-alpha.1 or alpha.1 → alpha.2 → alpha.3 with backup restore on four custom apps.
 
 python3 -B tests/upgrade_rc.py OLD_CLI NEW_CLI NEW_OUTPUT_DIRECTORY [--build]
 Historical beta and rc argument names in the logs refer to the source and
@@ -101,6 +101,7 @@ def exercise(beta, rc, sample, template, output, compile_apps):
         assert (origin["version"], destination["version"]) in {
             ("1.1.0-beta.3", "1.1.0-rc.1"), ("1.1.0-rc.1", "1.2.0-alpha.1"),
             ("1.2.0-alpha.1", "1.2.0-alpha.2"),
+            ("1.2.0-alpha.2", "1.2.0-alpha.3"),
         }
         needs_notice = template == "editor" and origin["version"] == "1.1.0-beta.3"
         customize(beta, app, sample)

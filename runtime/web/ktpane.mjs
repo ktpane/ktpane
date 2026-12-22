@@ -1,5 +1,8 @@
 import { protectComposition, protectTrailingNewline, trackInput } from "./compose-ime.mjs";
 
+// Keep the optional media bridge off the startup path.
+window.ktpaneMedia = () => import(new URL("./media.mjs", document.baseURI).href);
+
 const loading = document.getElementById("loading");
 function bootFailure(message) {
   if (!window.ktpaneReady && loading) {

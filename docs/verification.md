@@ -1,5 +1,7 @@
 # 验证记录
 
+[1.2.0-alpha.3 逐项验收](alpha3-1.2.md) · [媒体](a3-media.md) · [Emoji 与富文本](a3-content.md) · [Fieldnotes 实时中继](a3-fieldnotes.md) · [Studio 与 Harness](a3-studio.md) · [1.2.0-alpha.2 基线](alpha2-1.2.md)
+
 [1.1.0-rc.1 本地候选版验收](rc-1.md) · [1.1.0-beta.3 主动刷新和 IR 重建](beta-3.md) · [1.1.0-beta.2 独立首改、阶段计时和键盘输入](beta-2.md) · [1.1.0-beta.1 前台性能与复测方法](beta-1.md) · [1.1.0-alpha.1 的升级、回退、交互和性能验收](alpha-1.md)
 
 ## 历史基线

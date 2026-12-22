@@ -212,3 +212,95 @@ node tests/native_documents/run.mjs
 ```
 
 脚本生成临时 Editor 工程，通过编译后的 Kotlin/Wasm SDK 调用 Tauri 模拟窗口。测试用选择器只返回临时文档，实际命令注册、权限检查、参数序列化和文件读写均来自生成的宿主。测试覆盖中文和 emoji、取消、只读、编码错误、文件名、大小上限及非授权窗口和来源。
+
+## 持续事件与关闭
+
+`PaneHostStream<T>` 为每次订阅创建一个 Tauri Channel。调用方选择唯一的 owner 与不会在旧订阅结束前复用的 generation。宿主 watch 命令接收这两项、payload 字符串和 `Channel<String>`，unwatch 命令必须按同一对值移除注册。两个命令均需在该应用注册并按窗口授权。生成模板没有默认授予这些业务权限。
+
+```kotlin
+@Composable
+fun Sensor(owner: String, epoch: Int, sample: (Long) -> Unit, error: (String) -> Unit) {
+    val onSample by rememberUpdatedState(sample)
+    val onError by rememberUpdatedState(error)
+    DisposableEffect(owner, epoch) {
+        val stream = PaneHostStream(owner, epoch, String::toLong,
+            { onSample(it) }, { onError(it) })
+        stream.open("listen_sensor", "stop_sensor")
+        onDispose { stream.cancel() }
+    }
+}
+```
+
+订阅只开放一次。事件可能早于注册回执到达。关闭立即屏蔽迟到事件，已在途的成功注册随后解除。失败回调区分缺少桌面桥、注册失败以及无效事件。宿主仍需回收关窗时的资源。取消观察不会终止后台任务。若执行需要停止，另行定义受限指令并等到服务端确认。
+
+有连续序号的协议可以在解码之后交给 `PaneSubscription`。构造时填已应用的最后序号，第一条是 0 时填 -1，第一条是 1 时填 0。缺口回调应向服务重新请求，权威快照成功写入后才能调用 `resume`。没有连续序号的协议可自行按完整事件 ID 合并。不要把不同会话共用的消息序号当作单会话的连续序号。
+
+[独立工程](../tests/consumer/Channels.kt)演示双源乱序及取消。[Fieldnotes](a3-fieldnotes.md)与 [Studio](a3-studio.md)提供真实宿主注册和清理。临时媒体文件使用 [PaneFileZone 与 PaneFileRef](a3-media.md)，不会获取本机路径。
+
+## 受控 HTTPS 图片
+
+将 [PaneImageAccess](../kotlin/ktpane-sdk/src/dev/ktpane/sdk/Resources.kt) 的来源列表交给 UI，或在协程中单独读取缩放后的 PNG。每次读取仍需满足 WebView 的 CSP 和图片站点的 CORS。应用只为确实要访问的站点扩展 `connect-src`，图片本身通过 `blob:` 解码。不要把来自正文的主机名自动添加到允许列表中。
+
+```kotlin
+import dev.ktpane.sdk.PaneImageAccess
+
+private val access = PaneImageAccess(listOf("https://media.example.org"))
+
+suspend fun thumbnail(url: String, visible: Boolean): ByteArray? {
+    if (!visible || !access.permits(url)) return null
+    return access.load(url, pixels = 320)
+}
+```
+
+- 默认列表为空。使用规范的 HTTPS 源，包含非默认端口，不带路径、尾斜线、通配符或登录信息。`permits` 只解析 URL，不发请求。传入未授权地址或非正数宽度调用 `load` 时抛出 `IllegalArgumentException`。网络或解码失败会抛出异常，取消调用协程会释放租约。
+- `access.origins` 可传给 `PaneResourceImage`、`PaneResourceAvatar`、`PaneMediaGallery` 和 `PaneImageViewer` 的 `allowedOrigins`。UI 仍支持同源资源及本机文件票据。用户选择手动显示时，在允许之前不要创建加载组件、预取、探测尺寸或调用 `load`。使用 `PaneDeferredContent` 控制这段内容的组合时机。
+- 每次跨源取图先核对来源，再查缓存。请求不发送 Cookie、凭据和引用页，不追随重定向。远程图片要求 PNG、JPEG、WebP 或 GIF 的明确 MIME 类型，GIF 取单帧。源文件上限 12 MiB，下载上限 15 秒。目标宽度向上取整到 128 的倍数，宽高各不超过 1536 像素，不放大原图。
+- 同一页面、同一公开地址的并发下载在不同宽度间共享。压缩源文件缓存最多保留 12 项、12 MiB 的空闲内容，分档输出缓存最多保留 24 项、8 MiB 编码数据。仍在使用的任务可暂时超过上限。最后一个使用者取消后会中止在途请求。应用应使用带版本的公开 URL，不把身份凭据放入查询字符串。会话内缓存不表示跨进程持久化。
+- 在仓库根目录运行 `node tests/media-policy.mjs`。需要 OpenSSL、Playwright 和 Chromium。脚本用临时证书在两个本机端口校验真实 GET 次数、缓存隔离、CORS、CSP、取消、超时和坏图恢复。证书只供本次测试浏览器使用。
+
+## 延迟加载与短视频播放
+
+将用户是否允许加载、是否自动播放、是否循环分开处理。应用持有偏好和每条内容的展开状态。用 [PaneDeferredContent](../kotlin/ktpane-ui/src/dev/ktpane/ui/MediaGallery.kt) 包住 [PaneVideoPreview](../kotlin/ktpane-ui/src/dev/ktpane/ui/VideoPreview.kt)，折叠时不会挂载播放器或探测元数据。关闭自动播放后，展开仍会读取短片并显示首帧。
+
+```kotlin
+import androidx.compose.runtime.Composable
+import dev.ktpane.ui.PaneDeferredContent
+import dev.ktpane.ui.PaneVideoPreview
+
+@Composable
+fun ShortVideo(
+    source: String,
+    visible: Boolean,
+    onReveal: () -> Unit,
+    autoplay: Boolean = false,
+    loop: Boolean = false,
+) {
+    PaneDeferredContent(visible, onReveal, "点击加载视频") {
+        PaneVideoPreview(
+            source, "短片画面",
+            allowedOrigins = listOf("https://media.example.org"),
+            autoplay = autoplay,
+            loop = loop,
+        )
+    }
+}
+```
+
+播放时，普通尺寸播放器在指针静止约 2.5 秒后淡出控制条。真实移动或按下重新显示。键盘焦点位于控件、速度菜单打开或采用紧凑布局时保留控件。可选的 `failure = { message, retry -> … }` 用调用方的界面替换错误面板，同时释放失败的播放会话。调用 `retry()` 重新创建播放器。[Fieldnotes](../examples/workbench/src/FeedMedia.kt) 在这里保留原链接和「重新载入」，[独立用例](../tests/consumer/Clips.kt) 同时展示默认错误面板和自定义恢复操作。
+
+默认仅允许同源资源和有效的本机文件票据，静音开始，自动播放和循环均关闭。跨源短片要求显式 HTTPS 精确来源、宿主 `connect-src` 和站点 CORS 同时允许，解码需要 `media-src blob:`。请求不带凭据或引用页，拒绝重定向。远端仅接收 `video/mp4` 和 `video/webm`，按声明长度和实际读取字节双重限制为每条 64 MiB，下载限时 15 秒。实际编码还需 WebView 支持。当前会读完整个文件再解码，不支持 Range 点播或直播。画面在 Compose 内合成，采样最长边 480 像素，播放时约每秒最多 15 次，音频和进度使用媒体时钟。
+
+| 操作 | 结果 |
+| --- | --- |
+| 仅部分进入视口 | 页面可见并相交才请求资源。可手动播放 |
+| 完整进入视口 | 首帧可用且完整可见持续 200 毫秒后，若启用自动播放则申请播放。已有播放器占用时只保留最新候选，轮到它时再核对资格 |
+| 手动播放另一条 | 暂停上一条并保留进度。手动暂停后，普通重排或循环设置变化不会触发重播 |
+| 从完整变为部分可见 | 暂停一次。此时仍可手动继续播放，重复报告部分可见不会再次暂停 |
+| 完全滚出或页面隐藏 | 取消等待和在途读取，已载入的短片暂停并保留位置。卸载组件或撤销文件票据时释放对应实例 |
+| 自动播放被浏览器权限策略拒绝 | 保留首帧，可手动播放。切源或重新挂载后，旧实例的迟到结果不能接管播放 |
+
+自定义控件可通过 [Runtime](../runtime/web/media.mjs) 的 `openVideo(source, frame, status, failure, origins)` 创建独立实例。布局变化时调用 `update(fullyVisible, intersects, autoplay, loop)`，卸载时调用 `dispose()`。元数据就绪后可读 `naturalWidth` 和 `naturalHeight`。旧的四参 `decoder` 保留单个可替换预览槽，创建新的旧式预览会释放上一条旧式预览。
+
+**对照口径**　[Jumble 播放器](https://github.com/CodyTseng/jumble/blob/55c7d26753fc2b0e5940cc462358016179b557e1/src/components/VideoPlayer/index.tsx#L74)和[播放管理器](https://github.com/CodyTseng/jumble/blob/55c7d26753fc2b0e5940cc462358016179b557e1/src/services/media-manager.service.ts#L65)提供延时复查、候选排队和手动切换的源码依据。桌面原版实测用 5.055 秒 MP4，观察到完整进入后续播，部分滚出暂停，部分可见时仍可手动播放，关闭自动播放后手动循环并滚出，返回时保持暂停。
+
+**独立复验**　运行 `node tests/media-playback.mjs`，需要 Chrome、Playwright、OpenSSL 和 FFmpeg。脚本使用临时回环 HTTPS 服务、带帧号的 MP4 和竖版 WebM，验证多实例、自动播放、循环、失效请求与资源释放。拒播、迟到响应和页面隐藏由测试注入，解码与播放时钟来自 Chrome。此脚本不验证音频输出、打包 WebView 或完整应用操作。

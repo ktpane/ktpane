@@ -113,12 +113,17 @@ private fun ChatToolDetails(c: ChatSession, turn: ChatTurn, tool: ChatTool, scop
 @Composable
 internal fun ChatTrajectory(c: ChatSession) {
     val colors = chatColors
+    if (c.messages.isEmpty()) {
+        PaneText("发送消息后，在这里查看 Harness 事件。", Modifier.padding(20.dp), color = colors.muted)
+        return
+    }
     val selected = c.messages.indexOfFirst { t -> t.tools.any { it.id == c.currentTool } }
     val list = androidx.compose.foundation.lazy.rememberLazyListState()
     LaunchedEffect(selected) { if (selected >= 0) list.scrollToItem(selected) }
     PaneList(c.messages, { it.id }, Modifier.fillMaxSize().padding(horizontal = 16.dp), 10.dp, list) { turn ->
         PaneText("第 ${c.messages.indexOf(turn) + 1} 轮", Modifier.padding(top = 16.dp), weight = FontWeight.Medium)
         PaneText(turn.question, Modifier.padding(vertical = 6.dp), color = colors.muted, size = 13.sp, maxLines = 2)
+        turn.receipt?.let { c.harness.runs[it.sequence] }?.let { StudioEvents(c, it) }
         turn.tools.forEach { tool ->
             val active = tool.id == c.currentTool
             Column(Modifier.fillMaxWidth().padding(bottom = 4.dp)) {

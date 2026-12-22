@@ -18,7 +18,7 @@ sys.path.insert(0, str(ROOT / "website"))
 import build  # noqa: E402
 import catalog_images  # noqa: E402
 import catalog_index  # noqa: E402
-from check import Page  # noqa: E402
+from check import Page, check_workbench_media  # noqa: E402
 from wasm import catalog  # noqa: E402
 
 
@@ -31,12 +31,16 @@ class CatalogTest(unittest.TestCase):
     def test_all_overloads(self):
         # Independent second signature parameter lists, in Kotlin declaration order.
         expected = {
+            "PaneEmojiPicker": "items selected modifier placeholder allLabel emptyText onSelect",
+            "PaneRichText": "text modifier maxLines inlineContent",
             "PaneTextField": "value onValueChange modifier placeholder enabled label",
             "PaneDialog": "title onDismissRequest actions content",
             "PaneDrawer": "title open onDismissRequest end width returnFocus closeLabel content",
             "PaneMultiSelect": "options selected modifier label searchPlaceholder emptyText enabled onSelectionChange",
             "PaneNavRail": "items selected modifier symbols showLabels onSelect",
             "PaneCarousel": "count current onSelect options modifier loop previousLabel nextLabel content",
+            "PaneTagInput": "tags draft modifier enabled busy placeholder addLabel removeLabel busyLabel canAdd onAdd onRemove",
+            "PaneToggle": "label pressed pressedLabel releaseLabel busy modifier busyLabel enabled onPressedChange",
             "PaneChip": "label selected modifier enabled onSelectedChange",
             "PaneStat": "label modifier detail icon badge value",
             "PaneSteps": "steps current modifier vertical english onSelect",
@@ -44,6 +48,12 @@ class CatalogTest(unittest.TestCase):
             "PaneTrace": "steps key expanded onExpandedChange modifier header detail",
             "PaneMessageScroller": "items key modifier state reading latestLabel emptyText content",
             "PaneCommandDock": "label query results modifier onSelect",
+            "PaneChoiceCards": "options selected preview modifier disabled onSelect",
+            "PaneHoverCard": "trigger modifier delayMillis width content",
+            "PaneComposer": (
+                "state sources modifier suggestionLeading anchor fieldModifier placeholder minLines maxLines "
+                "references enabled onSuggestionsVisible submitOnEnter onSubmit onPick onCaret header footer"
+            ),
         }
         self.assertEqual({n for n in self.items if len(build.overloads(n)) > 1}, set(expected))
         for name in self.items:
@@ -55,8 +65,11 @@ class CatalogTest(unittest.TestCase):
                     self.assertEqual(keys, expected[name].split())
 
     def test_default_and_documented_ids(self):
-        self.assertEqual(len(self.items), 162)
-        self.assertEqual(sum(len(c["samples"]) for c in self.items.values()), 674)
+        self.assertEqual(len(self.items), 169)
+        self.assertEqual(sum(len(c["samples"]) for c in self.items.values()), 713)
+        self.assertIn("busy =", self.items["PaneToggle"]["samples"]["2"])
+        self.assertIn("onAdd =", self.items["PaneTagInput"]["samples"]["2"])
+        self.assertIn("PaneIconMenu(", self.items["PaneMenu"]["samples"]["2"])
         for name, entry in self.items.items():
             self.assertIn(f"fun {name}Example(", entry["samples"][""])
             self.assertEqual(entry["usage"], entry["samples"]["usage"])
@@ -71,6 +84,9 @@ class CatalogTest(unittest.TestCase):
             "PaneTrace": ("onExpandedChange", "key ="),
             "PanePrompt": ("PaneComposer(", "PaneSuggestionSource(", "PaneReferences()"),
             "PaneAspectRatio": ("PaneAsyncImage(", "placeholder ="),
+            "PaneAvatar": ("PaneResourceAvatar(", "PaneChoiceCards(", "preview =", "ktpane.css"),
+            "PaneComposer": ("suggestionLeading =", "PaneResourceAvatar(", "option.source", "option.id"),
+            "PaneHoverCard": ("trigger =", "anchor.clickable(", "PaneResourceAvatar("),
         }
         dispatch = catalog.dispatch(self.items)
         with TemporaryDirectory() as tmp:
@@ -83,6 +99,82 @@ class CatalogTest(unittest.TestCase):
                     self.assertIn(self.items[name]["digests"]["2"], dispatch)
                     for token in tokens:
                         self.assertIn(token, copied)
+
+    def test_avatar_variant_is_searchable_and_documented(self):
+        avatar = dict(self.items["PaneAvatar"], category="内容展示", slug="avatar")
+        with patch.dict(build.CAT, PaneAvatar=avatar):
+            self.assertIn("PaneResourceAvatar", build.searchtext("PaneAvatar"))
+            api = build.api_reference("PaneAvatar")
+        self.assertIn("dev.ktpane.ui.PaneResourceAvatar", api)
+        self.assertEqual(api.count("<table>"), 2)
+        keys = re.findall(r"<tr><td><code>(\w+)</code>", api.split("<table>")[-1])
+        self.assertEqual(keys, "identity name source modifier size allowedOrigins placeholder fallback".split())
+        for name in ("PaneAvatar", "PaneComposer", "PaneHoverCard"):
+            sample = self.items[name]["samples"]["2"]
+            self.assertNotIn("://", sample)
+            files = re.findall(r'"media/([^"]+)"', sample)
+            self.assertTrue(files and all(catalog.MEDIA[f].is_file() for f in files))
+        self.assertIn("preview =", self.items["PaneChoiceCards"]["samples"]["1"])
+
+    def test_media_examples_use_bundled_resources(self):
+        for name in ("PaneDeferredContent", "PaneMediaGallery", "PaneVideoPreview"):
+            item = self.items[name]
+            with self.subTest(name=name), TemporaryDirectory() as tmp:
+                path = Path(tmp) / "media.html"
+                ids = {"", "usage", "0", "1"}
+                if name == "PaneMediaGallery":
+                    ids.add("2")
+                    self.assertIn("onOpen", item["samples"]["2"])
+                    self.assertIn("PaneImageViewer(", item["samples"]["2"])
+                if name == "PaneVideoPreview":
+                    ids.add("2")
+                    dual = item["samples"]["2"]
+                    self.assertEqual(dual.count('PaneVideoPreview("media/clock.mp4"'), 2)
+                    self.assertIn("autoplay = true", dual)
+                    self.assertIn("loop = true", dual)
+                self.assertEqual(set(item["samples"]), ids)
+                for sample, code in item["samples"].items():
+                    path.write_text(build.live(name, sample, 300))
+                    copied = Page(path).snippets[name, sample]
+                    imports = item["sample_imports" if sample else "imports"]
+                    self.assertEqual(copied, imports + "\n\n" + code)
+                    self.assertIn(f"{name}(", copied)
+                    self.assertNotIn("://", code)
+                    for filename in re.findall(r'"media/([^"]+)"', code):
+                        self.assertTrue(catalog.MEDIA[filename].is_file())
+                if name != "PaneVideoPreview":
+                    self.assertIn("PaneMediaGallery(", item["body"])
+                    self.assertIn("media/0.jpg", item["body"])
+
+    def test_workbench_media_origins(self):
+        config = catalog.ROOT / "templates/base/src-tauri/tauri.conf.json"
+        base = json.loads(config.read_text())["app"]["security"]["csp"]
+        images = '<meta name="fieldnotes-images" content="https://photos.example.org https://shared.example.org">'
+        videos = '<meta name="fieldnotes-videos" content="https://video.example.org https://shared.example.org">'
+        html = images + videos
+        origins = "https://photos.example.org https://shared.example.org https://video.example.org"
+        allow = base.replace("connect-src ", f"connect-src https://scout.jumble.social {origins} ")
+        check_workbench_media("feed", html, allow)
+        check_workbench_media("chat", "", base)
+        for page, tags, policy in [
+            ("feed", html, base),
+            ("feed", html, allow.replace("https://scout.jumble.social", "")),
+            ("feed", html.replace("photos.example.org", "scout.jumble.social"), allow.replace("https://photos.example.org", "")),
+            ("chat", "", base.replace("connect-src ", "connect-src https://scout.jumble.social ")),
+            ("feed", "", allow),
+            ("feed", images, allow),
+            ("feed", videos, allow),
+            ("feed", html, allow.replace("https://video.example.org", "")),
+            ("feed", html, allow.replace("https://photos.example.org", "")),
+            ("feed", html, allow.replace("connect-src ", "connect-src https://shared.example.org ")),
+            ("feed", html + html, allow),
+            ("feed", html.replace("photos", "*"), allow.replace("photos", "*")),
+            ("feed", html.replace("video.example.org", "*.example.org"), allow),
+            ("chat", html, allow),
+            ("chat", "", allow),
+        ]:
+            with self.subTest(page=page, tags=tags), self.assertRaises(ValueError):
+                check_workbench_media(page, tags, policy)
 
     def test_changed_source_and_helpers(self):
         with TemporaryDirectory() as tmp:
@@ -191,6 +283,8 @@ class CatalogTest(unittest.TestCase):
             self.assertIn("#/PaneCommand/examples/1/code", command["samples"]["1"]["source"])
             self.assertIn("import dev.ktpane.ui.*", command["samples"]["1"]["imports"])
             self.assertIn(command["thumbnail"]["sheets"]["jade"], index["artifactsSha256"])
+            self.assertIn("showcase/media.mjs", index["artifactsSha256"])
+            self.assertIn("showcase/media/clock.mp4", index["artifactsSha256"])
             index["artifactsSha256"]["showcase/webApp.wasm"] = "changed"
             with self.assertRaises(ValueError):
                 catalog_index.verify(path, index)

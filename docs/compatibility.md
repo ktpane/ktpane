@@ -1,6 +1,8 @@
-# KtPane 1.2.0-alpha.2 迁移与兼容范围
+# KtPane 1.2.0-alpha.3 迁移与兼容范围
 
-当前 [1.2.0-alpha.2 本地预览](alpha2-1.2.md)识别[冻结的 alpha.1](../src/upgrade/ktpane-1.2.0-alpha.1.json)和[rc.1](../src/upgrade/ktpane-1.1.0-rc.1.json)。按下文相同的备份、预览和升级步骤操作。从 alpha.1 升级会更新 UI、输入与字体运行时、NOTICE 和锁文件，新增[天城文字体与 OFL](a2-fonts.md)。默认模块中与旧模板完全一致的 `Main.kt` 会接入第四份字体。自定义入口、现有字体、应用正文和权限保持原样。新增字体或许可与用户文件同名且内容不同，会在写入前阻止升级。工作台由示例生成器独立创建，新版的中继和收件命令仅属于对应示例。回退请用旧 CLI 和完整备份。下方保留历史版本的变化说明。
+[1.2.0-alpha.3](alpha3-1.2.md) 识别[冻结的 alpha.2](../src/upgrade/ktpane-1.2.0-alpha.2.json)。新增 UI、SDK、按需加载的 `web-static/media.mjs` 与数据许可，沿用应用现有的入口、内容和权限。新建 Showcase 附带本地媒体样片。升级不会覆盖已有 Showcase 业务示例、应用资源或自行编辑的 CSP。使用 `PaneVideoPreview` 时需要为当前应用显式设置 `media-src 'self' blob:` 并提供自己的资源。要让拖入文件交给网页处理，需在对应的 Tauri 窗口设置 `dragDropEnabled: false`。默认模板不请求任意路径访问权限。
+
+[1.2.0-alpha.2 本地预览](alpha2-1.2.md)识别[冻结的 alpha.1](../src/upgrade/ktpane-1.2.0-alpha.1.json)和[rc.1](../src/upgrade/ktpane-1.1.0-rc.1.json)。按下文相同的备份、预览和升级步骤操作。从 alpha.1 升级会更新 UI、输入与字体运行时、NOTICE 和锁文件，新增[天城文字体与 OFL](a2-fonts.md)。默认模块中与旧模板完全一致的 `Main.kt` 会接入第四份字体。自定义入口、现有字体、应用正文和权限保持原样。新增字体或许可与用户文件同名且内容不同，会在写入前阻止升级。工作台由示例生成器独立创建，新版的中继和收件命令仅属于对应示例。回退请用旧 CLI 和完整备份。下方保留历史版本的变化说明。
 
 [本地候选版验收](rc-1.md)覆盖工程识别、重启、资源、升级回退和官网。历史测试见 [Beta 3 开发性能](beta-3.md)、[Beta 2 开发性能](beta-2.md)、[Beta 1 开发性能](beta-1.md)和 [Alpha 验收记录](alpha-1.md)。应用自身版本仍由开发者管理。
 

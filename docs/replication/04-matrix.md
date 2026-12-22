@@ -1,5 +1,23 @@
 # 04　Jumble、DeepSeek Harness 与 KtPane 的能力差距
 
+2026-12-23　D23、D33 的[本机签名关注](jumble-follow.md)按 L3 记录，覆盖同名作者和双向互动。
+
+2026-12-23　D26 的[签名屏蔽词](jumble-words.md)可在本机独立验签，公开组与私密组分别增删。
+
+2026-12-22　D26 的[作者屏蔽](jumble-mutes.md)按本机 L3 记录，原版与复刻重开时的媒体请求存在差异。
+
+2026-12-22　D26 的[中继收藏](jumble-bookmarks.md)可独立读回签名列表，离线示例另计。
+
+2026-12-22　D26 的[敏感内容显示](jumble-warnings.md)按 L3 记录，屏蔽作者仍独立。
+
+2026-12-22　D34、D35 的[链接预览](jumble-links.md)有真实摘要读回。外部讨论限于本机匹配。
+
+2026-12-21　D23、D35 的[头像与本机资料](jumble-avatars.md)按显示、隐藏、访问、编辑分开核对。D08 包含提及候选的回归。以下原始等级保留为历史基线。
+
+D05、D06、D26 增量见[自动加载与图库](jumble-media.md)。D18、D19、D26 增量见[短片与播放权](jumble-video.md)。其中 D26 验证正文图片和短片可见性偏好。屏蔽作者仍需独立核验。
+
+当前变更详见 [alpha.3 增量对照](../alpha3-1.2.md#scope)。原始编号和能力分级保留。
+
 [索引](README.md) · [可筛选 TSV](04-matrix.tsv) · [实机证据](observations.md) · [组件台账](03-components.md) · [验证顺序](06-tickets.md)
 
 以下为 alpha.1 的冻结基线。[alpha.2 各动作的回读及反例](../alpha2-1.2.md)单独记录，其中 [D08、D10、D17、D31 本机文字](../a2-fieldnotes.md)、[D43、D44 宿主收件及 D66 协议试验](../a2-studio.md)、[D18 媒体合成](../a2-media.md)、[A2-09 离线字形回退](../a2-fonts.md)适用的依赖范围不同。

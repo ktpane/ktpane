@@ -53,7 +53,7 @@ const RENDERED: [(&str, &str); 3] = [
     ),
 ];
 
-// All releases through 1.2.0-alpha.1 used these inputs. Never reinterpret a
+// All releases through 1.2.0-alpha.2 used these inputs. Never reinterpret a
 // previous manifest with the current host dependencies or boot loader.
 const LEGACY_RENDERED: [(&str, &str); 3] = [
     (
@@ -70,7 +70,7 @@ const LEGACY_RENDERED: [(&str, &str); 3] = [
     ),
 ];
 
-const LEGACY: [(&str, &str); 7] = [
+const LEGACY: [(&str, &str); 8] = [
     ("0.1.0", include_str!("upgrade/ktpane-0.1.0.json")),
     (
         "1.0.0-original",
@@ -92,6 +92,10 @@ const LEGACY: [(&str, &str); 7] = [
     (
         "1.2.0-alpha.1",
         include_str!("upgrade/ktpane-1.2.0-alpha.1.json"),
+    ),
+    (
+        "1.2.0-alpha.2",
+        include_str!("upgrade/ktpane-1.2.0-alpha.2.json"),
     ),
 ];
 
@@ -174,6 +178,7 @@ fn identify(
             return Ok(Some(match baseline {
                 "1.1.0-alpha.1" => fonts::EntrySource::Serial,
                 "1.1.0-beta.3" | "1.1.0-rc.1" | "1.2.0-alpha.1" => fonts::EntrySource::Parallel,
+                "1.2.0-alpha.2" => fonts::EntrySource::User,
                 _ => fonts::EntrySource::Legacy,
             }));
         }
@@ -199,6 +204,7 @@ pub fn record(files: &mut BTreeMap<String, Vec<u8>>, name: &str, module: &str) -
                     | "src-tauri/Cargo.lock"
                     | "web-static/ktpane.mjs"
                     | "web-static/compose-ime.mjs"
+                    | "web-static/media.mjs"
                     | "web-static/boot.mjs"
             )
         {

@@ -105,6 +105,11 @@
         "title": "没有选中项时禁用命令",
         "note": "先勾选草稿，再按 Tab 聚焦关闭按钮。按回车或空格执行操作后恢复禁用状态。",
         "code": "var selected by remember { mutableStateOf(false) }\nRow(verticalAlignment = Alignment.CenterVertically) {\n    PaneCheckbox(selected, \"选中草稿\") { selected = it }\n    PaneIconButton(PaneIcons.Close, \"取消选择\", enabled = selected) { selected = false }\n}"
+      },
+      {
+        "title": "确认后再切换图标",
+        "note": "点击星光图标模拟保存，等待完成后切换为对勾。再次点击可以移除。等待期间不会重复提交。",
+        "code": "var saved by remember { mutableStateOf(false) }\nvar pending by remember { mutableStateOf<Boolean?>(null) }\nLaunchedEffect(pending) {\n    val target = pending ?: return@LaunchedEffect\n    kotlinx.coroutines.delay(800)\n    saved = target\n    pending = null\n}\nRow(verticalAlignment = Alignment.CenterVertically) {\n    PaneIconToggle(PaneIcons.Sparkles, \"收藏\", saved,\n        checkedIcon = PaneIcons.Check, checkedLabel = \"取消收藏\",\n        busy = pending != null) { pending = it }\n    PaneText(if (pending != null) \"正在同步\" else if (saved) \"已收藏\" else \"未收藏\")\n}"
       }
     ],
     "params": {
@@ -119,6 +124,21 @@
     "related": [
       "PaneIcon",
       "PaneButton"
-    ]
+    ],
+    "variantParams": {
+      "PaneIconToggle": {
+        "icon": "未选中时显示的图标。",
+        "label": "未选中时可执行的动作。",
+        "checked": "调用方确认过的选中状态。",
+        "modifier": "布局、间距和焦点。",
+        "checkedIcon": "选中时显示的图标，默认沿用常态图标。",
+        "checkedLabel": "选中后可执行的动作，默认沿用原标签。",
+        "checkedTint": "选中颜色，默认主题强调色。",
+        "enabled": "关闭后禁止激活。",
+        "busy": "显示进度并阻止重复点击，保留已确认状态。",
+        "busyLabel": "等待期间的无障碍说明。",
+        "onCheckedChange": "请求切换至目标状态，调用方负责确认或回退。"
+      }
+    }
   }
 }

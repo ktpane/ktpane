@@ -228,11 +228,11 @@ async page => {
     await has("没有匹配的组件");
     await press("ControlOrMeta+a");
     await app.keyboard.insertText("PaneText");
-    await has("3 / 162");
+    await has("3 / 169");
     await button(/^PaneText /);
     await has("fun PaneTextExample(english");
     await button("返回目录");
-    await has("3 / 162");
+    await has("3 / 169");
     await click("tab", "分栏");
     await has("可调整分栏");
     await click("textbox");

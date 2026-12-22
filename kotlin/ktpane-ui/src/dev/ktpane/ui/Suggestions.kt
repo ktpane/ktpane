@@ -109,7 +109,20 @@ fun TextFieldState.paneEditorSnapshot(
     return PaneEditorSnapshot(text.toString(), selection, references.items.toList(), revision, attachments.toList())
 }
 
-private data class Edit(val before: String, val after: String, val start: Int, val end: Int)
+private data class Edit(
+    val before: String, val after: String, val start: Int, val end: Int,
+    val replacesSelection: Boolean = false,
+)
+
+// A shorter replacement can look exactly like a deletion. For instance,
+// replacing a selected "@林" with "@" must keep the new mention trigger.
+private fun replacement(old: String, text: String, selection: TextRange?, caret: Int): Edit? {
+    if (selection == null || selection.collapsed || selection.max > old.length) return null
+    val inserted = text.length - old.length + selection.length
+    if (inserted <= 0 || caret != selection.min + inserted ||
+        !text.startsWith(old.take(selection.min)) || !text.endsWith(old.substring(selection.max))) return null
+    return Edit(old, text, selection.min, selection.max, replacesSelection = true)
+}
 
 private data class ReferenceEdit(
     val before: String, val prior: List<PaneReference>,
@@ -122,6 +135,7 @@ class PaneReferences(initial: List<PaneReference> = emptyList()) {
     var items by mutableStateOf(initial.toList())
         private set
     private var previous: String? = null
+    private var previousSelection: TextRange? = null
     private var priorQuery: String? = null
     private var edit: Edit? = null
     private val undo = ArrayDeque<ReferenceEdit>()
@@ -130,6 +144,7 @@ class PaneReferences(initial: List<PaneReference> = emptyList()) {
 
     fun restore(value: List<PaneReference>) {
         previous = null
+        previousSelection = null
         priorQuery = null
         edit = null
         undo.clear()
@@ -167,6 +182,15 @@ class PaneReferences(initial: List<PaneReference> = emptyList()) {
         val old = previous
         val text = state.text.toString()
         val at = state.selection.end
+        if (old != null && text != old && items.isNotEmpty() && state.selection.collapsed && !state.isComposing()) {
+            val selected = replacement(old, text, previousSelection, at)
+            if (selected != null) edit = selected
+        }
+        previousSelection = state.selection
+        if (edit?.let { it.before == old && it.after == text && it.replacesSelection } == true) {
+            sync(text)
+            return
+        }
         // Paste (including multiline content) is often presented as one whole-field
         // replacement. Recover its actual insertion point from the resulting caret.
         if (old != null && items.isNotEmpty() && state.selection.collapsed && text.length > old.length) {
@@ -212,7 +236,7 @@ class PaneReferences(initial: List<PaneReference> = emptyList()) {
             undo.addLast(redo.removeLast())
         } else if (old != null && items.isNotEmpty()) {
             val change = edit?.takeIf { it.before == old && it.after == text &&
-                (it.start != 0 || it.end != old.length) }
+                (it.replacesSelection || it.start != 0 || it.end != old.length) }
             val start = change?.start ?: old.commonPrefixWith(text).length
             val end = change?.end ?: old.length - minOf(
                 old.commonSuffixWith(text).length, minOf(old.length, text.length) - start)
@@ -289,8 +313,15 @@ class PaneReferences(initial: List<PaneReference> = emptyList()) {
         var from = changes.getOriginalRange(0)
         var to = changes.getRange(0)
         val removed = old.length - length
+        val selected = if (selection.collapsed) {
+            replacement(old, asCharSequence().toString(), originalSelection, selection.end)
+        } else null
+        if (selected != null) {
+            from = originalSelection
+            to = TextRange(from.min, selection.end)
+        }
         // Menu deletion and virtual keyboards can also replace the entire value.
-        if (removed > 0 && selection.collapsed &&
+        if (selected == null && removed > 0 && selection.collapsed &&
             old.removeRange(selection.end, selection.end + removed) == asCharSequence().toString()) {
             from = TextRange(selection.end, selection.end + removed)
             to = selection
@@ -308,7 +339,7 @@ class PaneReferences(initial: List<PaneReference> = emptyList()) {
             replace(start, to.max + end - from.max, insert)
             selection = TextRange(start + insert.length)
         }
-        edit = Edit(old, asCharSequence().toString(), start, end)
+        edit = Edit(old, asCharSequence().toString(), start, end, replacesSelection = selected != null)
     }
 }
 
@@ -357,13 +388,14 @@ private class SuggestionPosition(val target: IntRect, val above: Boolean, val ga
 @Composable
 private fun SuggestionPopup(
     frame: SuggestionFrame?,
+    suggestionLeading: @Composable (PaneSuggestion) -> Unit,
     choose: (PaneSuggestion) -> Unit,
     close: () -> Unit,
 ) {
     // Keep only pixels from the last result while the layer exits. The active
     // query, editor shortcuts and accessibility actions end on dismissal.
     val open = frame != null
-    val progress = overlayProgress(open, null, PaneMotion.Selection) ?: return
+    val progress = overlayProgress(open, null, PaneMotion.Selection, minExitFrames = 4) ?: return
     var last by remember { mutableStateOf(frame) }
     if (frame != null) SideEffect { last = frame }
     val (target, anchor, groups, pending, current) = frame ?: last ?: return
@@ -416,7 +448,7 @@ private fun SuggestionPopup(
                         .pointerHoverIcon(PointerIcon.Hand).padding(horizontal = 9.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (!wide) PaneAvatar(option.label, size = 27.dp)
+                        key(option.source, option.id) { suggestionLeading(option) }
                         PaneText(option.label, Modifier.weight(1f), weight = FontWeight.Medium, maxLines = 1)
                         if (option.detail.isNotEmpty()) {
                             PaneText(option.detail, Modifier.widthIn(max = width * .48f),
@@ -442,6 +474,45 @@ fun PaneComposer(
     state: TextFieldState,
     sources: List<PaneSuggestionSource>,
     modifier: Modifier = Modifier,
+    anchor: PaneSuggestionAnchor = PaneSuggestionAnchor.Caret,
+    fieldModifier: Modifier = Modifier,
+    placeholder: String = "",
+    minLines: Int = 2,
+    maxLines: Int = 6,
+    references: PaneReferences = remember(state) { PaneReferences() },
+    enabled: Boolean = true,
+    onSuggestionsVisible: (Boolean) -> Unit = {},
+    submitOnEnter: Boolean = false,
+    onSubmit: (() -> Unit)? = null,
+    onPick: (PaneSuggestion) -> Unit = {},
+    onCaret: (CaretInfo) -> Unit = {},
+    header: @Composable () -> Unit = {},
+    footer: @Composable () -> Unit = {},
+) {
+    PaneComposer(
+        state, sources, modifier,
+        suggestionLeading = { option ->
+            if (anchor == PaneSuggestionAnchor.Caret) PaneAvatar(option.label, size = 27.dp)
+        },
+        anchor = anchor, fieldModifier = fieldModifier, placeholder = placeholder,
+        minLines = minLines, maxLines = maxLines, references = references, enabled = enabled,
+        onSuggestionsVisible = onSuggestionsVisible, submitOnEnter = submitOnEnter,
+        onSubmit = onSubmit, onPick = onPick, onCaret = onCaret, header = header, footer = footer,
+    )
+}
+
+/**
+ * Replace the default suggestion avatar with caller-owned leading content.
+ * [suggestionLeading] receives the resolved source and stable item ID for both
+ * anchors. Emit no content to omit the slot and the gap. Keep selection on the
+ * enclosing row so the caret retains keyboard focus.
+ */
+@Composable
+fun PaneComposer(
+    state: TextFieldState,
+    sources: List<PaneSuggestionSource>,
+    modifier: Modifier = Modifier,
+    suggestionLeading: @Composable (PaneSuggestion) -> Unit,
     anchor: PaneSuggestionAnchor = PaneSuggestionAnchor.Caret,
     fieldModifier: Modifier = Modifier,
     placeholder: String = "",
@@ -575,6 +646,6 @@ fun PaneComposer(
             }
             rect?.let { SuggestionFrame(it, anchor, resolved, groups.size > resolved.size, currentIndex()) }
         } else null
-        SuggestionPopup(frame, ::choose) { dismissed = active }
+        SuggestionPopup(frame, suggestionLeading, ::choose) { dismissed = active }
     }
 }

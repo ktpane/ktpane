@@ -4,7 +4,7 @@
 
 KtPane 让你用 Kotlin 开发桌面应用。[Tauri 2](https://v2.tauri.app/) 管理原生窗口和系统 WebView，[Compose Multiplatform](https://www.jetbrains.com/compose-multiplatform/) 通过 Kotlin/Wasm 和 Skiko 绘制界面。应用从 Kotlin SDK 调用桌面功能。Rust CLI 负责调度 Kotlin Toolchain 和 Cargo，Kotlin 模块和依赖用 YAML 声明，无需配置 Gradle。
 
-**KtPane 1.2.0-alpha.2** 是[本地预览版](docs/alpha2-1.2.md)。用[两个桌面示例](examples/workbench/README.md)体验签名回复经本机 Nostr 中继收发、文件引用经 Tauri 宿主保存和重开。模型回答、工具和审批使用回放数据。[1.1.0-rc.1](docs/rc-1.md) 保留为迁移基线。主要验证平台为 Apple 芯片的 macOS。Linux ARM64 的桌面安装记录来自 1.0，Windows 仍处于实验阶段。详见[兼容范围与升级说明](docs/compatibility.md)和[验证记录](docs/verification.md)。
+**KtPane 1.2.0-alpha.3** 是[本地预览版](docs/alpha3-1.2.md)。[Fieldnotes 与 Studio](examples/workbench/README.md) 分别连接四个隔离 Nostr 中继和本机官方 Harness 进程。Studio 默认由本机测试服务回显文件和输入，用来核对实际传输与恢复。浏览器回放单独保留，操作不会发到公网或调用付费模型。[1.1.0-rc.1](docs/rc-1.md) 保留为迁移基线。主要验证平台为 Apple 芯片的 macOS。Linux ARM64 的桌面安装记录来自 1.0，Windows 仍处于实验阶段。详见[兼容范围与升级说明](docs/compatibility.md)和[验证记录](docs/verification.md)。
 
 ![KtPane UI 示例，左侧调整工作区设置，右侧实时预览效果](docs/ui-showcase.png)
 

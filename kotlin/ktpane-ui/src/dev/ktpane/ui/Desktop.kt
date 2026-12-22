@@ -4,6 +4,7 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.*
@@ -356,6 +357,34 @@ fun PaneIconButton(
     busyLabel: String = "处理中",
     onClick: () -> Unit,
 ) {
+    IconControl(icon, label, modifier, enabled, busy, busyLabel, null, Color.Unspecified, onClick)
+}
+
+/** The caller owns the committed value. Pending work disables input without changing [checked]. */
+@Composable
+fun PaneIconToggle(
+    icon: ImageVector,
+    label: String,
+    checked: Boolean,
+    modifier: Modifier = Modifier,
+    checkedIcon: ImageVector = icon,
+    checkedLabel: String = label,
+    checkedTint: Color = LocalPaneColors.current.accent,
+    enabled: Boolean = true,
+    busy: Boolean = false,
+    busyLabel: String = "处理中",
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    require(label.isNotBlank() && checkedLabel.isNotBlank())
+    IconControl(if (checked) checkedIcon else icon, if (checked) checkedLabel else label,
+        modifier, enabled, busy, busyLabel, checked, checkedTint) { onCheckedChange(!checked) }
+}
+
+@Composable
+private fun IconControl(
+    icon: ImageVector, label: String, modifier: Modifier, enabled: Boolean, busy: Boolean,
+    busyLabel: String, checked: Boolean?, checkedTint: Color, onClick: () -> Unit,
+) {
     require(label.isNotBlank())
     val colors = LocalPaneColors.current
     val metrics = LocalPaneMetrics.current
@@ -365,6 +394,11 @@ fun PaneIconButton(
     val push = selectionProgress(pressed && available, PaneMotion.Press)
     val dimension = maxOf(metrics.controlHeight, 36.dp)
     val status = if (busy) "$label · $busyLabel" else label
+    val action = if (checked == null) {
+        Modifier.clickable(source, null, enabled = available, role = Role.Button, onClick = onClick)
+    } else {
+        Modifier.toggleable(checked, source, null, enabled = available, role = Role.Button) { onClick() }
+    }
     PaneTooltip(status) {
         Box(modifier.size(dimension).controlFrame(source, enabled = available || busy)
             .alpha(1f - .24f * push)
@@ -375,7 +409,7 @@ fun PaneIconButton(
                     progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
                 }
             }
-            .clickable(source, null, enabled = available, role = Role.Button, onClick = onClick),
+            .then(action),
             contentAlignment = Alignment.Center) {
             when {
                 busy && paneReduceMotion() -> CircularProgressIndicator(
@@ -385,7 +419,7 @@ fun PaneIconButton(
                 busy -> CircularProgressIndicator(
                     Modifier.size(18.dp).clearAndSetSemantics {}, color = colors.accent, strokeWidth = 2.dp
                 )
-                else -> CenteredGlyph(icon, colors.ink, 20.dp, Modifier.matchParentSize(), 1f - .10f * push)
+                else -> CenteredGlyph(icon, if (checked == true) checkedTint else colors.ink, 20.dp, Modifier.matchParentSize(), 1f - .10f * push)
             }
         }
     }

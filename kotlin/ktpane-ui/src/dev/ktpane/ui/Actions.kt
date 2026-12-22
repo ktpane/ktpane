@@ -12,6 +12,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.*
 import androidx.compose.ui.input.key.*
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
@@ -41,6 +42,7 @@ fun PanePopover(
 @Composable
 internal fun ActionPopup(
     label: String, modifier: Modifier, enabled: Boolean, width: Dp, padding: Dp,
+    icon: ImageVector? = null,
     content: @Composable (Boolean, () -> Unit) -> Unit,
 ) {
     var open by remember(enabled) { mutableStateOf(false) }
@@ -49,17 +51,17 @@ internal fun ActionPopup(
     fun close() { open = false }
     val progress = overlayProgress(open, trigger.takeIf { enabled }, PaneMotion.Selection)
     Box {
-        PaneButton(label, modifier.focusRequester(trigger).onPreviewKeyEvent { event ->
+        val anchor = modifier.focusRequester(trigger).onPreviewKeyEvent { event ->
             if (enabled && event.type == KeyEventType.KeyDown &&
                 (event.key == Key.DirectionUp || event.key == Key.DirectionDown)) {
                 fromEnd = event.key == Key.DirectionUp
                 open = true
                 true
             } else false
-        }, enabled = enabled, style = PaneButtonStyle.Secondary) {
-            fromEnd = false
-            open = true
         }
+        val show = { fromEnd = false; open = true }
+        if (icon == null) PaneButton(label, anchor, enabled, PaneButtonStyle.Secondary, show)
+        else PaneIconButton(icon, label, anchor, enabled = enabled, onClick = show)
         if (enabled && progress != null) {
             Popup(nextToAnchor(), onDismissRequest = ::close, properties = PopupProperties(focusable = true)) {
                 PaneCard(Modifier.width(width).heightIn(max = 320.dp).popupMotion(open, progress).onKeyEvent { event ->
@@ -90,8 +92,36 @@ fun PaneMenu(
     danger: Set<Int> = emptySet(),
     onSelect: (Int) -> Unit,
 ) {
+    MenuActions(label, options, modifier, enabled, disabled, groups, shortcuts, danger, null, emptyMap(), onSelect)
+}
+
+/** Icon-only anchor with a spoken action label. Row indices include disabled items. */
+@Composable
+fun PaneIconMenu(
+    icon: ImageVector,
+    label: String,
+    options: List<String>,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    disabled: Set<Int> = emptySet(),
+    groups: Map<Int, String> = emptyMap(),
+    shortcuts: Map<Int, String> = emptyMap(),
+    danger: Set<Int> = emptySet(),
+    icons: Map<Int, ImageVector> = emptyMap(),
+    onSelect: (Int) -> Unit,
+) {
+    require(label.isNotBlank())
+    MenuActions(label, options, modifier, enabled, disabled, groups, shortcuts, danger, icon, icons, onSelect)
+}
+
+@Composable
+private fun MenuActions(
+    label: String, options: List<String>, modifier: Modifier, enabled: Boolean, disabled: Set<Int>,
+    groups: Map<Int, String>, shortcuts: Map<Int, String>, danger: Set<Int>, icon: ImageVector?,
+    icons: Map<Int, ImageVector>, onSelect: (Int) -> Unit,
+) {
     val active = options.indices.filterNot { it in disabled }
-    ActionPopup(label, modifier, enabled && active.isNotEmpty(), 264.dp, LocalPaneMetrics.current.gap) { fromEnd, close ->
+    ActionPopup(label, modifier, enabled && active.isNotEmpty(), 264.dp, LocalPaneMetrics.current.gap, icon) { fromEnd, close ->
         val colors = LocalPaneColors.current
         val metrics = LocalPaneMetrics.current
         val focus = remember(options.size) { List(options.size) { FocusRequester() } }
@@ -132,8 +162,13 @@ fun PaneMenu(
                     onSelect(index)
                 }.padding(horizontal = 10.dp, vertical = metrics.gap),
                 verticalAlignment = Alignment.CenterVertically) {
-                PaneText(text, Modifier.weight(1f),
-                    color = if (index in danger) colors.danger else colors.ink, maxLines = 1)
+                val tint = if (index in danger) colors.danger else colors.ink
+                if (icons.isNotEmpty()) {
+                    Box(Modifier.width(26.dp)) {
+                        icons[index]?.let { PaneIcon(it, size = 17.dp, tint = tint) }
+                    }
+                }
+                PaneText(text, Modifier.weight(1f), color = tint, maxLines = 1)
                 shortcuts[index]?.let {
                     val shape = RoundedCornerShape(metrics.radius * .65f)
                     PaneText(it, Modifier.widthIn(max = 104.dp).padding(start = 8.dp)

@@ -1,8 +1,8 @@
 {
   "PaneAvatar": {
     "title": "头像",
-    "summary": "用姓名缩写或自定义内容显示圆形用户头像。",
-    "advice": "在评论或成员列表中，把完整姓名放到头像旁边，方便区分同姓用户。没有图片时直接传入姓名，自定义图案时也保留真实姓名供辅助功能读取。",
+    "summary": "用姓名缩写、本地标识或资源图片显示圆形头像。",
+    "advice": "没有头像地址时，PaneAvatar 可直接显示姓名缩写。加载图片用 PaneResourceAvatar，旁边保留姓名和可区分同名成员的账号。若要隐藏头像并收回整块空间，用条件分支移除组件。",
     "usage": "PaneAvatar(\"林雨\")",
     "examples": [
       {
@@ -14,6 +14,11 @@
         "title": "团队专属标识",
         "note": "通过内容插槽绘制本地标记，保留圆形裁切。把小尺寸头像和团队名称放在同一行。",
         "code": "Row(verticalAlignment = Alignment.CenterVertically,\n    horizontalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneAvatar(\"设计组\", size = 34.dp) {\n        PaneText(\"D\", color = LocalPaneColors.current.accent)\n    }\n    PaneText(\"设计组\")\n}"
+      },
+      {
+        "title": "同名成员的头像 · PaneResourceAvatar",
+        "note": "切换照片、未设置和无效图。后两项都按成员标识生成渐变。选「隐藏头像」后，名字向左对齐。照片来自 Showcase，复制到其他模板时请换成自己的同源图片路径。",
+        "code": "var layout by remember { mutableIntStateOf(0) }\nvar mode by remember { mutableIntStateOf(0) }\nColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {\n    PaneChoiceCards(listOf(\"显示头像\", \"隐藏头像\"), layout, preview = { index ->\n        Row(Modifier.height(24.dp), verticalAlignment = Alignment.CenterVertically,\n            horizontalArrangement = Arrangement.spacedBy(6.dp)) {\n            if (index == 0) PaneAvatar(\"林雨\", size = 22.dp)\n            PaneText(\"林雨\")\n        }\n    }) { layout = it }\n    PaneTabs(listOf(\"照片\", \"未设置\", \"无效图\"), mode) { mode = it }\n    val photos = listOf(\"xiaoman\" to \"media/0.jpg\", \"mika\" to \"media/1.jpg\")\n    photos.forEach { (id, file) ->\n        val source = when (mode) {\n            0 -> file\n            1 -> null\n            else -> \"ktpane.css\"\n        }\n        Row(Modifier.fillMaxWidth().heightIn(min = 40.dp),\n            verticalAlignment = Alignment.CenterVertically,\n            horizontalArrangement = Arrangement.spacedBy(8.dp)) {\n            if (layout == 0) PaneResourceAvatar(id, \"小满 · @$id\", source)\n            PaneText(\"小满 · @$id\")\n        }\n    }\n}"
       }
     ],
     "params": {
@@ -24,8 +29,23 @@
     },
     "related": [
       "PaneAvatarGroup",
-      "PaneTooltip"
-    ]
+      "PaneTooltip",
+      "PaneResourceImage",
+      "PaneHoverCard",
+      "PaneComposer"
+    ],
+    "variantParams": {
+      "PaneResourceAvatar": {
+        "identity": "稳定且非空白的成员标识。默认渐变随标识生成，同名成员应使用各自的标识。",
+        "name": "头像的辅助功能名称，加载和回退时都保留。",
+        "source": "同源图片路径、有效的文件资源地址或允许的 HTTPS 图片地址。null 或空白会跳过加载，直接显示回退内容。",
+        "modifier": "设置头像的位置与外边距。",
+        "size": "头像直径，须为有限正值。图片从中心裁剪成圆形。",
+        "allowedOrigins": "默认只允许同源资源和有效文件票据。外部图片还需逐项列出完整 HTTPS 来源，并满足宿主 connect-src 与服务端 CORS。",
+        "placeholder": "仅在加载期间显示的圆形内容，默认使用骨架占位。",
+        "fallback": "缺少图片、来源被拒绝或解码失败时显示的圆形内容。默认按 identity 绘制渐变。"
+      }
+    }
   },
   "PaneAvatarGroup": {
     "title": "头像组",

@@ -7,6 +7,11 @@ import subprocess
 import tempfile
 
 HERE = Path(__file__).resolve().parent
+# Exact origins only. Keep the desktop CSP and the Wasm reader in sync.
+IMAGE_ORIGINS = ("https://raw.githubusercontent.com", "https://image.nostr.build",
+                 "https://nostr.build", "https://blossom.primal.net")
+VIDEO_ORIGINS = ("https://interactive-examples.mdn.mozilla.net",
+                 "https://nostr.build", "https://blossom.primal.net")
 
 
 def append_after(path, marker, addition):
@@ -19,17 +24,23 @@ def append_after(path, marker, addition):
 def install_host(host, page):
     """Grant only the local commands implemented by this sample."""
     if page == "chat":
-        modules = {"replay": ["replay_steps"], "studio": ["studio_submit", "studio_inbox"]}
-        shutil.copy2(HERE / "studio_store.rs", host / "src/studio_store.rs")
+        modules = {"replay": ["replay_steps"], "studio": ["studio_submit", "studio_inbox",
+                     "studio_watch", "studio_unwatch", "studio_start", "studio_runs"]}
+        for file in ("studio_store.rs", "studio_harness.rs", "studio_provider.rs"):
+            shutil.copy2(HERE / file, host / "src" / file)
+        append_after(host / "src/main.rs", "tauri::Builder::default()", """
+        .on_window_event(|_, event| {
+            if matches!(event, tauri::WindowEvent::Destroyed) { studio::shutdown(); }
+        })""")
         dependency = 'serde_json = "1"'
     else:
-        modules = {"feed": ["feed_relay"]}
+        modules = {"feed": ["feed_relay", "feed_watch", "feed_unwatch", "feed_open_url"]}
         # Only ship the library. Tests, local data and build outputs are not inputs.
         relay = host / "relay"
         shutil.copytree(HERE / "relay/src", relay / "src")
         manifest = (HERE / "relay/Cargo.toml").read_text(encoding="utf-8")
         (relay / "Cargo.toml").write_text(manifest.replace("[workspace]", ""), encoding="utf-8")
-        dependency = 'fieldnotes-relay = { path = "relay" }'
+        dependency = 'fieldnotes-relay = { path = "relay" }\nopen = "5.4"'
     main = host / "src/main.rs"
     commands = [(m, c) for m, names in modules.items() for c in names]
     for name in modules:
@@ -69,6 +80,17 @@ def create(cli, destination, page):
         # The local asset path is identical in dev and production.
         html = app / "web-static/index.html"
         append_after(html, '<head>', f'\n  <meta name="workbench" content="{page}">')
+        if page == "feed":
+            origins = " ".join(dict.fromkeys((*IMAGE_ORIGINS, *VIDEO_ORIGINS, "https://scout.jumble.social")))
+            for name, allowed in (("images", IMAGE_ORIGINS), ("videos", VIDEO_ORIGINS)):
+                append_after(html, '<head>', f'\n  <meta name="fieldnotes-{name}" content="{" ".join(allowed)}">')
+            security = settings["app"]["security"]
+            if security["csp"].count("connect-src 'self'") != 1:
+                raise ValueError("Expected a single local connection policy")
+            security["csp"] = security["csp"].replace("connect-src 'self'", "connect-src 'self' " + origins)
+            security["csp"] += "; media-src 'self' blob:"
+            window["dragDropEnabled"] = False  # Deliver Files to the WebView, never filesystem paths.
+            shutil.copytree(HERE.parents[1] / "templates/showcase/web-static/media", app / "web-static/media")
         config.write_text(json.dumps(settings, ensure_ascii=False, indent=2) + "\n")
         for source in (HERE / "src").glob("*.kt"):
             shutil.copy2(source, app / "webApp/src" / source.name)

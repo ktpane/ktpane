@@ -57,7 +57,7 @@
   },
   "PaneHoverCard": {
     "title": "悬停卡片",
-    "summary": "悬停或聚焦文字时预览附加信息，保留当前工作位置。",
+    "summary": "悬停或聚焦文字、头像等触发控件时预览附加信息，保留当前工作位置。",
     "advice": "用来查看成员资料、最近修改或文档摘要。保持内容简短，移开鼠标后允许短暂过渡。需要表单输入或明确提交的交互可放入锚点浮层。",
     "usage": "PaneHoverCard(\"阿宁\") {\n    PaneText(\"文档团队 · 编辑\")\n    PaneBadge(\"在线\")\n}",
     "examples": [
@@ -70,18 +70,25 @@
         "title": "切换成员的可用状态",
         "note": "卡片使用外层成员状态。先切换请假状态，再悬停或聚焦查看新的协作信息。",
         "code": "var away by remember { mutableStateOf(false) }\nColumn {\n    PaneCheckbox(away, \"成员正在休假\") { away = it }\n    PaneHoverCard(\"陈安\") {\n        PaneText(\"设计团队\")\n        PaneBadge(if (away) \"休假中\" else \"可以联系\")\n    }\n}"
+      },
+      {
+        "title": "悬停看资料，点击指定审阅人",
+        "note": "把鼠标移到头像或名字上，稍等即可看到成员简介。点击整行指定或取消审阅人。使用键盘时，Tab 聚焦后按 Esc 关闭预览，回车仍可切换审阅人。",
+        "code": "var assigned by remember { mutableStateOf(false) }\nColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {\n    PaneHoverCard(trigger = { anchor ->\n        Row(anchor.clickable(role = androidx.compose.ui.semantics.Role.Button) {\n            assigned = !assigned\n        }.padding(6.dp), verticalAlignment = Alignment.CenterVertically,\n            horizontalArrangement = Arrangement.spacedBy(8.dp)) {\n            PaneResourceAvatar(\"mika\", \"小满\", \"media/1.jpg\")\n            PaneText(\"小满 · @mika\")\n        }\n    }) {\n        PaneText(\"摄影组 · 负责街拍专栏\")\n        PaneText(\"本周可审阅两篇稿件\")\n    }\n    PaneText(if (assigned) \"审阅人 · @mika\" else \"尚未指定审阅人\")\n}"
       }
     ],
     "params": {
       "label": "触发预览的可见名称。",
-      "modifier": "调整触发按钮的位置与尺寸。",
+      "modifier": "调整默认按钮或自定义触发控件的位置与尺寸。",
       "delayMillis": "鼠标停留或键盘聚焦后的等待毫秒数，必须非负，默认 300。",
       "width": "卡片目标宽度，必须大于 0 dp，默认 260 dp。",
-      "content": "在 ColumnScope 中排列预览内容，适合展示无需操作的信息。"
+      "content": "在 ColumnScope 中排列预览内容，适合展示无需操作的信息。",
+      "trigger": "自定义触发控件，接收用于悬停、焦点和 Esc 的 Modifier。把它放在真实控件的 clickable 或 focusable 之前。点击行为由调用方决定。"
     },
     "related": [
       "PaneTooltip",
-      "PanePopover"
+      "PanePopover",
+      "PaneAvatar"
     ]
   },
   "PaneCollapsible": {

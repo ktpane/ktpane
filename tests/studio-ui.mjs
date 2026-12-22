@@ -2,7 +2,7 @@
 // Drive Compose in Chromium with a test transport to the actual Rust store.
 // This checks the WebAssembly document and reply logic, not the WebView or Tauri ACL.
 import { createRequire } from "node:module";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 
@@ -10,6 +10,30 @@ const { chromium } = createRequire(import.meta.url)("playwright");
 const base = new URL(process.argv[2]);
 assert.match(base.origin, /^http:\/\/(127\.0\.0\.1|localhost):\d+$/);
 const binary = process.argv[3];
+const harness = process.argv.includes("--harness");
+const switches = Number(process.env.STUDIO_SWITCHES || 0);
+assert.ok(Number.isInteger(switches) && switches >= 0 && switches <= 1000);
+const begin = args => new Promise((resolve, reject) => {
+  const child = spawn(binary, ["start"]);
+  let lines = "", value, updates = Promise.resolve();
+  child.stdout.on("data", chunk => {
+    lines += chunk;
+    const parts = lines.split("\n");
+    lines = parts.pop();
+    for (const line of parts) {
+      const item = JSON.parse(line);
+      if (item.event) updates = updates.then(() => page.evaluate(raw => window.channel(raw), JSON.stringify(item.event)));
+      else value = item;
+    }
+  });
+  child.stdout.setEncoding("utf8");
+  child.once("error", reject);
+  child.once("close", code => {
+    if (code) return reject(Error("host exit " + code));
+    updates.then(() => resolve(value), reject);
+  });
+  child.stdin.end(JSON.stringify(args));
+});
 const run = (mode, request) => JSON.parse(execFileSync(binary, [mode], {
   input: JSON.stringify(request), encoding: "utf8", maxBuffer: 10 * 1024 * 1024
 }));
@@ -34,7 +58,11 @@ const shows = async label => {
 };
 const click = async (name, role = "button") => {
   const item = page.getByRole(role, {name, exact:typeof name === "string"}).last();
-  const box = await item.boundingBox();
+  let box;
+  for (let i=0; i<15 && !box; i++) {
+    box = await item.boundingBox();
+    if (!box) await page.waitForTimeout(80);
+  }
   assert.ok(box && box.y > 0 && box.y + box.height < 821, String(name));
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, {delay:42});
   await page.waitForTimeout(280);
@@ -43,7 +71,7 @@ const editor = () => click(/发消息或创建任务/, "textbox");
 const draft = (id = "notes") => page.evaluate(id =>
   JSON.parse(localStorage.getItem("ktpane.workbench.v1/7/harness/5/local/" + id)), id);
 const ready = async () => {
-  await page.waitForFunction(() => window.ktpaneChat?.()?.viewport > 0 && window.ktpaneReady, null, {timeout:20000});
+  await page.waitForFunction(() => window.ktpaneChat?.()?.loaded && window.ktpaneReady, null, {timeout:20000});
   await page.waitForTimeout(450);
 };
 const nextPolicy = async (policy) => {
@@ -51,7 +79,7 @@ const nextPolicy = async (policy) => {
   await click(policy, "radio");
   await click("完成");
 };
-try {
+async function testUI() {
   page.on("pageerror", e => errors.push(e.message));
   await page.route("**/*", route => {
     const url = new URL(route.request().url());
@@ -60,6 +88,8 @@ try {
     return route.abort();
   });
   await page.exposeFunction("studioIpc", (command, args) => {
+    if (harness && command === "studio_runs") return run("runs");
+    if (harness && command === "studio_start") return begin(args);
     if (command === "studio_inbox") return run("read");
     if (command !== "studio_submit") throw Error("Unexpected command " + command);
     assert.ok(["normal", "delay", "refuse"].includes(args.mode));
@@ -67,18 +97,23 @@ try {
     calls.push({ ...args, result });
     return result;
   });
-  await page.addInitScript(() => {
-    window.__TAURI__ = {core: {async invoke(command, args) {
-      const result = await window.studioIpc(command, args);
-      if (result.Err) throw result.Err;
-      if (command === "studio_inbox") return result.Ok;
-      if (args.mode === "delay") await new Promise(resolve => setTimeout(resolve, 3000));
-      return {sequence: result.Ok[0], duplicate: result.Ok[1]};
-    }}};
-  });
+  await page.addInitScript(harness => {
+    window.__TAURI__ = {core: {
+      Channel: harness ? class { constructor(listener) { this.onmessage = listener; } } : undefined,
+      async invoke(command, args) {
+        if (harness && command === "studio_watch") { window.channel = args.channel.onmessage; return; }
+        if (harness && command === "studio_unwatch") { window.channel = () => {}; return; }
+        const result = await window.studioIpc(command, args);
+        if (result.Err) throw result.Err;
+        if (command !== "studio_submit") return result.Ok;
+        if (args.mode === "delay") await new Promise(resolve => setTimeout(resolve, 3000));
+        return {sequence: result.Ok[0], duplicate: result.Ok[1]};
+      }
+    }};
+  }, harness);
   await page.goto(base.origin + "/?page=chat");
   await ready();
-  await capture("studio");
+  await capture(harness ? "studio-harness" : "studio");
   await click("工作区内修改 ▾");
   await click("仅可查看");
   await click("deepseek-flash High ▾");
@@ -88,7 +123,7 @@ try {
   const prompt = "👩🏽‍💻 你好 ";
   await page.keyboard.insertText(prompt + "@Notes");
   await shows("Notes.kt Shared/Notes.kt");
-  await capture("studio-choices");
+  await capture(harness ? "studio-harness-choices" : "studio-choices");
   await click("Notes.kt Shared/Notes.kt");
   await page.waitForTimeout(350);
   const original = await draft();
@@ -103,6 +138,49 @@ try {
   assert.deepEqual(run("read"), {Ok:[]});
   assert.deepEqual(await draft(), calls[0].request);
   await shows("宿主已拒收");
+  if (harness) {
+    await click("发送至本地宿主");
+    await page.waitForFunction(() => window.ktpaneChat().answered === 1, null, {timeout:35000});
+    const [first] = run("runs").Ok;
+    assert.ok(first.matched && first.requests===1 && first.model==="deepseek-v4-pro" &&
+      first.answer.includes("Shared note") && !first.answer.includes("App note"));
+    assert.ok(await page.evaluate(() => ktpaneChat().updates>=3));
+    await shows("Shared note");
+    await capture("studio-answered");
+    await click("轨迹","tab");
+    await shows("permission/preset");
+    await capture("studio-events");
+    await click("对话","tab");
+    await click("新建会话");
+    await editor();
+    await page.keyboard.insertText("/compact");
+    await click("发送至本地宿主");
+    await page.waitForFunction(() => window.ktpaneChat().answered === 1, null, {timeout:35000});
+    const second=run("runs").Ok.find(r=>r.sequence===2);
+    assert.equal(second.requests,0);
+    assert.ok(second.events.slice(0,second.early).some(r => r.kind==="command/done"));
+    await shows("命令已完成");
+    await page.reload();
+    await ready();
+    await shows("命令已完成");
+    await click("笔记编辑器的布局检查");
+    await shows("Shared note");
+    const persisted = run("runs").Ok;
+    assert.equal(persisted.length, 2);
+    for (let i=0; i<switches; i++) {
+      const command = i % 2 === 0;
+      await click(command ? /^(新会话|草稿) 1$/ : "笔记编辑器的布局检查");
+      await shows(command ? "命令已完成" : "Shared note");
+      assert.ok(!(await tree()).includes(command ? "Shared note" : "命令已完成"));
+      assert.equal(await page.evaluate(() => ktpaneChat().answered), 1);
+    }
+    assert.deepEqual(run("runs").Ok,persisted);
+    assert.equal(await page.evaluate(() => ktpaneChat().updates),0);
+    console.log("Studio restored switches", switches);
+    assert.deepEqual(errors,[]);
+    console.log("Studio UI · Rust + local dsh · second file · actual answer · trajectory · early command · restored 2 sessions");
+    return;
+  }
   await nextPolicy("延迟 3 秒");
   await click("发送至本地宿主");
   assert.equal(calls[1].mode, "delay");
@@ -182,6 +260,9 @@ try {
   assert.equal((await draft()).text, "独立的新草稿");
   assert.deepEqual(errors, []);
   console.log("Studio UI · 2 sessions + 2 model/access pairs · file and session references · refusal · delayed reply protects new draft · reload before ack · dedup · confirmed clear · legacy and damaged draft handling");
+}
+try {
+  await testUI();
 } catch (error) {
   console.error((await tree()).slice(-480), calls, errors);
   throw error;

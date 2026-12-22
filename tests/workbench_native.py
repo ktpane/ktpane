@@ -35,6 +35,9 @@ def prepare(project, directory):
     web = directory / "build/ktpane/web"
     host = directory / "src-tauri"
     shutil.copytree(project / "src-tauri", host, ignore=shutil.ignore_patterns("target", "gen"))
+    # copytree preserves mtimes. A shared Cargo target may otherwise reuse a
+    # previous Pinyin observer's linker arguments after its probe.o was removed.
+    (host / "build.rs").touch()
     shutil.copytree(project / "build/ktpane/web", web)
     config = host / "tauri.conf.json"
     data = json.loads(config.read_text())
