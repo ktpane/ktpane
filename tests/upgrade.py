@@ -61,7 +61,8 @@ def check(previous, current, template):
         run(current, app, "upgrade", "--dry-run")
         assert contents(app) == snapshot
         changed = [name for name, digest in after["files"].items()
-                   if name in before["files"] and before["files"][name] != digest]
+                   if name in before["files"] and before["files"][name] != digest
+                   and name not in ("src-tauri/src/main.rs", "src-tauri/build.rs")]
         if changed:
             path = app / changed[0]
             saved = path.read_bytes()
@@ -76,6 +77,17 @@ def check(previous, current, template):
         for name, digest in snapshot.items():
             if name == "webApp/src/Main.kt" and after.get("format") == 2:
                 assert (app / name).read_bytes() == (target / name).read_bytes()
+            elif name == "src-tauri/capabilities/main.json":
+                before_acl = json.loads((original / "my-app" / name).read_text("utf-8"))
+                after_acl = json.loads((app / name).read_text("utf-8"))
+                old_perms = before_acl["permissions"]
+                new_perms = after_acl["permissions"]
+                font_grants = {
+                    "allow-ktpane-font-system-manifest",
+                    "allow-ktpane-font-system-face",
+                }
+                assert new_perms[:len(old_perms)] == old_perms, (old_perms, new_perms)
+                assert set(new_perms[len(old_perms):]) <= font_grants
             elif name != "ktpane.lock" and name not in after["files"]:
                 assert updated[name] == digest, f"unexpected change in {name}"
         for name in after["files"]:

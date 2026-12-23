@@ -190,7 +190,15 @@ fun App() {
 
 `PaneTheme()` 默认跟随系统外观，也可传入 `colors = LightPaneColors.copy(...)`。在控件外部用 `LocalPaneColors.current` 读取颜色。组件的动效会跟随系统的“减少动态效果”偏好，自定义过渡可以读取 `paneReduceMotion()`。
 
-主题沿用 `LocalTextStyle` 的字体。模板在首次显示内容前加载本地的 Noto Sans SC 子集、Noto Color Emoji、Noto Sans Symbols 2 常用符号和 [Noto Sans Devanagari 子集](a2-fonts.md)。Wasm 文本和输入框可以离线回退到这些字体。自定义入口请保留 [Main.kt](../templates/base/webApp/src/Main.kt) 中的字体预加载和对应的资源及许可。其他文字和罕见汉字仍需单独检查。
+主题沿用 `LocalTextStyle` 的字体，默认由 `PaneTheme` 统一装配与兜底。模板在首次显示内容前并发读取本地的 Noto Sans SC 子集、Noto Color Emoji、Noto Sans Symbols 2 常用符号和 [Noto Sans Devanagari 子集](a2-fonts.md)，通过 `LocalPaneBundledFonts` 传给 `PaneTheme`。Wasm 文本和输入框可以离线回退到这些字体；某个随包文件读取失败或超时（默认 12 秒）时，会自动改用 `web-static/fonts/` 下的本地目录包兜底。
+
+字体相关参数（均在 `content` 之前，只接受标准 Compose 类型）：
+
+- `fontMode`：`PaneFontMode.Default`（默认）在 Tauri 桌面宿主优先通过宿主桥读取系统 UI 字体与当前语言对应的系统 CJK 字体，纯浏览器环境、读取失败或 ACL 权限被拒时自动回退随包与本地包；`PaneFontMode.Bundled` 完全不调用系统字体接口。
+- `locale`：决定全局默认汉字地区字形（如 `zh-TW` 用繁体字形、`ja` 用日文字形），默认取浏览器语言。切换 `locale` 会原地重新测量和绘制，不重挂载内容。单行或单段需要不同地区字形时用 `rememberPaneCjkFontFamily(regionTag)`（如 `Text(..., fontFamily = rememberPaneCjkFontFamily("ja"))` 或 `SpanStyle(fontFamily = ...)`），不受外层 `locale` 影响。
+- `fontFamily` / `extraFonts` / `emojiFontFamily`：分别覆盖主文字 `FontFamily`、预装额外的标准 `Font` 列表（命中的字符不再下载对应字体包）、覆盖整套 Emoji 字体。默认正文与 `PaneEmojiPicker` 共用同一套彩色 Emoji（`LocalPaneEmojiFontFamily`）；一旦用 `emojiFontFamily` 覆盖，未覆盖到的 Emoji 不会再混入默认彩色 Emoji。
+
+未预装的文字按缺字码点从随包 `web-static/fonts/` 的 156 个本地目录包按需下载（带长度与 SHA-256 校验，`fontFallbackUrl = null`，绝不请求 `fonts.gstatic.com`），装包后原地重排。单个包连续失败 3 次后停止自动重试并进入 `LocalPaneFontStatus.failedPackages`；无包覆盖的码点进入 `unsupportedCodepoints` 且不重复拉包；调用 `LocalPaneFontStatus.retry()` 可手动重试恢复。自定义入口请保留 [Main.kt](../templates/base/webApp/src/Main.kt) 中的字体预加载、`LocalPaneBundledFonts` 提供以及对应的资源与许可。完整机制、来源合规、验收分级与未测边界见[字体方案](fonts.md)。
 
 ## 图标和动效
 

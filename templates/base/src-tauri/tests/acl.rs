@@ -71,6 +71,8 @@ fn commands_require_a_local_main_window_and_explicit_permissions() {
         "ktpane_write_text",
         "ktpane_message",
         "ktpane_confirm",
+        "ktpane_font_system_manifest",
+        "ktpane_font_system_face",
     ] {
         let permission = format!("\"allow-{}\"", command.replace('_', "-"));
         assert_eq!(

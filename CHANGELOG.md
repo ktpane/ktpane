@@ -1,5 +1,13 @@
 # KtPane changelog
 
+## 1.2.0-alpha.5 · local preview
+
+- Add `PaneFontMode` (`Default` / `Bundled`) to `PaneTheme`. On Tauri desktop hosts, `Default` reads host system UI fonts and locale-matched CJK faces through two new host commands (`ktpane_font_system_manifest`, `ktpane_font_system_face`) guarded by explicit ACL permissions, and falls back to bundled fonts and local packs on plain web, read failure or ACL denial. `Bundled` never calls host font IPC. See the [font guide](docs/fonts.md).
+- Ship 156 offline script packs (156 WOFF2 files, per-pack OFL texts and `catalog.json` with codepoint ranges, sizes and SHA-256) in `web-static/fonts/`, tracked in `ktpane.lock` (392 tracked files) and installed by `ktpane new` and upgrades from frozen `1.2.0-alpha.4`. Missing glyphs load matching packs from the same origin through `WebUnresolvedSymbolsRegistry` and relayout in place without remounting or contacting `fonts.gstatic.com`. Failed packs stop auto-retrying after 3 attempts and can be reloaded via `LocalPaneFontStatus.retry()`.
+- Switch global CJK regional glyphs in place when `PaneTheme(locale = ...)` changes, and add `rememberPaneCjkFontFamily(regionTag)` for explicit regional `Text` / `SpanStyle` fonts independent of the outer locale.
+- Unify color Emoji between body text and `PaneEmojiPicker` via `LocalPaneEmojiFontFamily`. Accept standard Compose fonts through `fontFamily`, `extraFonts` and `emojiFontFamily`; an `emojiFontFamily` override does not mix in the bundled color Emoji font.
+- Expose `LocalPaneFontStatus` (`loadedPackages`, `loadingPackages`, `failedPackages`, `unsupportedCodepoints`, `systemFontsLoaded`, `ready`, `retry`) and document host, SDK and UI boundaries plus verification limits in [docs/fonts.md](docs/fonts.md). Preserve [frozen 1.2.0-alpha.4 upgrade metadata](src/upgrade/ktpane-1.2.0-alpha.4.json); keep custom `Main.kt` entry points untouched and merge font ACL grants and Rust registrations additively.
+
 ## 1.2.0-alpha.3 · local preview
 
 - Subscribe to typed Tauri channels and support ordered event sources starting at zero. Closing a channel stops observation only.

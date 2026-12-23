@@ -332,6 +332,38 @@ impl Host {
     }
 }
 
+pub const FONT_GRANTS: [&str; 2] = [
+    "allow-ktpane-font-system-manifest",
+    "allow-ktpane-font-system-face",
+];
+
+/// Additively grant the desktop font bridge permissions on an existing main capability.
+/// Preserves user grants and formatting conventions used by `Host::grant`. Returns `None`
+/// when both grants are already present. Invalid or non-local capabilities return `Err`.
+pub fn merge_font_permissions(before: &[u8]) -> Result<Option<Vec<u8>>> {
+    let mut manifest: Value =
+        serde_json::from_slice(before).context("invalid src-tauri/capabilities/main.json")?;
+    check_main(&manifest)?;
+    let entries = list(&manifest)?;
+    let has = |allow: &str| entries.iter().any(|e| permission(e).ok() == Some(allow));
+    let missing: Vec<&str> = FONT_GRANTS
+        .iter()
+        .copied()
+        .filter(|allow| !has(allow))
+        .collect();
+    if missing.is_empty() {
+        return Ok(None);
+    }
+    let list = manifest["permissions"]
+        .as_array_mut()
+        .context("expected capability permissions array")?;
+    for allow in missing {
+        list.push(json!(allow));
+    }
+    check_main(&manifest)?;
+    Ok(Some(format!("{:#}\n", manifest).into_bytes()))
+}
+
 pub fn check_template(files: &mut BTreeMap<String, Vec<u8>>, editor: bool) -> Result<()> {
     let read = |path: &str| {
         files

@@ -4,6 +4,9 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.*
 
 /** Colors shared by controls, desktop panels, and custom application content. */
@@ -64,19 +67,41 @@ fun PaneStyle(metrics: PaneMetrics, content: @Composable () -> Unit) {
     )
 }
 
-/** Preserves the app's font family, including local fonts on offline Wasm builds. */
+/**
+ * Theme with offline-first fonts: desktop prefers host system UI and locale CJK fonts ([PaneFontMode.Default]),
+ * falling back to bundled fonts and local `fonts/` script packs for missing glyphs without remounting content.
+ * Pass `fontFamily`, `extraFonts` or `emojiFontFamily` to supply standard Compose fonts of your own.
+ */
 @Composable
 fun PaneTheme(
     dark: Boolean = isSystemInDarkTheme(),
     colors: PaneColors = if (dark) DarkPaneColors else LightPaneColors,
+    fontMode: PaneFontMode = PaneFontMode.Default,
+    locale: String? = null,
+    fontFamily: FontFamily? = null,
+    extraFonts: List<Font> = emptyList(),
+    emojiFontFamily: FontFamily? = null,
     content: @Composable () -> Unit,
 ) {
-    CompositionLocalProvider(
-        LocalPaneColors provides colors,
-        LocalMotionPreference provides rememberMotionPreference(),
-        LocalTextStyle provides LocalTextStyle.current.copy(
-            color = colors.ink, fontSize = LocalPaneMetrics.current.body, lineHeight = LocalPaneMetrics.current.body * 1.5f
-        ),
-        content = content
-    )
+    val motion = rememberMotionPreference()
+    val baseTextStyle = LocalTextStyle.current
+    val body = LocalPaneMetrics.current.body
+    val currentEmoji = LocalPaneEmojiFontFamily.current
+    PaneFontScope(fontMode, locale, fontFamily, extraFonts, emojiFontFamily, colors.canvas) { textFamily, emojiFamily, status ->
+        CompositionLocalProvider(
+            LocalPaneColors provides colors,
+            LocalMotionPreference provides motion,
+            LocalPaneFontStatus provides status,
+            LocalPaneEmojiFontFamily provides (emojiFamily ?: currentEmoji),
+            // Start from a fresh TextStyle (matching the bundled-font entry baseline) instead of
+            // copying LocalTextStyle.current: platform defaults inherited from an outer text style
+            // shift body line metrics (14.sp by 0.5 CSS px) relative to bundled-font baselines.
+            LocalTextStyle provides TextStyle(fontFamily = textFamily ?: baseTextStyle.fontFamily).copy(
+                color = colors.ink,
+                fontSize = body,
+                lineHeight = body * 1.5f,
+            ),
+            content = content,
+        )
+    }
 }

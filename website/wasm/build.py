@@ -133,6 +133,10 @@ def package(dest, source):
     ):
         write(dest / name, (RELEASE / name).read_bytes())
     resources = Path("composeResources/webapp.generated.resources/files")
+    font_root = static / "fonts"
+    for path in sorted(font_root.rglob("*")):
+        if path.is_file():
+            write(dest / "fonts" / path.relative_to(font_root), path.read_bytes())
     for name in (
         "noto-sc.woff2", "noto-emoji.woff2", "noto-symbols.woff2", "noto-devanagari.woff2",
         "OFL.txt", "OFL-emoji.txt", "OFL-symbols.txt", "OFL-devanagari.txt",

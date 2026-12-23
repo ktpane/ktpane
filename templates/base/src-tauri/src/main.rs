@@ -7,6 +7,7 @@ mod clipboard;
 mod desktop;
 mod dialog;
 mod documents;
+mod fonts;
 
 use tauri::Emitter;
 
@@ -37,6 +38,8 @@ fn main() {
         .manage(clipboard::ClipboardState::default())
         .invoke_handler(tauri::generate_handler![
             ktpane_set_title,
+            fonts::ktpane_font_system_manifest,
+            fonts::ktpane_font_system_face,
             documents::ktpane_open_text,
             documents::ktpane_save_text_as,
             clipboard::ktpane_read_text,

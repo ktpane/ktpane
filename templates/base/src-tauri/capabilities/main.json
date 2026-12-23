@@ -5,6 +5,8 @@
   ],
   "permissions": [
     "allow-ktpane-set-title",
+    "allow-ktpane-font-system-manifest",
+    "allow-ktpane-font-system-face",
     "core:event:allow-listen",
     "core:event:allow-unlisten",
     "core:window:allow-destroy",

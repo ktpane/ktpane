@@ -26,6 +26,14 @@ as a regular-weight Devanagari subset under the SIL Open Font License 1.1.
 See OFL-devanagari.txt next to noto-devanagari.woff2.
 https://github.com/google/fonts/tree/main/ofl/notosansdevanagari
 
+Additional local script and regional fallback packs under web-static/fonts/
+are subsets of Google Noto Sans and Noto Sans CJK fonts from
+https://github.com/google/fonts (commit ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9),
+distributed under the SIL Open Font License 1.1. Script subsets carry the
+renamed family prefix 'KtPane Sans' in place of Reserved Font Name 'Source'.
+Each pack's copyright notice and full OFL 1.1 text ship alongside it in
+web-static/fonts/licenses/<pack-id>-OFL.txt.
+
 Dependencies fetched when building a project retain their respective licenses.
 
 The optional emoji index is derived from Unicode Emoji 17.0

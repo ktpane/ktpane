@@ -10,6 +10,8 @@ fn main() {
         "ktpane_write_text",
         "ktpane_message",
         "ktpane_confirm",
+        "ktpane_font_system_manifest",
+        "ktpane_font_system_face",
     ]);
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(commands))
         .expect("failed to build KtPane host");

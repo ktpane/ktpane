@@ -104,7 +104,7 @@ ktpane add documents
 - **macOS Apple 芯片**已实测创建独立项目、修改原生窗口标题、在同一桌面进程里刷新前端，以及为 `hello` 和 Notes 生成 `.app`。在[输入法对照台](docs/ui-and-ime.md)里，左侧 Compose 文本框也已通过真实中文输入测试。
 - **Linux ARM64** 在隔离的 Debian 桌面中安装了 Notes 的 `.deb`。断网后通过真实 GTK 文件对话框验证了取消、打开、另存为、再次读取与退出，并验证了卸载。
 - **仍待验证**的部分包括 Windows 桌面运行、macOS 系统文件选择器、跨屏和不同缩放比例下的候选窗定位。进度见[验证记录](docs/verification.md)和[路线图](docs/roadmap.md)。
-- **离线字体**。模板内置 Noto Sans SC 子集、Noto Color Emoji、Noto Sans Symbols 2 常用符号和 [Noto Sans Devanagari 子集](docs/a2-fonts.md)，附有[字体许可](examples/ime-lab/webApp/composeResources/files)。使用罕见汉字或其他文字时，请单独检查字形覆盖。
+- **字体**。桌面宿主默认（`PaneFontMode.Default`）优先读取系统 UI 字体与匹配语言的系统 CJK 字体；`Bundled` 模式、纯浏览器环境或宿主读取失败时，回退到内置的 Noto Sans SC 子集、Noto Color Emoji、Noto Sans Symbols 2、Noto Sans Devanagari 子集，以及 `web-static/fonts/` 下 156 个按需加载（带 SHA-256 校验、不访问 `fonts.gstatic.com`）的离线文字包，并附[字体许可](examples/ime-lab/webApp/composeResources/files)。可用标准 Compose 的 `fontFamily`、`extraFonts`、`emojiFontFamily` 自补字体，用 `rememberPaneCjkFontFamily(regionTag)` 指定地区字形，通过 `LocalPaneFontStatus`（含 `retry()`）查看加载状态。详见[字体方案](docs/fonts.md)与[字体来源记录](docs/fonts-provenance.json)。系统字体提取已在 macOS 通过 CoreText 单元测试；端到端桌面 IPC 路径目前用模拟桥验证（尚未在真实桌面窗口内对照），Windows/Linux 字体目录扫描未在实机验证。
 
 在本仓库根目录执行 `cargo test --locked` 和 `node --test tests/compose-ime.test.mjs` 可以检查 CLI 与输入法适配逻辑。要对比 Compose 和 WebView 原生文本编辑，请运行 `ktpane --project examples/ime-lab dev`。在仓库根目录直接运行 `ktpane dev` 也会默认选择这个示例。
 

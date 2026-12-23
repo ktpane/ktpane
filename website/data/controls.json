@@ -146,6 +146,11 @@
     "params": {
       "dark": "决定默认使用深色还是浅色调色板。省略时跟随系统外观。",
       "colors": "显式指定 PaneColors 后以该调色板为准。可从 LightPaneColors 或 DarkPaneColors 复制修改。",
+      "fontMode": "字体来源策略。Default 在 Tauri 桌面优先通过宿主读取系统界面字体与匹配 locale 的系统 CJK 字体，失败、权限被拒或缺字时回退随包字体；Bundled 不读取系统字体，直接使用随包字体与本地 fonts/ 目录包。",
+      "locale": "决定全局默认 CJK 字形的地区标签（如 zh-CN、zh-TW、ja、ko）。省略时取浏览器语言标签；传入可观察状态并修改时原地切换地区字形，不重挂载子树。",
+      "fontFamily": "显式指定主文字 FontFamily（标准 Compose FontFamily）。传入后优先于默认西文与 locale CJK 主字体，未覆盖码点仍走缺字回退。",
+      "extraFonts": "额外预装并加入主字体链的 Compose Font 列表（如应用自带的阿拉伯语或品牌字体）。命中这些字体的字符直接渲染，不再为其下载 fonts/ 脚本包。",
+      "emojiFontFamily": "覆盖整套 Emoji 字体，正文与 PaneEmojiPicker 共用同一来源。覆盖后不再混入默认彩色 Emoji 兜底，未覆盖字符由其它字体或系统回退决定。",
       "content": "应用主题的内容范围。内部可用 LocalPaneColors.current 读取颜色。"
     },
     "related": [

@@ -1,6 +1,8 @@
 """Local publication checks. Run with python3 -B tests/website-release-audit.py."""
 
 from pathlib import Path
+import hashlib
+import json
 import sys
 from tempfile import TemporaryDirectory
 import unittest
@@ -55,6 +57,10 @@ class ReleaseAuditTests(unittest.TestCase):
         self.assertIn(release.RESOURCES + "WorkbenchExamples.kt.txt", examples)
         for name, src in examples.items():
             self.write(name, src.read_bytes())
+        font_files = release.font_pack_files()
+        self.assertEqual(len(font_files), 313)
+        for name, src in font_files.items():
+            self.write(name, src.read_bytes())
         result = release.audit(self.root)
         self.assertEqual(result["examples"], len(examples))
         sizes = [f.stat().st_size for f in self.root.rglob("*") if f.is_file()]
@@ -62,12 +68,75 @@ class ReleaseAuditTests(unittest.TestCase):
         self.assertEqual(result["bytes"], sum(sizes))
         self.assertEqual(result["largest_bytes"], max(sizes))
         self.assertEqual((self.root / result["largest"]).stat().st_size, max(sizes))
-        for name in ("showcase/vendors/@js-joda/core/LICENSE", release.RESOURCES + "OFL-devanagari.txt"):
+        for name in (
+            "showcase/vendors/@js-joda/core/LICENSE",
+            release.RESOURCES + "OFL-devanagari.txt",
+            release.FONT_CATALOG,
+            "showcase/fonts/licenses/cjk-sc-OFL.txt",
+            "showcase/fonts/cjk-sc.woff2",
+        ):
             with self.subTest(name=name):
+                saved = (self.root / name).read_bytes()
                 (self.root / name).unlink()
                 with self.assertRaisesRegex(ValueError, "Missing license"):
                     release.audit(self.root)
-                self.write(name)
+                self.write(name, saved)
+
+    def test_font_packs_reject_unlisted_or_tampered_uploads(self):
+        for name in (
+            "showcase/fonts/noto-sans-unlisted.woff2",
+            "showcase/fonts/licenses/unlisted-OFL.txt",
+            "showcase/fonts/notes.txt",
+        ):
+            with self.subTest(name=name):
+                path = self.write(name)
+                with self.assertRaisesRegex(ValueError, "Unexpected file"):
+                    release.audit(self.root)
+                path.unlink()
+
+        path = self.write("showcase/fonts/cjk-sc.woff2", b"not the reviewed woff2 bytes")
+        with self.assertRaisesRegex(ValueError, "Font pack differs"):
+            release.audit(self.root)
+        path.unlink()
+
+    def test_font_pack_source_validation(self):
+        data = b"\x00\x01\x00\x00sample-font-bytes"
+        lic = b"SIL OPEN FONT LICENSE Version 1.1\n"
+        with TemporaryDirectory() as tmp:
+            fake_repo = Path(tmp)
+            font_dir = fake_repo / "templates/base/web-static/fonts"
+            (font_dir / "licenses").mkdir(parents=True)
+            (font_dir / "sample.woff2").write_bytes(data)
+            (font_dir / "licenses/alpha-OFL.txt").write_bytes(lic)
+            catalog = {
+                "version": 1,
+                "baseUrl": "fonts/",
+                "packs": [{
+                    "id": "alpha", "file": "sample.woff2", "bytes": len(data),
+                    "sha256": hashlib.sha256(data).hexdigest(),
+                    "family": "KtPane Sans Alpha", "role": "script",
+                    "scripts": ["Test"], "ranges": [],
+                }],
+            }
+            (font_dir / "catalog.json").write_text(json.dumps(catalog), encoding="utf-8")
+            with patch.object(release, "REPO", fake_repo):
+                files = release.font_pack_files()
+                self.assertEqual(len(files), 3)
+                self.assertIn("showcase/fonts/licenses/alpha-OFL.txt", files)
+
+                (font_dir / "sample.woff2").write_bytes(data + b"x")
+                with self.assertRaisesRegex(ValueError, "SHA-256"):
+                    release.font_pack_files()
+                (font_dir / "sample.woff2").write_bytes(data)
+
+                (font_dir / "unlisted.txt").write_text("private note", encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "Unlisted file"):
+                    release.font_pack_files()
+                (font_dir / "unlisted.txt").unlink()
+
+                (font_dir / "licenses/alpha-OFL.txt").write_bytes(b"All rights reserved")
+                with self.assertRaisesRegex(ValueError, "OFL license"):
+                    release.font_pack_files()
 
     def test_rejects_unknown_sheet_numbers(self):
         self.write("assets/previews/jade-99999.webp")

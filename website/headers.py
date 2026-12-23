@@ -22,6 +22,10 @@ RULES = f"""/*
   ! Cache-Control
   Cache-Control: {SHORT}
 
+/showcase/fonts/*.woff2
+  ! Cache-Control
+  Cache-Control: {SHORT}
+
 /showcase/*
   X-Robots-Tag: noindex
 """

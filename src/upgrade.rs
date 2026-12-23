@@ -70,7 +70,7 @@ const LEGACY_RENDERED: [(&str, &str); 3] = [
     ),
 ];
 
-const LEGACY: [(&str, &str); 9] = [
+const LEGACY: [(&str, &str); 10] = [
     ("0.1.0", include_str!("upgrade/ktpane-0.1.0.json")),
     (
         "1.0.0-original",
@@ -100,6 +100,10 @@ const LEGACY: [(&str, &str); 9] = [
     (
         "1.2.0-alpha.3",
         include_str!("upgrade/ktpane-1.2.0-alpha.3.json"),
+    ),
+    (
+        "1.2.0-alpha.4",
+        include_str!("upgrade/ktpane-1.2.0-alpha.4.json"),
     ),
 ];
 
@@ -183,6 +187,7 @@ fn identify(
                 "1.1.0-alpha.1" => fonts::EntrySource::Serial,
                 "1.1.0-beta.3" | "1.1.0-rc.1" | "1.2.0-alpha.1" => fonts::EntrySource::Parallel,
                 "1.2.0-alpha.2" | "1.2.0-alpha.3" => fonts::EntrySource::User,
+                "1.2.0-alpha.4" => fonts::EntrySource::Alpha4,
                 _ => fonts::EntrySource::Legacy,
             }));
         }
@@ -201,6 +206,7 @@ pub fn record(files: &mut BTreeMap<String, Vec<u8>>, name: &str, module: &str) -
             || path.starts_with("ktpane-sdk/")
             || path.starts_with("src-tauri/src/")
             || path.starts_with("src-tauri/tests/")
+            || path.starts_with("web-static/fonts/")
             || matches!(
                 path.as_str(),
                 "src-tauri/build.rs"
@@ -331,24 +337,106 @@ fn prepare(root: &Path) -> Result<(Changes<'_>, Vec<String>)> {
     let mut kept = 0;
     let mut new_fonts = Vec::new();
     let mut pending = 0;
+    // Final local content of customized host files (absent means stock target).
+    // main.json may only receive font grants when build.rs declares them.
+    let stock_build_text = files
+        .get("src-tauri/build.rs")
+        .and_then(|b| std::str::from_utf8(b).ok())
+        .unwrap_or("")
+        .to_owned();
+    let stock_main_text = files
+        .get("src-tauri/src/main.rs")
+        .and_then(|b| std::str::from_utf8(b).ok())
+        .unwrap_or("")
+        .to_owned();
+    let mut final_host: BTreeMap<&str, Vec<u8>> = BTreeMap::new();
     for (path, target) in &next.files {
         let base = previous.files.get(path);
         let bytes = plan.read(path)?;
         let local = bytes.as_deref().map(fingerprint);
+        let is_host_main = path.as_str() == "src-tauri/src/main.rs";
+        let is_host_build = path.as_str() == "src-tauri/build.rs";
         if local.as_ref() == Some(target) {
             continue;
         }
         if base == Some(target) && local.is_some() {
+            if is_host_main {
+                final_host.insert("src-tauri/src/main.rs", bytes.clone().unwrap_or_default());
+            } else if is_host_build {
+                final_host.insert("src-tauri/build.rs", bytes.clone().unwrap_or_default());
+            }
             println!("= {path} (kept local changes)");
             kept += 1;
             continue;
         }
-        if base != local.as_ref() && !(local.is_none() && fonts::resource(path, &module).is_some())
+        // Customized host entry/build scripts receive only the additive font
+        // bridge registration so custom commands and local edits survive upgrade.
+        if (is_host_main || is_host_build) && base != local.as_ref() && local.is_some() {
+            let local_bytes = bytes.clone().unwrap_or_default();
+            if let Ok(text) = std::str::from_utf8(&local_bytes) {
+                let registered = if is_host_main {
+                    fonts::host_main_rs_registered(text)
+                } else {
+                    fonts::host_build_rs_declared(text)
+                };
+                if registered {
+                    println!("= {path} (font host registration already present)");
+                    final_host.insert(
+                        if is_host_main {
+                            "src-tauri/src/main.rs"
+                        } else {
+                            "src-tauri/build.rs"
+                        },
+                        local_bytes,
+                    );
+                    continue;
+                }
+                let merged = if is_host_main {
+                    fonts::merge_main_rs(text)
+                } else {
+                    fonts::merge_build_rs(text)
+                };
+                if let Some(merged) = merged {
+                    println!("Fonts  merge font bridge registration into customized {path}");
+                    let after = merged.into_bytes();
+                    final_host.insert(
+                        if is_host_main {
+                            "src-tauri/src/main.rs"
+                        } else {
+                            "src-tauri/build.rs"
+                        },
+                        after.clone(),
+                    );
+                    plan.plan(path, Some(local_bytes), after);
+                    pending += 1;
+                    continue;
+                }
+                println!(
+                    "Fonts  preserving custom {path} without matching registration anchors; bundled fonts remain active"
+                );
+                final_host.insert(
+                    if is_host_main {
+                        "src-tauri/src/main.rs"
+                    } else {
+                        "src-tauri/build.rs"
+                    },
+                    local_bytes,
+                );
+                continue;
+            }
+        }
+        if base != local.as_ref()
+            && !(local.is_none()
+                && (fonts::resource(path, &module).is_some()
+                    || path.starts_with("web-static/fonts/")))
         {
             conflicts.push(path.as_str());
             continue;
         }
-        if base.is_none() && fonts::resource(path, &module).is_some() {
+        if base.is_none()
+            && (fonts::resource(path, &module).is_some()
+                || path.starts_with("web-static/fonts/"))
+        {
             new_fonts.push(path.clone());
         }
         pending += 1;
@@ -370,9 +458,41 @@ fn prepare(root: &Path) -> Result<(Changes<'_>, Vec<String>)> {
         "upgrade conflict in {}. No files written. Keep copies of your edits and reconcile all listed paths before retrying",
         conflicts.join(", ")
     );
+    // The main capability is application-owned and untracked. Only merge the two
+    // font bridge grants additively when build.rs and main.rs both carry the bridge.
+    let mut acl_pending = false;
+    let effective = |key: &'static str, stock: &str| -> Option<String> {
+        match final_host.get(key) {
+            Some(bytes) => std::str::from_utf8(bytes).ok().map(str::to_owned),
+            None => Some(stock.to_owned()),
+        }
+    };
+    let build_ok = effective("src-tauri/build.rs", &stock_build_text)
+        .is_some_and(|t| fonts::host_build_rs_declared(&t));
+    let main_ok = effective("src-tauri/src/main.rs", &stock_main_text)
+        .is_some_and(|t| fonts::host_main_rs_registered(&t));
+    if let Some(before_acl) = plan.read("src-tauri/capabilities/main.json")? {
+        match crate::capabilities::merge_font_permissions(&before_acl) {
+            Ok(Some(after_acl)) if build_ok && main_ok => {
+                plan.plan(
+                    "src-tauri/capabilities/main.json",
+                    Some(before_acl),
+                    after_acl,
+                );
+                acl_pending = true;
+            }
+            Ok(Some(_)) => println!(
+                "Fonts  keeping src-tauri/capabilities/main.json unchanged until font bridge handlers are registered in main.rs and build.rs"
+            ),
+            Ok(None) => {}
+            Err(err) => println!(
+                "Fonts  keeping custom src-tauri/capabilities/main.json ({err:#}); add font bridge permissions manually for system fonts"
+            ),
+        }
+    }
     let status = if upgrading {
         "upgrade available"
-    } else if pending > 0 {
+    } else if pending > 0 || acl_pending {
         "repair available"
     } else {
         "current"

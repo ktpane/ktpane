@@ -46,3 +46,32 @@ python3 -B tests/font_coverage.py 'NotoSansDevanagari[wdth,wght].ttf'
 | 原始 TTF | `14ec4af41f27482216d1c2229f417ff9b1425e1babb014e57d1d40d03229853e` |
 | 随包 WOFF2 | `bfd67216a7b161e89365898f1b34be3388f9942a5dec5597cc1c06c3990354ab` |
 | OFL | `a216f6f8d85c7228093e0ee5e258d9d377e6671f68acb4db1930b29583d0f331` |
+
+## 2026-12-23 · 1.2.0-alpha.5 三模式复测
+
+上面表格与原因分析保留 2026-12-20 alpha.2 的原始基线，不改写历史数值。alpha.2 时没有 `web-static/fonts/` 目录包，随包 `noto-devanagari.woff2` 404 就会缺字；alpha.5 起行为已改变：
+
+- 模板 [Main.kt](../templates/base/webApp/src/Main.kt) 并发读取 4 个随包文件（单个 12 秒超时）组装 `PaneBundledFonts` 并经 `LocalPaneBundledFonts` 传给 `PaneTheme`，`PaneTheme` 负责统一装配 `FontFamily`、系统字体优先与回退（完整方案见[字体方案](fonts.md)）。
+- 随包 `files/noto-devanagari.woff2` 单独 404 时，UI 自动改用本地目录包 `fonts/noto-sans-devanagari.woff2`（`catalog.json` 中的 `devanagari` 包），天城文照常成形，不再走 alpha.2 的「双缺才显示、单缺也缺字」路径。
+- 只有随包文件与对应本地包**同时**不可用（`all-missing`）时天城文才失去字形，且文本内容仍然保留。
+
+同一台机器（Apple M4 · macOS arm64 · 无头 Chromium）重跑 [workbench-fonts.mjs](../tests/workbench-fonts.mjs)。Fieldnotes（`?page=feed`）与 Studio（`?page=chat`）各测 `loaded`（正常）、`files-missing`（仅随包天城文 404）、`all-missing`（随包与本地目录包天城文均 404）三种模式。像素差统计口径与 alpha.2 相同（裁去左侧 10px 光标区、取宽 `min(width-10, 120)`、绿色通道差 > 35 的像素数）：
+
+| 页面 | 模式 | 空白与 ककक | 空白与 किकिकि | ककक 与 किकिकि | 测试断言结果 |
+| --- | --- | ---: | ---: | ---: | --- |
+| Fieldnotes（输入框 632×63） | `loaded` | 174 | 319 | 307 | PASS（`filesRequests=1`；`base>60, syllable>90, vowel>40`） |
+| Fieldnotes（输入框 632×63） | `files-missing` | 174 | 319 | 307 | PASS（本地包兜底后像素差与健康加载完全一致） |
+| Fieldnotes（输入框 632×63） | `all-missing` | 0 | 0 | 0 | PASS（`syllable<15`，文本框内容逐次等于输入原文） |
+| Studio（输入框 570×42） | `loaded` | 174 | 319 | 307 | PASS（`filesRequests=1`；`base>60, syllable>90, vowel>40`） |
+| Studio（输入框 570×42） | `files-missing` | 174 | 319 | 307 | PASS（本地包兜底后像素差与健康加载完全一致） |
+| Studio（输入框 570×42） | `all-missing` | 0 | 0 | 0 | PASS（`syllable<15`，文本框内容逐次等于输入原文） |
+
+测试脚本对像素差的断言是阈值（非健康模式 `base>60 && syllable>90 && vowel>40`，双缺模式 `syllable<15`）以及每次 `textContent` 等于输入字符串，`loaded` 模式另断言随包天城文请求次数恰为 1；`packRequests` 只记入返回结果不作硬编码断言。上表数值为实测返回值，并用本次留存的 18 张输入框 PNG 离线重算复核一致。同日字体主链与 `Theme.kt` 文本基底最终定稿后（框架 lock snapshot `41fc08a4389b65b92724c65c34aa0ad060b5b361b50bda505cb3b819d0598e09`，在全新 `minimal` 工程中原样装入工作台 `webApp` 源码与静态资源重新构建，同样无 `__TAURI__`）复跑同一脚本，六组 `base/syllable/vowel` 仍为 `174/319/307` 与 `0/0/0`，测试退出码 0。
+
+本次在隔离构建的工作台前端产物上通过本地静态 HTTP 服务执行（无 `__TAURI__`，不触发系统字体桥），命令形式不变；截图目录可用环境变量 `WORKBENCH_OUT` 指到仓库外目录，避免写入 `target/`：
+
+```sh
+WORKBENCH_OUT=<仓库外临时目录> WORKBENCH_CHROME=1 node tests/workbench.mjs http://127.0.0.1:<端口> fonts
+```
+
+分级说明：以上为天城文离线渲染在浏览器中的真实子能力与单资源故障回退结果，仍记 **L3**；不代替系统拼音输入法、原生 WebView 窗口内验收或宿主系统字体优先的桌面窗口对照。

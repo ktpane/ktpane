@@ -3,6 +3,7 @@ product:
   platforms: [wasmJs]
 
 dependencies:
+  - ../ktpane-sdk
   - $compose.foundation: exported
   - $compose.material3: exported
 

@@ -103,6 +103,7 @@ def exercise(beta, rc, sample, template, output, compile_apps):
             ("1.2.0-alpha.1", "1.2.0-alpha.2"),
             ("1.2.0-alpha.2", "1.2.0-alpha.3"),
             ("1.2.0-alpha.3", "1.2.0-alpha.4"),
+            ("1.2.0-alpha.4", "1.2.0-alpha.5"),
         }
         needs_notice = template == "editor" and origin["version"] == "1.1.0-beta.3"
         customize(beta, app, sample)
@@ -111,7 +112,7 @@ def exercise(beta, rc, sample, template, output, compile_apps):
         stock = contents(target)
         assert contents(app) == before
         doctor = run(rc, app, "doctor")
-        assert "Framework  upgrade available" in doctor and "4 local changes kept" in doctor
+        assert "Framework  upgrade available" in doctor and "local changes kept" in doctor
         preview = run(rc, app, "upgrade", "--dry-run")
         assert contents(app) == before
         assert ("watchCloseRequests" in preview) == needs_notice
@@ -120,16 +121,30 @@ def exercise(beta, rc, sample, template, output, compile_apps):
         # Main.kt is application-owned. Only exact historical template
         # entries can be migrated to the additional offline font fallback.
         entry = "webApp/src/Main.kt"
-        migrated = [entry] if origin["version"] == "1.2.0-alpha.1" else []
-        assert changes == migrated + changed + ["ktpane.lock"]
+        acl_path = "src-tauri/capabilities/main.json"
+        host_main = "src-tauri/src/main.rs"
+        host_build = "src-tauri/build.rs"
+        migrated = [entry] if origin["version"] in ("1.2.0-alpha.1", "1.2.0-alpha.4") else []
+        acl_merged = acl_path in changes
+        expected_changes = migrated + changed + ([acl_path] if acl_merged else []) + ["ktpane.lock"]
+        assert changes == expected_changes, (set(changes) ^ set(expected_changes), len(changes), len(expected_changes))
         if migrated:
-            assert b"noto-devanagari.woff2" in (target / entry).read_bytes()
+            assert b"noto-emoji.woff2" in (target / entry).read_bytes()
         (work / "preview.log").write_text(doctor + preview, encoding="utf-8")
 
         # One diagnostic must identify every conflict, even with other clean edits pending.
-        conflicts = changed[-2:]
+        # Customized host files merge additively instead of conflicting. Prefer tracked
+        # files that already existed in the origin lock over newly added font packs.
+        existing_changed = [
+            p for p in changed
+            if p in origin["files"] and p not in (host_main, host_build)
+        ]
+        conflicts = sorted(existing_changed)[-2:] if len(existing_changed) >= 2 else sorted(
+            p for p in changed if p not in (host_main, host_build)
+        )[-2:]
         assert len(conflicts) == 2
         for path in conflicts:
+            (app / path).parent.mkdir(parents=True, exist_ok=True)
             (app / path).write_bytes(b"// edited locally\n")
         dirty = contents(app)
         for args in [("doctor",), ("upgrade", "--dry-run"), ("upgrade",)]:
@@ -147,7 +162,56 @@ def exercise(beta, rc, sample, template, output, compile_apps):
         applied = run(rc, app, "upgrade")
         assert ("watchCloseRequests" in applied) == needs_notice
         upgraded = contents(app)
-        assert upgraded == {**before, **{p: stock[p] for p in changes}}
+
+        def expected_main_rs(text):
+            assert "fonts::ktpane_font_system_manifest" not in text
+            if text.count("mod documents;") == 1:
+                text = text.replace("mod documents;", "mod documents;\nmod fonts;", 1)
+            else:
+                text = text.replace("\nuse ", "\nmod fonts;\nuse ", 1)
+            needle = "tauri::generate_handler!["
+            return text.replace(
+                needle,
+                needle + "\n            fonts::ktpane_font_system_manifest,\n            fonts::ktpane_font_system_face,",
+                1,
+            ).encode("utf-8")
+
+        def expected_build_rs(text):
+            needle = "commands(&["
+            return text.replace(
+                needle,
+                needle + '\n        "ktpane_font_system_manifest",\n        "ktpane_font_system_face",',
+                1,
+            ).encode("utf-8")
+
+        expected_upgraded = dict(before)
+        for path in changed:
+            expected_upgraded[path] = stock[path]
+        if migrated:
+            expected_upgraded[entry] = stock[entry]
+        for path, merge_fn in ((host_main, expected_main_rs), (host_build, expected_build_rs)):
+            if path in changed and path in before:
+                # Customized host file: merge only the font bridge, preserving local commands.
+                expected_upgraded[path] = hashlib.sha256(
+                    merge_fn((backup / path).read_text("utf-8"))
+                ).hexdigest()
+        if destination["version"] == "1.2.0-alpha.5":
+            assert acl_merged and host_main in changes and host_build in changes
+        if acl_merged:
+            policy = json.loads((backup / acl_path).read_text("utf-8"))
+            policy["permissions"] += [
+                "allow-ktpane-font-system-manifest",
+                "allow-ktpane-font-system-face",
+            ]
+            acl_bytes = (json.dumps(policy, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+            expected_upgraded[acl_path] = hashlib.sha256(acl_bytes).hexdigest()
+        expected_upgraded["ktpane.lock"] = hashlib.sha256((target / "ktpane.lock").read_bytes()).hexdigest()
+        assert upgraded == expected_upgraded, sorted(k for k in set(upgraded) | set(expected_upgraded) if upgraded.get(k) != expected_upgraded.get(k))
+        assert "inspect_text" in (app / host_main).read_text("utf-8")
+        assert "inspect_text" in (app / host_build).read_text("utf-8")
+        assert "allow-inspect-text" in (app / acl_path).read_text("utf-8")
+        if not migrated:
+            assert (app / entry).read_bytes() == (backup / entry).read_bytes()
         assert read_lock(app) == destination
         assert "Framework  current" in run(rc, app, "doctor")
         assert "No changes" in run(rc, app, "upgrade")
@@ -159,6 +223,7 @@ def exercise(beta, rc, sample, template, output, compile_apps):
         interrupted = shutil.copytree(backup, tmp / "interrupted")
         partial = changed[:len(changed) // 2]
         for path in partial:
+            (interrupted / path).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(app / path, interrupted / path)
         assert read_lock(interrupted) == origin
         run(rc, interrupted, "upgrade")

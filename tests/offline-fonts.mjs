@@ -11,7 +11,7 @@ async page => {
   const custom = url.searchParams.get("font") === "custom";
   const expect = [custom ? "app-sc.woff2" : "noto-sc.woff2", "noto-emoji.woff2", "noto-symbols.woff2", "noto-devanagari.woff2"];
   const settle = () => tab.waitForTimeout(230);
-  let missing = false, emojiPixels;
+  let missing = false, emojiPixels, missingEmojiPixels;
   tab.setDefaultTimeout(8000);
   tab.on("pageerror", e => errors.push(e.message));
   tab.on("response", response => {
@@ -33,14 +33,8 @@ async page => {
     await settle();
     check(await tab.locator("canvas").first().isVisible(), "missing Compose canvas");
   }
-  try {
-    await tab.setViewportSize({width:1250, height:850});
-    await start();
-    check(expect.every(f => loaded.has(f)), "missing font response: " + Array.from(loaded));
-    if (custom) check(!loaded.has("noto-sc.woff2"), "app-owned SC font was replaced");
+  async function measureEmojiPixels() {
     const field = tab.getByRole("textbox").first();
-    let selected = null;
-    check(await field.count(), "no textbox for mixed text selection");
     const box = await field.boundingBox();
     check(box?.width && box.height, "missing field bounds");
     await tab.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
@@ -52,7 +46,7 @@ async page => {
     await settle();
     check((await input.textContent()).includes(sample), "incorrect mixed text");
     const bytes = await field.screenshot();
-    emojiPixels = await tab.evaluate(async buf => {
+    return tab.evaluate(async buf => {
       const bitmap = await createImageBitmap(new Blob([new Uint8Array(buf)]));
       const canvas = document.createElement("canvas");
       canvas.width = bitmap.width;
@@ -65,15 +59,26 @@ async page => {
         if (data[i]>220 && data[i+1]>100 && data[i+1]<240 && data[i+2]<120) count++;
       return count;
     }, Array.from(bytes));
+  }
+  try {
+    await tab.setViewportSize({width:1250, height:850});
+    await start();
+    check(expect.every(f => loaded.has(f)), "missing font response: " + Array.from(loaded));
+    if (custom) check(!loaded.has("noto-sc.woff2"), "app-owned SC font was replaced");
+    const sample = "中文 😀 ✓ ↔ कि";
+    const input = tab.locator(".compose-backing-field").first();
+    emojiPixels = await measureEmojiPixels();
     check(emojiPixels > 12, "missing color emoji: " + emojiPixels);
     await tab.keyboard.press("ControlOrMeta+a");
     await settle();
-    selected = await input.evaluate(el => el.getRootNode().getSelection().toString());
+    const selected = await input.evaluate(el => el.getRootNode().getSelection().toString());
     check(selected === sample, "selection: " + JSON.stringify(selected));
     check(!errors.length, errors.join("\n"));
     missing = true;
     await start();
+    missingEmojiPixels = await measureEmojiPixels();
+    check(missingEmojiPixels > 12, "missing local fallback color emoji: " + missingEmojiPixels);
     check(!remote.length && !errors.length, JSON.stringify({remote,errors}));
-    return {app: url.pathname, fonts: expect.length, selected, emojiPixels, missingFontBooted: true};
+    return {app: url.pathname, fonts: expect.length, selected, emojiPixels, missingEmojiPixels, missingFontBooted: true};
   } finally { await tab.close(); }
 }
