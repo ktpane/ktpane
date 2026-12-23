@@ -80,7 +80,9 @@ function start(v) {
       v.dispatchEvent(new Event("preview-ready"));
       return;
     }
-    if (fail || ++checks >= 250) {
+    // On slow links Wasm plus the initial font packs can exceed 25s while still
+    // loading normally; boot errors and preview mismatches above still fail now.
+    if (fail || ++checks >= 600) {
       restore(v);
       pending.prepend("加载失败，请重试或切换到代码查看 Kotlin 用法。");
       return;

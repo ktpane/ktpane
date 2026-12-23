@@ -24,11 +24,14 @@ async page => {
     ["noto-devanagari.woff2",["font/woff2"]],
     ["search.json",["application/json"]]
   ]);
-  await context.route("**/*",route=>{
-    const request=route.request(), url=new URL(request.url());
-    if(url.origin===origin && ["GET","HEAD"].includes(request.method())) return route.continue();
+  // Proxying every same-origin request through context.route stalls multi-megabyte
+  // font/wasm transfers on public origins. Observe requests instead: cross-origin
+  // and non-GET/HEAD requests still land in `errors`, asserted empty at the end.
+  context.on("request",request=>{
+    const url=new URL(request.url());
+    if(!["http:","https:"].includes(url.protocol)) return;
+    if(url.origin===origin && ["GET","HEAD"].includes(request.method())) return;
     errors.push("Blocked "+request.method()+" "+url.origin+url.pathname);
-    return route.abort();
   });
   tab.on("pageerror",error=>errors.push(error.message));
   tab.on("console",message=>{if(message.type()==="error") errors.push(message.text().slice(0,180));});
