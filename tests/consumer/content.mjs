@@ -107,7 +107,18 @@ try {
   if(process.env.SNAPSHOTS) await page.screenshot({path:process.env.SNAPSHOTS+"/full.png"});
   for(const mode of ["逐字","随机"]) {
     await press(mode);
-    await expect(/版本 (?!646 )\d+ \/ 646/);
+    // CMP Web debounces a11y DOM syncs (100ms quiet period, forced sync only after ~1s of continuous
+    // changes), so short bursts never publish intermediate counts to aria. Assert streaming on the
+    // rendered canvas pixels instead, then require settling back to the identical complete frame.
+    const streamDeadline = Date.now() + 8000;
+    let sawIntermediate = false, returnedToFull = false;
+    while (Date.now() < streamDeadline) {
+      const current = digest(await crop(406,90,675,166));
+      if (current !== complete) sawIntermediate = true;
+      else if (sawIntermediate) { returnedToFull = true; break; }
+      await wait(25);
+    }
+    assert(sawIntermediate && returnedToFull, mode + " did not stream intermediate canvas frames back to complete");
     await expect(/版本 646 \/ 646/);
     await wait(350);
     if(process.env.SNAPSHOTS) await page.screenshot({path:process.env.SNAPSHOTS+"/"+mode+".png"});
@@ -118,43 +129,114 @@ try {
     await press("复制代码");
     assert.equal(await read(),code);
   }
-  const search = async term => {
-    await click("textbox","搜索表情");
-    await key("ControlOrMeta+a"); await key("Backspace");
-    if (term) await page.keyboard.insertText(term);
-    await wait();
+  const pollUntil = async (fn, label) => {
+    const end = Date.now() + 5000;
+    while (Date.now() < end) {
+      if (await fn()) return;
+      await wait(50);
+    }
+    throw Error("Timeout: " + label + "\n" + (await tree()).slice(0, 1500));
   };
+  const clearCount = () => page.getByRole("button", {name: "清除搜索", exact: true}).count();
+  const search = async term => {
+    await click("textbox", "搜索表情");
+    if (await clearCount()) {
+      await page.keyboard.press("ControlOrMeta+a");
+      await page.keyboard.press("Backspace");
+      await pollUntil(async () => (await clearCount()) === 0, "search clear");
+    }
+    if (term) {
+      await page.keyboard.insertText(term);
+      await pollUntil(async () => (await clearCount()) === 1, "search input applied");
+    }
+    await wait(180);
+  };
+  const choiceValue = async () => (await tree()).match(/选择 (\S+)/)?.[1] || "";
+  const expectChoice = async expected => {
+    const end = Date.now() + 8000;
+    let actual = "";
+    while (Date.now() < end) {
+      actual = await choiceValue();
+      if (actual === expected) return;
+      await wait(50);
+    }
+    assert.equal(actual, expected, "selected glyph mismatch");
+  };
+  const cellBox = async name => {
+    const box = await page.getByRole("button", {name, exact: true}).first().boundingBox({timeout: 4000});
+    assert(box?.width, "Missing cell " + name);
+    return box;
+  };
+  const stableCellBox = async name => {
+    let prev = null;
+    for (let i = 0; i < 20; i++) {
+      const box = await cellBox(name);
+      if (prev && Math.abs(box.x - prev.x) < 1 && Math.abs(box.y - prev.y) < 1) return box;
+      prev = box;
+      await wait(50);
+    }
+    throw Error("Cell position did not settle: " + name);
+  };
+
+  // Default tone (index 0) + keyboard Enter on search highlight.
   await search("woman technologist");
   await expect(/女程序员/);
-  await key("ArrowDown"); await key("Enter");
-  await expect(/选择 👩🏽‍💻/);
+  await stableCellBox("女程序员");
+  await key("Enter");
+  await expectChoice("👩‍💻");
+
+  // Controlled tone radio replaces glyph with real sequence; search text is preserved.
+  await click("radio", "中等肤色");
+  await expect(/radio "中等肤色"/);
+  await expect(/女程序员/);
+  await click("button", "女程序员");
+  await expectChoice("👩🏽‍💻");
+
+  // Counterexample: non-tone item ignores selected skin tone.
   await search("中国");
   await expect(/旗: 中国/);
-  await key("Enter");
-  await expect(/选择 🇨🇳/);
-  await search("");
-  await click("menu","全部");
-  await press("最近使用");
-  await expect(/🇨🇳[\s\S]*👩🏽‍💻/);
-  await click("menu","所有肤色");
-  await press(/🏽 中等$/);
-  await expect(/menu "🏽 中等"[\s\S]*女程序员/);
-  const list=page.getByRole("list").first();
-  await list.getByRole("button",{name:/🇨🇳/}).waitFor({state:"detached",timeout:4000});
-  assert.equal(await list.getByRole("button",{name:/女程序员/}).count(),1);
-  await click("menu","最近使用");
-  const lastOption=page.getByRole("button",{name:"自定义",exact:true}).last();
-  for (let i=0;i<12;i++) {
-    const box=await lastOption.boundingBox({timeout:3500});
-    if (box && box.height>25 && box.y>=80 && box.y<339) break;
-    await page.mouse.move(104,294); await page.mouse.wheel(0,100); await wait(200);
-  }
-  await press("自定义");
-  await expect(/menu "自定义"[\s\S]*route-b/);
-  const pack = await list.getByRole("button").first().boundingBox({timeout:3500});
-  assert(pack?.width && pack.height);
-  await page.mouse.click(pack.x + pack.width/2, pack.y + pack.height/2, {delay:50});
-  await expect(/选择 route-b:pin:/);
+  await stableCellBox("旗: 中国");
+  await click("button", "旗: 中国");
+  await expectChoice("🇨🇳");
+
+  // Inline picker has no onRequestClose: Escape clears query only, never selection or picker.
+  await key("Escape");
+  await pollUntil(async () => (await clearCount()) === 0, "Escape clears query");
+  assert.equal(await page.getByRole("textbox", {name: "搜索表情", exact: true}).count(), 1);
+  await expectChoice("🇨🇳");
+
+  // State records selections immediately, while the session snapshot under the pointer never reorders.
+  await expect(/最近 🇨🇳,👩🏽‍💻,👩‍💻,🎉,🚀/);
+  assert.equal(await page.getByRole("tab", {name: "最近使用", exact: true}).count(), 1);
+  const recentBefore = {pop: await cellBox("拉炮彩带"), rocket: await cellBox("火箭")};
+  assert(recentBefore.pop.x < recentBefore.rocket.x, "initial snapshot order 🎉 before 🚀");
+  await click("button", "火箭");
+  await expect(/最近 🚀,🇨🇳,👩🏽‍💻,👩‍💻,🎉/);
+  const recentAfter = {pop: await cellBox("拉炮彩带"), rocket: await cellBox("火箭")};
+  assert(Math.abs(recentAfter.pop.x - recentBefore.pop.x) < 1 && Math.abs(recentAfter.rocket.x - recentBefore.rocket.x) < 1 &&
+    recentAfter.pop.x < recentAfter.rocket.x, "recent snapshot must not reorder under pointer");
+
+  // Same shortcode in different sources: distinct spoken labels, onCustomSelect only, no recent pollution.
+  await search("route-b");
+  assert.equal(await page.getByRole("button", {name: "route-b :pin:", exact: true}).count(), 1);
+  assert.equal(await page.getByRole("button", {name: "route-a :pin:", exact: true}).count(), 0);
+  await click("button", "route-b :pin:");
+  await expectChoice("route-b:pin:");
+  await expect(/最近 🚀,🇨🇳,👩🏽‍💻,👩‍💻,🎉/);
+
+  await search("route-a");
+  await click("button", "route-a :pin:");
+  await expectChoice("route-a:pin:");
+  await press("交换图片");
+  assert.deepEqual(await pins(), initial);
+  await click("button", "route-a :pin:");
+  await expectChoice("route-a:pin:");
+
+  // Missing bitmap falls back to selectable literal shortcode.
+  await search("fault");
+  await click("button", "fault :pin:");
+  await expectChoice("fault:pin:");
+  await expect(/动作 https:\/\/example\.org\/second 父级 0/);
   await press("切换主题");
   await wait();
   assert.notEqual(digest(await crop(406,90,675,166)),complete);

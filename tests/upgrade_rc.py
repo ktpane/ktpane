@@ -102,6 +102,7 @@ def exercise(beta, rc, sample, template, output, compile_apps):
             ("1.1.0-beta.3", "1.1.0-rc.1"), ("1.1.0-rc.1", "1.2.0-alpha.1"),
             ("1.2.0-alpha.1", "1.2.0-alpha.2"),
             ("1.2.0-alpha.2", "1.2.0-alpha.3"),
+            ("1.2.0-alpha.3", "1.2.0-alpha.4"),
         }
         needs_notice = template == "editor" and origin["version"] == "1.1.0-beta.3"
         customize(beta, app, sample)

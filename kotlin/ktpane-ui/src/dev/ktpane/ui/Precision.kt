@@ -400,34 +400,101 @@ object PaneEmojiIndex {
         PaneEmoji(glyph, zh, groups[group.toInt()])
     }.toList()
     private val index = items.associateBy { it.glyph }
-    private val popular = listOf("🙂", "🙌", "👩🏽‍💻", "❤️", "✨", "🥳", "🌙", "🔥", "👍", "🇨🇳",
-        "👨‍👩‍👧‍👦", "#️⃣", "🐦‍🔥", "☕", "🐈", "🌿")
-    private val ranked = popular.mapNotNull(index::get) + items.filterNot { it.glyph in popular }
 
-    /** Match the literal sequence, a localized name or the Unicode English name. */
+    private val baseData: PaneEmojiBaseData by lazy { paneBuildEmojiBaseData(emojiRows().toList(), groups) }
+
+    /**
+     * Deduplicated base entries (1,931) in Unicode group order. Each entry holds real sequences for
+     * tone indexes 0..5 via [PaneEmojiItem.glyph]; non-tone items return their base unchanged.
+     */
+    val baseItems: List<PaneEmojiItem> by lazy { baseData.items }
+
+    /**
+     * Thirty `family` base entries whose glyphs in the bundled `noto-emoji.woff2` are grey-card
+     * silhouette placeholder artwork. Both Skiko and browser Canvas 2D draw those exact grey cards
+     * from the font's own CPAL palette (audited 2026-12-23, pixel IoU = 1.0); the Unicode sequences
+     * themselves are valid and stay in [PaneEmojiIndex.items] and [PaneEmojiIndex.search].
+     */
+    internal val familySilhouetteBases: Set<String> by lazy {
+        baseItems.filter { it.enName == "family" || it.enName.startsWith("family:") }.map { it.base }.toSet()
+    }
+
+    /** Finds the base entry for any member glyph (default, toned or merged mixed-tone spelling). */
+    fun entryFor(glyph: String): PaneEmojiItem? = baseData.entryFor(glyph)
+
+    internal fun extraTermsLowerFor(base: String): String = baseData.extraLowerFor(base)
+
+    private val popularBases = listOf(
+        "🙂", "🙌", "👩‍💻", "❤️", "✨", "🥳", "🌙", "🔥", "👍", "🇨🇳", "🐦‍🔥", "#️⃣", "☕", "🐈", "🌿",
+    )
+
+    private val baseRanked: List<PaneEmojiItem> by lazy {
+        val pop = popularBases.mapNotNull { entryFor(it) }
+        pop + baseItems.filterNot { item -> pop.any { it.base == item.base } }
+    }
+
+    /**
+     * Match literal sequence, localized name or English name at base-entry granularity.
+     * [tone] substitutes the matching skin-tone variant instead of filtering out non-toned items.
+     * When [recent] is supplied, its order is kept (glyphs preserved as recorded unless [tone] is set).
+     */
     fun search(query: String = "", group: String? = null, tone: String? = null,
                recent: List<String>? = null): List<PaneEmoji> {
         val term = query.trim().lowercase()
-        val source = recent?.distinct()?.mapNotNull(index::get) ?: ranked
-        if (group == null && tone == null && term.isEmpty()) return source
-        return source.filter {
-            (group == null || it.group == group) && (tone == null || tone in it.glyph) &&
-                (term.isEmpty() || term in it.glyph || term in it.name || names.getValue(it.glyph).contains(term, true))
+        val toneIndex = tones.indexOf(tone) + 1
+        if (recent != null) {
+            val source = recent.distinct().mapNotNull(index::get)
+            return source.filter {
+                (group == null || it.group == group) &&
+                    (term.isEmpty() || term in it.glyph || term in it.name || names.getValue(it.glyph).contains(term, true))
+            }.map { item ->
+                if (toneIndex == 0) item
+                else {
+                    val base = entryFor(item.glyph)
+                    if (base != null && base.supportsTone) PaneEmoji(base.glyph(toneIndex), item.name, item.group)
+                    else item
+                }
+            }
+        }
+        if (group == null && term.isEmpty()) {
+            return baseRanked.map { PaneEmoji(it.glyph(toneIndex), it.zhName, it.group) }
+        }
+        val words = term.split(Regex("\\s+")).filter { it.isNotEmpty() }
+        return baseRanked.mapNotNull { entry ->
+            if (group != null && entry.group != group) return@mapNotNull null
+            val hit = words.isEmpty() || words.all { w ->
+                w in entry.zhName.lowercase() || w in entry.enName.lowercase() ||
+                    w in extraTermsLowerFor(entry.base) || w in entry.glyph(toneIndex).lowercase() || w in entry.base.lowercase()
+            }
+            if (hit) PaneEmoji(entry.glyph(toneIndex), entry.zhName, entry.group) else null
         }
     }
 }
 
 /** Hoist above a popup and scope by account. Persistence of [recent] is opt-in. */
 @Stable
-class PaneEmojiState(initialRecent: List<String> = emptyList()) {
+class PaneEmojiState(initialRecent: List<String> = emptyList(), initialTone: Int = 0) {
+    init {
+        require(initialTone in 0..5) { "Skin tone index must be in 0..5: $initialTone" }
+    }
+
     var recent by mutableStateOf(initialRecent.distinct().take(32))
         private set
-    var tone by mutableStateOf<String?>(null)
+    var tone by mutableStateOf<String?>(PaneEmojiIndex.tones.getOrNull(initialTone - 1))
         private set
+
+    /** Skin-tone index in 0..5 (0 = default, 1..5 = [PaneEmojiIndex.tones] positions). */
+    val toneIndex: Int get() = PaneEmojiIndex.tones.indexOf(tone) + 1
 
     fun setSkinTone(value: String?) {
         require(value == null || value in PaneEmojiIndex.tones)
         tone = value
+    }
+
+    /** Sets tone by index 0..5 (0 restores the default tone). */
+    fun setTone(index: Int) {
+        require(index in 0..5) { "Skin tone index must be in 0..5: $index" }
+        tone = PaneEmojiIndex.tones.getOrNull(index - 1)
     }
 
     fun record(glyph: String) {
@@ -438,140 +505,8 @@ class PaneEmojiState(initialRecent: List<String> = emptyList()) {
 }
 
 @Composable
-fun rememberPaneEmojiState(): PaneEmojiState = remember { PaneEmojiState() }
-
-/** The full offline index. Picker-local search and category reset on leaving composition. */
-@Composable
-fun PaneEmojiPicker(
-    state: PaneEmojiState,
-    selected: String?,
-    modifier: Modifier = Modifier,
-    placeholder: String = "搜索表情",
-    emptyText: String = "无匹配表情",
-    resources: List<PaneEmojiResource> = emptyList(),
-    onCustomSelect: ((PaneEmojiResource) -> Unit)? = null,
-    onSelect: (String) -> Unit,
-) {
-    require(resources.isEmpty() || onCustomSelect != null) { "Missing custom emoji callback" }
-    val categories = remember(resources.isNotEmpty()) {
-        listOf("全部", "最近使用") + PaneEmojiIndex.groups + if (resources.isNotEmpty()) listOf("自定义") else emptyList()
-    }
-    val tones = remember { listOf("所有肤色", "🏻 较浅", "🏼 中等浅", "🏽 中等", "🏾 中等深", "🏿 较深") }
-    var filter by remember(categories) { mutableIntStateOf(0) }
-    val custom = filter == PaneEmojiIndex.groups.size + 2
-    val search = remember { TextFieldState() }
-    val term = search.text.toString().trim()
-    val packs = remember(resources, term, custom) {
-        require(resources.map { it.key }.toSet().size == resources.size) { "Duplicate emoji source and shortcode" }
-        if (custom) resources.filter { it.code.contains(term, true) } else emptyList()
-    }
-    val recent = state.recent.takeIf { filter == 1 }
-    val options = remember(filter, state.tone, term, recent) {
-        if (custom) emptyList() else PaneEmojiIndex.search(term, PaneEmojiIndex.groups.getOrNull(filter - 2), state.tone, recent)
-    }
-    fun choose(glyph: String) {
-        if (!search.isPaneComposing && search.text.toString().trim() == term) {
-            state.record(glyph)
-            onSelect(glyph)
-        }
-    }
-    fun chooseResource(resource: PaneEmojiResource) {
-        if (!search.isPaneComposing && search.text.toString().trim() == term) onCustomSelect?.invoke(resource)
-    }
-    val empty = options.isEmpty() && packs.isEmpty()
-    val focus = remember { FocusRequester() }
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        PaneTextField(search, Modifier.fillMaxWidth().onPreviewKeyEvent { event ->
-            if (event.type != KeyEventType.KeyDown || search.isPaneComposing || empty) false
-            else when (event.key) {
-                Key.DirectionDown -> { focus.requestFocus(); true }
-                Key.Enter, Key.NumPadEnter -> {
-                    if (custom) chooseResource(packs.first()) else choose(options.first().glyph)
-                    true
-                }
-                else -> false
-            }
-        }, placeholder)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            PaneSelect(categories, filter, Modifier.weight(1f), search.composition == null) { filter = it }
-            PaneSelect(tones, PaneEmojiIndex.tones.indexOf(state.tone) + 1, Modifier.weight(1f),
-                search.composition == null && !custom) { state.setSkinTone(PaneEmojiIndex.tones.getOrNull(it - 1)) }
-        }
-        if (empty) PaneText(emptyText, color = LocalPaneColors.current.muted)
-        else key(filter, state.tone, term) {
-            val grid = Modifier.fillMaxWidth().heightIn(max = 288.dp).focusRequester(focus)
-            if (!custom) PaneGrid(options, key = { it.glyph }, modifier = grid,
-                minCellWidth = 54.dp, spacing = 4.dp) { item ->
-                EmojiTile(item, selected == item.glyph, search.composition == null) { choose(item.glyph) }
-            } else PaneGrid(packs, key = { it.key }, modifier = grid,
-                minCellWidth = 76.dp, spacing = 4.dp) { item ->
-                Column(Modifier.fillMaxWidth().clickable(enabled = search.composition == null, role = Role.Button) {
-                    chooseResource(item)
-                }.padding(4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    if (item.bitmap != null) Image(item.bitmap, item.code, Modifier.size(28.dp))
-                    else PaneText(item.code, maxLines = 1)
-                    PaneText(item.source, size = LocalPaneMetrics.current.caption, maxLines = 1)
-                }
-            }
-        }
-    }
-}
-
-/** Caller-supplied emoji and display names. A missing font glyph still has a searchable name. */
-@Composable
-fun PaneEmojiPicker(
-    items: List<PaneEmoji>,
-    selected: String?,
-    modifier: Modifier = Modifier,
-    placeholder: String = "搜索表情",
-    allLabel: String = "全部",
-    emptyText: String = "无匹配表情",
-    onSelect: (String) -> Unit,
-) {
-    require(items.map { it.glyph }.toSet().size == items.size)
-    val groups = items.map { it.group }.filter { it.isNotBlank() }.distinct()
-    var filter by remember(groups) { mutableIntStateOf(0) }
-    val search = remember { TextFieldState() }
-    val term = search.text.toString().trim()
-    val options = items.filter {
-        (filter == 0 || it.group == groups[filter - 1]) &&
-            (it.glyph.contains(term) || it.name.contains(term, ignoreCase = true))
-    }
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        PaneTextField(search, Modifier.fillMaxWidth(), placeholder)
-        if (groups.isNotEmpty()) PaneTabs(listOf(allLabel) + groups, filter) { filter = it }
-        if (options.isEmpty()) PaneText(emptyText, color = LocalPaneColors.current.muted)
-        else key(filter, term) {
-            PaneGrid(options, key = { it.glyph }, modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp),
-                minCellWidth = 76.dp, spacing = 6.dp) { item ->
-                EmojiTile(item, selected == item.glyph, search.composition == null) {
-                    onSelect(item.glyph)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun EmojiTile(item: PaneEmoji, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
-    val colors = LocalPaneColors.current
-    val source = remember { MutableInteractionSource() }
-    val hovered by source.collectIsHoveredAsState()
-    val reduced = paneReduceMotion()
-    val emphasis = selectionProgress(enabled && hovered && !reduced)
-    val shape = RoundedCornerShape(LocalPaneMetrics.current.radius)
-    Column(Modifier.fillMaxWidth().controlFrame(source, enabled, selected)
-        .then(if (selected) Modifier.border(1.dp, colors.accent, shape) else Modifier)
-        .selectable(selected, source, null, enabled, Role.Button, onClick)
-        .padding(vertical = 6.dp, horizontal = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        PaneText(item.glyph, Modifier.graphicsLayer {
-            scaleX = 1f + .12f * emphasis
-            scaleY = scaleX
-        }, size = 24.sp, maxLines = 1)
-        PaneText(item.name, size = LocalPaneMetrics.current.caption,
-            color = if (selected) colors.accent else colors.ink, maxLines = 1)
-    }
-}
+fun rememberPaneEmojiState(initialRecent: List<String> = emptyList(), initialTone: Int = 0): PaneEmojiState =
+    remember { PaneEmojiState(initialRecent, initialTone) }
 
 @Immutable
 data class PaneModel(val id: String, val name: String, val provider: String, val detail: String = "")

@@ -193,37 +193,54 @@
   },
   "PaneEmojiPicker": {
     "title": "表情选择器",
-    "summary": "使用内置 Unicode 17 表情索引检索中文、英文名称、分类和肤色，也可以传入自己的表情集合。",
-    "advice": "点击下方「完整离线索引」示例体验 3,944 个序列。将状态提升到弹窗外即可保留最近选择，切换账户时应换用对应的状态。模板打包了 Noto Color Emoji，部分组合符号的外观取决于字体回退。",
-    "usage": "val items = listOf(PaneEmoji(\"😊\", \"微笑\"), PaneEmoji(\"☀️\", \"晴天\"))\nvar chosen by remember { mutableStateOf<String?>(null) }\nPaneEmojiPicker(items, chosen) { chosen = it }",
+    "summary": "内置 Unicode 17 索引提供 3,944 个序列与 1,931 个基础项，支持方格面板和球面两种布局、真实肤色序列替换、最近使用快照，以及浮层和反应胶囊封装。",
+    "advice": "默认方格用底部图标分类栏跳转分组，打开浮层后自动聚焦搜索；鼠标连续点选或回车都会插入到宿主输入框。状态提升到重开的弹层之外可保留肤色与最近记录，账号切换时换用对应状态。模板打包 Noto Color Emoji，30 个家庭灰牌序列默认隐藏但仍可用 includeFamilySequences 打开。",
+    "usage": "val state = rememberPaneEmojiState()\nvar chosen by remember { mutableStateOf<String?>(null) }\nPaneEmojiPicker(state, chosen, autoFocusSearch = false) { chosen = it }",
     "examples": [
       {
-        "title": "按分类检索",
-        "note": "先选择天气再输入关键词。清空搜索可恢复当前分类下的全部符号。",
-        "code": "val items = listOf(\n    PaneEmoji(\"☀️\", \"晴天\", \"天气\"), PaneEmoji(\"☔\", \"下雨\", \"天气\"),\n    PaneEmoji(\"🌲\", \"树木\", \"自然\"), PaneEmoji(\"🌸\", \"樱花\", \"自然\")\n)\nvar value by remember { mutableStateOf<String?>(null) }\nPaneEmojiPicker(items, value, emptyText = \"换个词试试\") { value = it }"
+        "title": "肤色与分组切换",
+        "note": "点亮中等偏深肤色后搜索程序员，选中的字形直接来自离线索引的真实序列，不会拼接到不支持的符号上。",
+        "code": "val state = rememberPaneEmojiState()\nvar value by remember { mutableStateOf<String?>(null) }\nColumn {\n    PaneEmojiPicker(state, value, height = 340.dp, autoFocusSearch = false) { value = it }\n    PaneText(\"已选 \" + value.orEmpty() + \" · 肤色档位 \" + state.toneIndex)\n}"
       },
       {
-        "title": "添加消息反应",
-        "note": "同一符号再次选中时取消反应。下方显示应用提供的文字名称。",
-        "code": "val items = listOf(PaneEmoji(\"👍\", \"赞同\"), PaneEmoji(\"❤️\", \"喜欢\"))\nvar active by remember { mutableStateOf<String?>(null) }\nColumn {\n    PaneEmojiPicker(items, active) { active = if (it == active) null else it }\n    PaneText(items.find { it.glyph == active }?.name ?: \"没有反应\")\n}"
+        "title": "消息反应胶囊",
+        "note": "点击胶囊切换反应，加号打开完整选择器补充更多表情，选中后关闭并回到加号。",
+        "code": "var active by remember { mutableStateOf(setOf(\"❤️\")) }\nColumn {\n    PaneEmojiReactions(value = active, onToggle = { glyph ->\n        active = if (glyph in active) active - glyph else active + glyph\n    })\n    PaneText(if (active.isEmpty()) \"还没有反应\" else \"已反应 \" + active.joinToString(\" \"))\n}"
       },
       {
         "title": "完整离线索引",
-        "note": "搜索程序员，选择肤色。清空搜索后切到最近使用。",
-        "code": "val state = rememberPaneEmojiState()\nvar current by remember { mutableStateOf<String?>(null) }\nColumn {\n    PaneEmojiPicker(state, current) { current = it }\n    PaneText(\"已选 \" + current.orEmpty())\n}"
+        "note": "搜索程序员，点选中等肤色再选女程序员。清空搜索后底部最近使用只保留本会话打开时的顺序。",
+        "code": "val state = rememberPaneEmojiState()\nvar current by remember { mutableStateOf<String?>(null) }\nColumn {\n    PaneEmojiPicker(state, current, autoFocusSearch = false) { current = it }\n    PaneText(\"已选 \" + current.orEmpty())\n}"
       }
     ],
     "params": {
-      "items": "表情条目，glyph 须互不重复。",
-      "selected": "当前表情的完整符号字符串，null 表示未选。",
-      "modifier": "控制整个组件的尺寸、间距或位置。",
-      "placeholder": "搜索框提示。",
-      "allLabel": "不限分类的标签。",
-      "emptyText": "过滤后没有结果时的提示。",
-      "onSelect": "选中时回传完整的 glyph 字符串，可包含多个 Unicode 标量。",
-      "state": "提供完整离线表情索引，管理最近使用和肤色。",
-      "resources": "可选图片表情集合，使用来源和短码定位。",
-      "onCustomSelect": "提供资源时必填，回传完整的自定义表情对象。"
+      "state": "共享的 PaneEmojiState，管理肤色档位和最近使用记录；可用 rememberPaneEmojiState 创建。",
+      "selected": "当前选中的完整符号序列，null 表示未选。",
+      "modifier": "外层布局修饰符，控制宽度、间距或位置。",
+      "placeholder": "搜索输入框提示文字，方格、球面与浮层共用。",
+      "emptyText": "搜索没有匹配项时显示的提示。",
+      "resources": "可选自定义图片表情列表，按来源与短码组合区分同名不同来源项。",
+      "onCustomSelect": "点击自定义图片表情时的回调，回传所选 PaneEmojiResource；提供 resources 时必填。",
+      "layout": "主布局形态：PaneEmojiLayout.Panel 方格面板（默认）或 PaneEmojiLayout.Sphere 球面。",
+      "english": "为 true 时以英文名称显示与朗读条目并切换英文默认肤色标签。",
+      "columns": "方格面板每行列数，须大于等于 1，默认 8。",
+      "height": "选择器整体高度，包含搜索框、分组栏和预览栏。",
+      "sphereSize": "球面形态的球体直径，默认 228.dp。",
+      "showRecent": "为 true 时显示最近使用分区（非空时替代常用成为首个分区）。",
+      "includeFamilySequences": "为 true 时让 30 个字体灰牌 family 序列进入可选池，默认 false 隐藏。",
+      "autoFocusSearch": "组合后是否自动把焦点交给搜索框，嵌入常驻页面可设为 false。",
+      "emojiFontFamily": "绘制表情使用的字体，null 时使用模板或上下文配置的表情字体。",
+      "recent": "外部指定的最近使用列表；传入后覆盖 state.recent 的展示且不受后续点选重排影响。",
+      "recentLabel": "最近使用分区与底部图标的标签。",
+      "popularLabel": "常用分区标签，在未显示最近使用分区时作为首个分区。",
+      "customLabel": "自定义图片表情分区标签。",
+      "resultsLabel": "搜索结果分区标签。",
+      "clearLabel": "清空搜索按钮的无障碍描述。",
+      "toneLabels": "六个肤色圆点的无障碍标签，按 0..5 顺序排列，必须恰好 6 项。",
+      "onRequestClose": "按 Esc 且搜索词已为空时的关闭回调；为 null 时 Esc 只清空搜索。",
+      "onSelect": "选中内置表情时回传完整 glyph 序列；不会自动关闭外层弹层。",
+      "items": "旧版调用方自供条目列表，glyph 必须互不重复；非空时走七参数重载。",
+      "allLabel": "旧版 items 重载中不限分类标签页的文字。"
     },
     "related": [
       "PaneBubble",

@@ -101,9 +101,27 @@ internal fun ChatInput(c: ChatSession, scope: CoroutineScope, short: Boolean, wi
                         focus.requestFocus()
                     }
                     if (width >= 360.dp) {
-                        PaneIconButton(FeedGlyph.smile, "插入表情", Modifier.size(30.dp)) {
-                            if (!state.isPaneComposing) emoji = true
-                        }
+                        val emojiTrigger = remember { FocusRequester() }
+                        PaneEmojiPickerPopup(
+                            open = emoji,
+                            onOpenChange = { emoji = it },
+                            state = emojiState,
+                            selected = null,
+                            dismissOnSelect = false,
+                            returnFocus = emojiTrigger,
+                            onSelect = { glyph ->
+                                state.edit {
+                                    val at = selection.min
+                                    replace(at, selection.max, glyph)
+                                    selection = TextRange(at + glyph.length)
+                                }
+                            },
+                            anchor = {
+                                PaneIconButton(FeedGlyph.smile, "插入表情", Modifier.size(30.dp).focusRequester(emojiTrigger)) {
+                                    if (!state.isPaneComposing) emoji = !emoji
+                                }
+                            },
+                        )
                     }
                     val access = chatAccess
                     val models = chatModels
@@ -121,17 +139,6 @@ internal fun ChatInput(c: ChatSession, scope: CoroutineScope, short: Boolean, wi
                     }
                 }
             }
-        }
-    }
-    PaneDialog(emoji, "插入表情", { emoji = false }, returnFocus = focus,
-        actions = { PaneButton("关闭") { emoji = false } }) {
-        PaneEmojiPicker(state = emojiState, selected = null) { glyph ->
-            state.edit {
-                val at = selection.min
-                replace(at, selection.max, glyph)
-                selection = TextRange(at + glyph.length)
-            }
-            emoji = false
         }
     }
 }

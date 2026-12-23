@@ -92,6 +92,10 @@ const reopen = async () => {
   await page.reload()
   await ready()
 }
+const openThread = async () => {
+  // Switching identity off the inbox page clears selected detail (Feed.kt).
+  if ((await state()).selected !== -1000000) await click("查看讨论")
+}
 const body = "👩🏽‍💻 你好 @小满\n明天见"
 try {
   await page.goto(new URL("/?page=feed",base).href)
@@ -105,8 +109,14 @@ try {
   await click("回复动态 -1000002")
   assert.equal(await field(),"")
   await click("表情")
-  await click(/程序员/)
+  await click("中等肤色", "radio")
+  await click("女程序员")
+  assert.ok(await page.getByRole("textbox", {name:"搜索表情", exact:true}).count(), "emoji popup closed on continuous select")
+  await press("Escape")
+  assert.equal(await page.getByRole("textbox", {name:"搜索表情", exact:true}).count(), 0, "Escape did not close emoji popup")
+  await click(/写下回复/, "textbox")
   assert.equal(await field(),"👩🏽‍💻")
+  await press("End")
   await enter(" 你好 @小满")
   await contains(/小满 @xiaoman[\s\S]*小满 @mika/)
   const suggestions = (await tree()).split("    - text: 作者").at(-1)
@@ -175,6 +185,7 @@ try {
   assert.equal((await state()).profile,"mika")
   await click("返回讨论")
   await click(/^切换身份/)
+  await openThread()
   await click("回复动态 -1000001")
   assert.equal(await field(),"")
   await enter("第二个发送者")
@@ -203,6 +214,7 @@ try {
   await reopen()
   assert.equal((await state()).drafts,0)
   await click(/^切换身份/)
+  await openThread()
   await click("回复动态 -1000001")
   assert.equal(await field(),changed)
   await press("Escape")

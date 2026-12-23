@@ -194,9 +194,12 @@ async page => {
     await open("PaneEmojiPicker","2",375);
     await click("搜索表情","textbox");
     await tab.keyboard.insertText("程序员");
-    await has(/男程序员/); await wait();
-    await click(/👩🏽‍💻/); await has(/已选 👩🏽‍💻/);
-    passed.push("full picker search");
+    await has(/男程序员/); await has(/button "女程序员"/); await wait();
+    // Counterexample: without choosing a skin tone the same cell yields the default sequence 👩‍💻.
+    await click("中等肤色","radio");
+    await has(/radio "中等肤色"/); await has(/button "女程序员"/); await wait(200);
+    await click("女程序员","button"); await has(/已选 👩🏽‍💻/);
+    passed.push("full picker search and real skin-tone sequence");
     if(errors.length || media.size!==4) throw Error(JSON.stringify({errors,media:[...media]}));
     return {passed,media:[...media]};
   } finally {await tab.close()}

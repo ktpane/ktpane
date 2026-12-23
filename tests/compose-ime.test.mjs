@@ -347,3 +347,87 @@ test("skip caret recovery after focus changes, cancellations, collapse, or compo
     assert.deepEqual(focused, [], reason);
   }
 });
+
+function selectionMock(fieldTag) {
+  const field = {
+    matches: s => s === ".compose-backing-field" || (fieldTag === "div" && s === "div.compose-backing-field") ||
+      (fieldTag === "span" && s === "span.compose-backing-field"),
+    childNodes: [],
+  };
+  const calls = [];
+  // Mirrors Selection.setBaseAndExtent: child index for element nodes, character offset for text.
+  const native = (selection, anchor, start, focus, end) => {
+    for (const [node, offset] of [[anchor, start], [focus, end]]) {
+      const limit = node.nodeType === 3 ? node.length : node.childNodes.length;
+      if (offset < 0 || offset > limit) {
+        const error = new Error(`There is no child at offset ${offset}.`);
+        error.name = "IndexSizeError";
+        throw error;
+      }
+    }
+    calls.push([anchor, start, focus, end]);
+    return "written";
+  };
+  return { field, calls, native };
+}
+
+for (const engine of ["Blink", "WebKit"]) {
+  test(`${engine} skips stale selection writes on a <br> firstChild and recovers on the next caret`, () => {
+    const { field, calls, native } = selectionMock(engine === "Blink" ? "div" : "span");
+    const br = { nodeType: 1, childNodes: [], parentElement: field };
+    const js = { [key]: native, [rangesKey]: e => e.ranges };
+    if (engine === "Blink") protectTrailingNewline({ js_code: js });
+    else protectComposition({ js_code: js }, null, { target: null, composing: false });
+    const set = js[key];
+
+    // Counterexample proving the unwrapped CMP import would throw IndexSizeError and kill the session.
+    assert.throws(() => native({}, br, 0, br, 2), err => err.name === "IndexSizeError");
+    assert.doesNotThrow(() => set({}, br, 0, br, 2));
+    assert.doesNotThrow(() => set({}, br, 1, br, 1));
+    assert.deepEqual(calls, []);
+
+    // Next committed state writes a fresh text node and lands normally.
+    const text = { nodeType: 3, data: "新", length: 1, parentElement: field };
+    field.childNodes = [text];
+    assert.doesNotThrow(() => set({}, text, 1, text, 1));
+    assert.deepEqual(calls, [[text, 1, text, 1]]);
+  });
+
+  test(`${engine} skips non-collapsed stale ranges on shortened text and catches residual IndexSizeError`, () => {
+    const { field, calls, native } = selectionMock(engine === "Blink" ? "div" : "span");
+    const text = { nodeType: 3, data: "州", length: 1, parentElement: field };
+    let failWithTypeError = false;
+    const js = {
+      [key](...args) {
+        if (failWithTypeError) throw new TypeError("unrelated failure");
+        // Simulate geometry changing between our check and the native call.
+        if (args[2] === 7) {
+          const error = new Error("The offset 7 is larger than the node's length (1).");
+          error.name = "IndexSizeError";
+          throw error;
+        }
+        return native(...args);
+      },
+      [rangesKey]: e => e.ranges,
+    };
+    if (engine === "Blink") protectTrailingNewline({ js_code: js });
+    else protectComposition({ js_code: js }, null, { target: null, composing: false });
+    const set = js[key];
+
+    set({}, text, 0, text, 5);
+    assert.deepEqual(calls, []);
+    assert.doesNotThrow(() => set({}, text, 7, text, 7));
+    assert.deepEqual(calls, []);
+
+    // Negative and reversed-direction valid selections still work when inside bounds.
+    set({}, text, 1, text, 0);
+    assert.deepEqual(calls, [[text, 1, text, 0]]);
+
+    // Non-IndexSizeError and non-field errors are never swallowed.
+    const outside = { nodeType: 1, childNodes: [], matches: () => false, parentElement: null };
+    assert.throws(() => set({}, outside, 0, outside, 2), err => err.name === "IndexSizeError");
+    failWithTypeError = true;
+    assert.throws(() => set({}, text, 0, text, 0), TypeError);
+  });
+}
+

@@ -122,3 +122,18 @@ node tests/consumer/links.mjs http://127.0.0.1:58441/
 ## 受控切换与撤销提示
 
 用 [Toggle.kt](Toggle.kt) 作为空白工程唯一入口，构建后运行 `node tests/consumer/toggle.mjs http://127.0.0.1:58441/`。按 Enter 后重复点等待中的按钮，退回后再提交。禁用、悬停和键盘聚焦均不应修改已确认状态，撤销动作与原按钮应占用相同的点击区域。
+
+## EmojiPicker 全家族公开 API 空白工程
+
+用当前源码构建的 CLI 生成最小工程，只把 [PickerPublic.kt](PickerPublic.kt) 作为唯一 `webApp/src/App.kt`。文件只引用 `dev.ktpane.ui` 公开符号（不使用内部构造器、默认肤色标签常量或工作台私有代码），分六个独立页签验证索引与 `PaneEmojiState`、全索引 `Panel`、显式 `returnFocus`/`dismissOnSelect` 的 `PaneEmojiPickerPopup` 与 `PaneEmojiPickerButton`、`PaneEmojiPicker(layout = Sphere)` 与独立 `PaneEmojiSphere`、`PaneEmojiReactions`（含自定义 `emojis`、`onMoreSelect`、`showMore = false`）以及旧 `items` 七参重载与 `includeFamilySequences`。
+
+```sh
+cargo build --locked
+project=target/a3-public/pickerpublic
+target/debug/ktpane new "$project" --id dev.ktpane.samples.pickerpublic
+cp tests/consumer/PickerPublic.kt "$project/webApp/src/App.kt"
+target/debug/ktpane --project "$project" web
+python3 -m http.server 58451 --bind 127.0.0.1 --directory "$project/build/ktpane/web"
+```
+
+另开终端以能加载 Playwright 的环境运行 `node tests/consumer/picker-public.mjs http://127.0.0.1:58451/`。脚本核对精确肤色序列替换与非肤色反例、受控 `recent` 覆盖与快照不重排、弹层内鼠标点选后紧接着按 Enter 继续插入、分层 Esc 与焦点归还后用 Enter 激活目标按钮（而非误开触发器）、球面搜索计数与上下步进及零匹配 Enter 反例、胶囊像素高亮变化、窄屏 375px/暗色/减少动效下的命中，以及默认隐藏 family 灰牌序列而开关打开后可按原序列选中。脚本拦截一切非本机来源请求，要求页面异常和外部请求均为 0。

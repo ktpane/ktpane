@@ -70,7 +70,7 @@ const LEGACY_RENDERED: [(&str, &str); 3] = [
     ),
 ];
 
-const LEGACY: [(&str, &str); 8] = [
+const LEGACY: [(&str, &str); 9] = [
     ("0.1.0", include_str!("upgrade/ktpane-0.1.0.json")),
     (
         "1.0.0-original",
@@ -96,6 +96,10 @@ const LEGACY: [(&str, &str); 8] = [
     (
         "1.2.0-alpha.2",
         include_str!("upgrade/ktpane-1.2.0-alpha.2.json"),
+    ),
+    (
+        "1.2.0-alpha.3",
+        include_str!("upgrade/ktpane-1.2.0-alpha.3.json"),
     ),
 ];
 
@@ -178,7 +182,7 @@ fn identify(
             return Ok(Some(match baseline {
                 "1.1.0-alpha.1" => fonts::EntrySource::Serial,
                 "1.1.0-beta.3" | "1.1.0-rc.1" | "1.2.0-alpha.1" => fonts::EntrySource::Parallel,
-                "1.2.0-alpha.2" => fonts::EntrySource::User,
+                "1.2.0-alpha.2" | "1.2.0-alpha.3" => fonts::EntrySource::User,
                 _ => fonts::EntrySource::Legacy,
             }));
         }

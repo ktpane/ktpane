@@ -195,6 +195,65 @@ export default async function chat(page) {
     await touch("停止回放");
     await touch("回到底部");
     passed.push({step, updates: end.current, height: end.height, viewport: end.viewport, gap: end.bottom});
+
+    step = "EMOJI";
+    const searches = () => page.getByRole("textbox", {name: "搜索表情", exact: true});
+    const clearBtn = () => page.getByRole("button", {name: "清除搜索", exact: true});
+    const poll = async (fn, label, tries = 60) => {
+      for (let i = 0; i < tries; i++) {
+        if (await fn()) return;
+        await wait(60);
+      }
+      check(false, label);
+    };
+    const searchFor = async (term, cellName) => {
+      if (await clearBtn().count()) {
+        await page.keyboard.press("ControlOrMeta+a");
+        await page.keyboard.press("Backspace");
+        await poll(async () => !(await clearBtn().count()), "clear query not applied");
+      }
+      await page.keyboard.insertText(term);
+      // CMP batches native input events onto the next animation frame checkpoint.
+      await poll(async () => (await clearBtn().count()) === 1, "search query not applied: " + term);
+      await item(cellName, "button").waitFor({state: "attached", timeout: 4000});
+      let prev = null;
+      for (let i = 0; i < 20; i++) {
+        const b = await item(cellName, "button").boundingBox();
+        if (prev && Math.abs(b.x - prev.x) < 1 && Math.abs(b.y - prev.y) < 1) break;
+        prev = b;
+        await wait(50);
+      }
+      await wait(60);
+    };
+    await touch(/发消息或创建任务/, "textbox");
+    await page.keyboard.press("End");
+    await wait();
+    await touch("插入表情", "button", 340);
+    check(!(await page.getByRole("dialog").count()) && (await searches().count()) === 1, "picker should be non-modal popup");
+    await searchFor("红心", "红心");
+    await page.keyboard.press("Enter", {delay: 24});
+    await poll(async () => (await measure()).selection[1] === 6, {sel: await measure()});
+    check((await searches().count()) === 1, "popup closed after first Enter");
+
+    await searchFor("party popper", "拉炮彩带");
+    await page.keyboard.press("Enter", {delay: 24});
+    await poll(async () => (await measure()).selection[1] === 8, {sel: await measure()});
+    check((await searches().count()) === 1, "popup closed after second Enter");
+
+    // Esc 1 clears the query and keeps the picker; Esc 2 closes the picker only.
+    await page.keyboard.press("Escape");
+    await poll(async () => !(await clearBtn().count()), "first Escape did not clear query");
+    check((await searches().count()) === 1, "first Escape closed picker with non-empty query");
+    await page.keyboard.press("Escape");
+    await poll(async () => !(await searches().count()), "second Escape did not close picker");
+    check(!(await page.getByRole("dialog").count()) && (await item(/发消息或创建任务/, "textbox").count()), "outer chat dismissed by picker Escape");
+
+    await touch(/发消息或创建任务/, "textbox");
+    await page.keyboard.press("End");
+    await wait();
+    const composerText = await page.locator(".compose-backing-field").textContent();
+    check(composerText === "测试草稿❤️🎉", {composerText});
+    passed.push({step, mode: "non-modal", continuous: ["❤️", "🎉"], layeredEscape: true, text: composerText});
     check(!errors.length, errors);
     return passed;
   } finally {

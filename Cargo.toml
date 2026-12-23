@@ -1,6 +1,6 @@
 [package]
 name = "ktpane"
-version = "1.2.0-alpha.3"
+version = "1.2.0-alpha.4"
 edition = "2024"
 rust-version = "1.89"
 publish = false
@@ -39,6 +39,7 @@ include = [
     "/src/upgrade/ktpane-1.1.0-rc.1.json",
     "/src/upgrade/ktpane-1.2.0-alpha.1.json",
     "/src/upgrade/ktpane-1.2.0-alpha.2.json",
+    "/src/upgrade/ktpane-1.2.0-alpha.3.json",
     "/src/upgrade/legacy/Cargo.toml.in",
     "/src/upgrade/legacy/Cargo.lock.in",
     "/src/upgrade/legacy/boot.mjs",
@@ -71,6 +72,7 @@ include = [
     "/kotlin/ktpane-ui/src/dev/ktpane/ui/MediaGallery.kt",
     "/kotlin/ktpane-ui/src/dev/ktpane/ui/VideoPreview.kt",
     "/kotlin/ktpane-ui/src/dev/ktpane/ui/EmojiIndex.kt",
+    "/kotlin/ktpane-ui/src/dev/ktpane/ui/EmojiPicker.kt",
     "/kotlin/ktpane-ui/src/dev/ktpane/ui/Markdown.kt",
     "/kotlin/ktpane-ui/src/dev/ktpane/ui/RichText.kt",
     "/kotlin/ktpane-ui/src/dev/ktpane/ui/Carousel.kt",

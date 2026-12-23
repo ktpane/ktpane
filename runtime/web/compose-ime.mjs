@@ -2,6 +2,45 @@ const selectionImport = "androidx.compose.ui.platform.setBaseAndExtent_$external
 const rangesImport = "androidx.compose.ui.platform.getTargetRanges_$external_fun";
 const frameImport = "org.w3c.dom.requestAnimationFrame_$external_fun";
 
+function inBackingField(node) {
+  if (!node) return false;
+  if (node.matches?.(".compose-backing-field")) return true;
+  if (node.parentElement?.matches?.(".compose-backing-field")) return true;
+  return !!node.parentElement?.closest?.(".compose-backing-field");
+}
+
+// CMP's setSelectionRange writes to element.firstChild without checking that it is a text node.
+// Backspace and replacement mutate a contenteditable before Compose's rAF checkpoint delivers the
+// edit: firstChild can be a <br> (zero child nodes) or a shorter split text node while Compose still
+// passes the previous character offset. Selection.setBaseAndExtent then throws IndexSizeError inside
+// WebTextInputSession's snapshotFlow collector; the uncaught exception cancels the session coroutine
+// and stopInput() removes the backing element, leaving the field unable to accept input ever again.
+function outOfRangeBoundary(node, offset) {
+  if (node?.nodeType === 3 && typeof node.length === "number") return offset > node.length;
+  if (node?.nodeType === 1 && node.childNodes && typeof node.childNodes.length === "number") {
+    return offset > node.childNodes.length;
+  }
+  return false;
+}
+
+// Skip only provably stale positions on a Compose backing field. The caller (updateState) has
+// already scheduled its selection-listener pause reset, and the next snapshotFlow emission writes
+// the committed selection; clamping here would place the caret at the wrong offset instead.
+function setFieldSelection(setSelection, selection, anchor, start, focus, end) {
+  const inField = inBackingField(anchor) || inBackingField(focus);
+  if (inField &&
+      (outOfRangeBoundary(anchor, start) || outOfRangeBoundary(focus, end) ||
+       (typeof start === "number" && start < 0) || (typeof end === "number" && end < 0))) {
+    return { ok: false };
+  }
+  try {
+    return { ok: true, value: setSelection(selection, anchor, start, focus, end) };
+  } catch (error) {
+    if (inField && error?.name === "IndexSizeError") return { ok: false };
+    throw error;
+  }
+}
+
 // A WebView can report only the last combining mark as the range for
 // Backspace. Send the complete grapheme through CMP's own edit transaction
 // so that a single native Undo restores both the text and its selection.
@@ -123,7 +162,7 @@ export function protectComposition(importObject, app, input = trackComposition(a
         field.firstChild === anchor && !anchor.nextSibling) {
       held = holdLineEnd(anchor, () => { held = null; });
     }
-    return setSelection(selection, anchor, start, focus, end);
+    return setFieldSelection(setSelection, selection, anchor, start, focus, end).value;
   };
   const getRanges = importObject.js_code[rangesImport];
   if (typeof getRanges === "function") {
@@ -222,14 +261,13 @@ export function protectTrailingNewline(importObject) {
     if (held && (held.node !== anchor || anchor !== focus || Math.max(start, end) !== held.offset)) {
       held.release();
     }
-    // During replacement Blink can shorten or split the backing text
-    // before CMP receives the edit. Restoring the previous range on that
-    // shorter node throws IndexSizeError and stops the composition. Let the
-    // next CMP update supply the new text and caret instead of clamping them.
-    if (anchor === focus && anchor?.nodeType === 3 &&
-        (start > anchor.length || end > anchor.length) &&
-        anchor.parentElement?.matches(".compose-backing-field")) return;
-    const result = setSelection(selection, anchor, start, focus, end);
+    // During replacement Blink can shorten, split or replace the backing text with a <br> before
+    // CMP receives the edit. Restoring the previous range throws IndexSizeError and tears down the
+    // input session. setFieldSelection skips that stale write instead of clamping; the next CMP
+    // update supplies the committed text and caret. If it still failed, do not run newline fixups.
+    const written = setFieldSelection(setSelection, selection, anchor, start, focus, end);
+    if (!written.ok) return written.value;
+    const result = written.value;
     if (anchor === focus && anchor?.nodeType === 3 &&
         Math.max(start, end) === anchor.length && anchor.data.endsWith("\n") &&
         anchor.parentElement?.matches("div.compose-backing-field")) {
@@ -240,7 +278,7 @@ export function protectTrailingNewline(importObject) {
       if (anchorSnapped || focusSnapped) {
         if (anchor.parentElement.firstChild === anchor && !anchor.nextSibling) {
           held = holdLineEnd(anchor, () => { held = null; });
-          setSelection(selection, anchor, start, focus, end);
+          setFieldSelection(setSelection, selection, anchor, start, focus, end);
           if (actual.anchorNode === anchor && actual.anchorOffset === start &&
               actual.focusNode === focus && actual.focusOffset === end) return result;
           held.release();

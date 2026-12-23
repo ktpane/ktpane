@@ -304,8 +304,6 @@ private fun FeedComposeDialog(state: FeedState, editor: FeedEditor, emojiState: 
         BoxWithConstraints(Modifier.fillMaxSize().padding(12.dp), contentAlignment = Alignment.Center) {
             val small = maxWidth < 470.dp
             val short = maxHeight < 450.dp
-            val pickerWidth = minOf(364.dp, maxWidth)
-            val pickerHeight = (maxHeight - 70.dp).coerceIn(90.dp, 416.dp)
             val inset = if (small) 10.dp else 20.dp
             Column(Modifier.widthIn(max = 672.dp).fillMaxWidth().height(minOf(670.dp, maxHeight))
                 .clip(RoundedCornerShape(18.dp)).background(c.surface)
@@ -373,35 +371,27 @@ private fun FeedComposeDialog(state: FeedState, editor: FeedEditor, emojiState: 
                         if (next.endsWith(".pdf")) editor.invalid.add(next)
                     }
                     val trigger = remember { FocusRequester() }
-                    Box {
-                        PaneIconButton(FeedGlyph.smile, "表情", Modifier.focusRequester(trigger)) { emoji = !emoji }
-                        if (emoji) Popup(alignment = Alignment.BottomStart,
-                            offset = IntOffset(0, with(androidx.compose.ui.platform.LocalDensity.current) { -41.dp.roundToPx() }),
-                            properties = PopupProperties(focusable = true),
-                            onDismissRequest = { emoji = false; trigger.requestFocus() }) {
-                            val first = remember { FocusRequester() }
-                            PaneCard(Modifier.widthIn(max = pickerWidth).heightIn(max = pickerHeight)
-                                .focusRequester(first).focusable().onKeyEvent {
-                                if (it.key == Key.Escape && it.type == KeyEventType.KeyDown) {
-                                    emoji = false
-                                    trigger.requestFocus()
-                                    true
-                                } else false
-                            }, 8.dp) {
-                                PaneEmojiPicker(state = emojiState, selected = null) { symbol ->
-                                    editor.field.edit {
-                                        val start = selection.min
-                                        replace(start, selection.max, symbol)
-                                        selection = TextRange(start + symbol.length)
-                                    }
-                                    emoji = false
-                                    if (!preview) focus.requestFocus()
-                                    preview = false
-                                }
-                                LaunchedEffect(Unit) { first.requestFocus() }
+                    PaneEmojiPickerPopup(
+                        open = emoji,
+                        onOpenChange = { emoji = it },
+                        state = emojiState,
+                        selected = null,
+                        dismissOnSelect = false,
+                        returnFocus = trigger,
+                        onSelect = { symbol ->
+                            val wasPreview = preview
+                            editor.field.edit {
+                                val start = selection.min
+                                replace(start, selection.max, symbol)
+                                selection = TextRange(start + symbol.length)
                             }
-                        }
-                    }
+                            preview = false
+                            if (wasPreview) emoji = false
+                        },
+                        anchor = {
+                            PaneIconButton(FeedGlyph.smile, "表情", Modifier.focusRequester(trigger)) { emoji = !emoji }
+                        },
+                    )
                     PaneIconButton(if (editor.failNext) PaneIcons.Alert else PaneIcons.Filter, "模拟下次操作失败") {
                         editor.failNext = !editor.failNext
                         editor.failure = if (editor.failNext) "下次保存或发送会模拟失败" else ""

@@ -2,7 +2,10 @@
 
 ### 1.2.0-alpha.3 内容与媒体
 
-- [内容工程](../tests/consumer/Content.kt) 示例涵盖离线索引、可选表情、短码身份、引用与 Markdown。旧版显式传入条目的 `PaneEmojiPicker` 仍可用。索引模式在宿主页面 `rememberPaneEmojiState()`，将同一个状态传给重新打开的选择器。
+- [内容工程](../tests/consumer/Content.kt) 与 [公开 API 全家族工程](../tests/consumer/PickerPublic.kt) 示例涵盖离线索引、肤色序列、最近快照、自定义短码身份、三种布局、浮层封装、反应胶囊、引用与 Markdown。完整语义和平台约束见 [EmojiPicker 增量说明](a3-content.md#emoji-picker-2026)。
+  - `PaneEmojiPicker(state, selected, ...)`（默认 `PaneEmojiLayout.Panel` 方格，`layout = PaneEmojiLayout.Sphere` 切球面）与独立 `PaneEmojiSphere(state, selected, ...)` 共用 `PaneEmojiIndex`（3,944 序列、1,931 基础项、330 个支持真实肤色序列替换的项；30 个 family 灰牌序列默认隐藏可用 `includeFamilySequences = true` 打开）。旧七参 `PaneEmojiPicker(items, selected, ...)` 保留可用。
+  - 在宿主页面 `rememberPaneEmojiState()` 持有肤色与最近使用（`record` 去重上限 32，网格展示会话快照前 24 项，点选时不在指针下重排；重开浮层刷新快照；传 `recent` 参数可受控覆盖展示并替换首分区标签）。`tone`/`setSkinTone`/`setTone` 控制 0..5 档肤色，选择直接回传 `item.glyph(toneIndex)` 真实序列，非肤色项（如国旗）不拼接后缀。
+  - 消息输入连续插入用非模态 `PaneEmojiPickerPopup(open, onOpenChange, state, dismissOnSelect = false, returnFocus = ...)` 或 `PaneEmojiPickerButton(state, label = ...)`；选后自动关闭并指定回焦目标用 `dismissOnSelect = true` 加 `returnFocusOnSelect`。Esc 先清搜索词再关浮层，不会连带关闭外层对话。底部快捷反应用 `PaneEmojiReactions(value, onToggle, emojis = ..., onMoreSelect = ...)`（`value` 受控高亮，`＋` 展开完整选择器）。自定义图片传 `resources` 与 `onCustomSelect`，按 `(source, shortcode)` 区分同名不同来源，不写最近使用；缺位图回退字面短码。嵌入官网等常驻场景设 `autoFocusSearch = false` 避免抢宿主焦点。
 - [图片接口](../kotlin/ktpane-ui/src/dev/ktpane/ui/ImageResources.kt) 封装同源请求、缩放采样和重试。已知宽高比时传 `ratio` 占位。内容变化时更新版本化 URL。查看器由调用者持有列表与选中索引，图片被移除时应按资源键重新找位置。
 - [预览播放器](../kotlin/ktpane-ui/src/dev/ktpane/ui/VideoPreview.kt) 供短片实验。视频元素脱离 DOM，音频和媒体时钟留在 WebView，取样帧进入 Compose。多个播放器可同时挂载，同一页面只播放其中一个。早期试验数据见[媒体试验](a3-media.md)。
 - [文件入口](../kotlin/ktpane-sdk/src/dev/ktpane/sdk/Resources.kt) 使用页面内临时票据。挂载后在目标区域响应拖入和粘贴，释放时分别关闭接收区和票据。不要把 URL 保存为重启可读的路径。

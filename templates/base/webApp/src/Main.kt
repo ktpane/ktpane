@@ -13,6 +13,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.platform.Font
 import androidx.compose.ui.window.ComposeViewport
+import dev.ktpane.ui.LocalPaneEmojiFontFamily
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -45,6 +46,7 @@ suspend fun main() {
         sc.await() to fonts.awaitAll()
     }
     val font = primary ?: FontFamily.Default
+    val emojiFont = fallbacks.firstOrNull()?.first
     ComposeViewport(viewportContainerId = "app", configure = { fontFallbackUrl = null }) {
         // A missing or invalid fallback must not leave the app on its loading screen.
         val resolver = LocalFontFamilyResolver.current
@@ -62,7 +64,10 @@ suspend fun main() {
             fontsReady.value = true
         }
         if (!fontsReady.value) return@ComposeViewport
-        CompositionLocalProvider(LocalTextStyle provides TextStyle(fontFamily = font)) {
+        CompositionLocalProvider(
+            LocalPaneEmojiFontFamily provides emojiFont,
+            LocalTextStyle provides TextStyle(fontFamily = font),
+        ) {
             App()
             LaunchedEffect(Unit) { withFrameNanos { ready() } }
         }

@@ -43,7 +43,7 @@ private fun marker(color: Color): ImageBitmap = ImageBitmap(48, 48).also { image
 
 @Composable
 fun App() {
-    val scope = rememberPaneEmojiState()
+    val scope = rememberPaneEmojiState(initialRecent = listOf("🎉", "🚀"))
     var glyph by remember { mutableStateOf("") }
     var action by remember { mutableStateOf("无") }
     var parent by remember { mutableIntStateOf(0) }
@@ -77,6 +77,7 @@ fun App() {
                 PaneEmojiPicker(scope, glyph, resources = icons,
                     onCustomSelect = { glyph = it.source + it.code }) { glyph = it }
                 PaneText("选择 $glyph")
+                PaneText("最近 " + scope.recent.joinToString(","))
                 PaneText("动作 $action")
                 PaneText("父级 $parent")
                 PaneText("版本 " + text.length + " / " + report.length)

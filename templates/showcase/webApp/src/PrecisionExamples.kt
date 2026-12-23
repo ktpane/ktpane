@@ -94,25 +94,22 @@ fun PaneXYPadExample(english: Boolean) {
 @Composable
 fun PaneEmojiPickerExample(english: Boolean) {
     fun t(zh: String, en: String) = if (english) en else zh
-    val mood = t("心情", "Mood")
-    val sky = t("天气", "Sky")
-    val daily = t("日常", "Daily")
-    val choices = listOf(
-        PaneEmoji("😊", t("微笑", "Smile"), mood), PaneEmoji("❤️", t("爱心", "Love"), mood),
-        PaneEmoji("👍", t("赞", "Like"), mood), PaneEmoji("☀️", t("晴天", "Sun"), sky),
-        PaneEmoji("☁️", t("多云", "Cloud"), sky), PaneEmoji("☔", t("下雨", "Rain"), sky),
-        PaneEmoji("✨", t("闪亮", "Sparkles"), mood), PaneEmoji("👋🏽", t("挥手", "Wave"), mood),
-        PaneEmoji("🌈", t("彩虹", "Rainbow"), sky), PaneEmoji("☕", t("咖啡", "Coffee"), daily),
-        PaneEmoji("👩‍💻", t("编程", "Coding"), daily), PaneEmoji("🚀", t("出发", "Launch"), daily)
-    )
-    var selected by remember { mutableStateOf("☀️") }
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        PaneEmojiPicker(choices, selected, placeholder = t("按名称搜索", "Search names"),
-            allLabel = t("全部", "All"), emptyText = t("没有匹配项", "No matches")) { selected = it }
-        PaneText(t("已选 · ", "Picked · ") + selected + " " + choices.first { it.glyph == selected }.name)
+    val state = rememberPaneEmojiState(initialRecent = listOf("😊", "🚀", "❤️"))
+    var selected by remember { mutableStateOf<String?>("😊") }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val pickerHeight = if (maxWidth < 420.dp) 412.dp else 280.dp
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            PaneEmojiPicker(
+                state = state, selected = selected, english = english,
+                placeholder = t("搜索中文、英文或符号", "Search Chinese, English or symbol"),
+                height = pickerHeight, autoFocusSearch = false,
+            ) { selected = it }
+            val item = selected?.let { PaneEmojiIndex.entryFor(it) }
+            PaneText(t("已选 ", "Picked ") + selected.orEmpty() + " · " +
+                (item?.displayName(english) ?: t("未选择", "None")))
+        }
     }
 }
-
 @Composable
 fun PaneModelPickerExample(english: Boolean) {
     fun t(zh: String, en: String) = if (english) en else zh
