@@ -16,4 +16,6 @@
 *.log
 examples/ime-lab/src-tauri/gen/schemas/
 **/fieldnotes-local-v1/
-/output/playwright/
+/output/
+/.playwright-cli/
+/.ruff_cache/
