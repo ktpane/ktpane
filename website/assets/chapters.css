@@ -110,3 +110,23 @@
 }
 @media(max-width:420px){.topbar .btn .ico{display:none}.topbar .btn{margin:0}}
 @media(max-width:354px){.topbar .btn{display:none}}
+
+/* GitHub repository links and two-row site footer (loaded after base.css). */
+.gh-mark { width: 17px; height: 17px; flex: none; fill: currentColor }
+.topbar .tools .github-tool { color: var(--ink); text-decoration: none }
+.topbar .tools .github-tool:hover { background: var(--soft); color: var(--accent-fg) }
+.mobile-nav a.mobile-github { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; margin-top: 6px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--ink) }
+.cta { flex-wrap: wrap }
+.cta .btn.gh-cta { text-decoration: none }
+footer.wide { flex-direction: column; align-items: stretch; flex-wrap: nowrap; gap: 12px }
+footer.wide .foot-main { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 24px; width: 100% }
+footer.wide .foot-meta { margin-right: auto; font-size: 13px; color: var(--muted) }
+footer.wide .foot-meta a { text-decoration: underline; text-underline-offset: 3px }
+footer.wide .foot-links { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 22px }
+footer.wide .foot-sub { font-size: 12.5px; line-height: 1.7; color: var(--muted) }
+footer.wide .foot-sub a { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line) }
+footer.wide .foot-sub a:hover, footer.wide .foot-meta a:hover { color: var(--accent-fg) }
+@media (max-width: 540px) {
+  footer.wide .foot-meta, footer.wide .foot-links, footer.wide .foot-sub { font-size: 12px }
+  footer.wide .foot-links { gap: 8px 16px }
+}

@@ -1,8 +1,10 @@
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/hero-dark.svg">
-    <img src=".github/assets/hero-light.svg" alt="KtPane — 用 Kotlin 精心构建桌面应用" width="100%">
-  </picture>
+  <a href="https://ktpane.aporia.top/">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset=".github/assets/hero-dark.svg">
+      <img src=".github/assets/hero-light.svg" alt="KtPane — 用 Kotlin 精心构建桌面应用" width="100%">
+    </picture>
+  </a>
 </p>
 
 <p align="center">

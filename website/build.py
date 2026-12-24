@@ -84,6 +84,17 @@ DOCS = [
     ("/layouts/", "布局实验"),
     ("/blocks/", "可复制区块"),
 ]
+REPO_URL = "https://github.com/ktpane/ktpane"
+SITE_URL = "https://ktpane.aporia.top/"
+# Solid brand glyph kept separate from the stroke-based icon sprite in icons.py.
+GH_MARK = (
+    '<svg class="gh-mark" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">'
+    '<path d="M12 .3a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8'
+    "-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.7-1.6-2.7-.3-5.5-1.3-5.5-5.9 "
+    "0-1.3.5-2.4 1.2-3.2 0-.4-.5-1.6.2-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0c2.3-1.5 3.3-1.2 3.3-1.2"
+    ".7 1.6.2 2.8.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6"
+    'A12 12 0 0 0 12 .3"/></svg>'
+)
 
 
 def read_catalog():
@@ -127,11 +138,13 @@ def render(route, title, main, section, desc):
 <a class="brand" href="/">{LOGO}KtPane</a><nav>{links}</nav>
 <button class="search-launch" aria-label="搜索全站">{i("find")}<span>搜索全站…</span><kbd>⌘ K</kbd></button>
 <div class="tools">{tool("sun", "切换明暗主题", "data-mode-switch")}
+<a class="tool github-tool" href="{REPO_URL}" target="_blank" rel="noreferrer noopener" aria-label="GitHub 仓库" title="GitHub 仓库">{GH_MARK}</a>
 <a class="btn dark" href="/templates/">创建项目 {i("right")}</a>
 {tool("menu", "展开导航", 'id="hamburger" aria-expanded="false"')}</div></div>
-<div class="mobile-nav" hidden>{links}</div></header>
+<div class="mobile-nav" hidden>{links}<a class="mobile-github" href="{REPO_URL}" target="_blank" rel="noreferrer noopener">{GH_MARK}GitHub 仓库</a></div></header>
 <main id="main">{main}</main>
-<footer class="wide"><a class="brand" href="/">{LOGO}KtPane</a><span>v{esc(catalog.VERSION)} · Apache-2.0</span><a href="/docs/">文档</a><a href="/components/">组件</a><a href="/templates/">应用模板</a></footer>
+<footer class="wide"><div class="foot-main"><a class="brand" href="/">{LOGO}KtPane</a><div class="foot-meta">v{esc(catalog.VERSION)} · <a href="{REPO_URL}/blob/main/LICENSE" target="_blank" rel="noreferrer noopener">Apache-2.0</a></div><div class="foot-links"><a href="/docs/">文档</a><a href="/components/">组件</a><a href="/themes/">主题</a><a href="/templates/">应用模板</a><a href="{REPO_URL}" target="_blank" rel="noreferrer noopener">GitHub</a></div></div>
+<div class="foot-sub">官网 <a href="{SITE_URL}">ktpane.aporia.top</a> · 仓库 <a href="{REPO_URL}" target="_blank" rel="noreferrer noopener">github.com/ktpane/ktpane</a> · 设计参考 <a href="https://panelui.dev/" target="_blank" rel="noreferrer noopener">Panel UI</a> 与 <a href="https://ui.shadcn.com/" target="_blank" rel="noreferrer noopener">shadcn/ui</a>（独立实现，无隶属关系）</div></footer>
 <dialog id="search" aria-label="搜索全站"><div class="row">{i("find")}<input id="query" type="search" placeholder="搜索组件、命令或页面…" aria-label="搜索内容" autocomplete="off"><button data-dismiss><kbd>Esc</kbd></button></div>
 <div class="results"></div><div class="statusbar">↑ ↓ 选择　 ↵ 打开　 Esc 关闭</div></dialog>
 <dialog id="confirm" aria-labelledby="confirm-title"><h3 id="confirm-title">删除这份草稿？</h3><p>这里使用演示数据，你的本地文件会保留。</p>
@@ -167,7 +180,7 @@ def hero():
     <a class="news" href="/components/"><span>v{esc(catalog.VERSION)}</span> 探索 KtPane UI 的 {len(ORDER)} 个组件 {i("right")}</a>
     <h1>用 <em>Kotlin</em> 构建桌面应用</h1>
     <p>用 Compose Multiplatform 编写界面，以 Tauri 驱动原生窗口。<br>从一个按钮开始，搭建完整的桌面工作区。</p>
-    <div class="cta"><a href="/docs/" class="btn dark">快速开始 {i("right")}</a><button class="command" data-copy="ktpane new hello" aria-label="复制 ktpane new hello 命令">{i("terminal")}<code>ktpane new hello</code>{i("copy")}</button></div>
+    <div class="cta"><a href="/docs/" class="btn dark">快速开始 {i("right")}</a><button class="command" data-copy="ktpane new hello" aria-label="复制 ktpane new hello 命令">{i("terminal")}<code>ktpane new hello</code>{i("copy")}</button><a href="{REPO_URL}" target="_blank" rel="noreferrer noopener" class="btn gh-cta">{GH_MARK}GitHub</a></div>
     </section>
     <section class="wide examples-wall" aria-label="交互场景">
     <div class="row spaced wall-head"><div class="row"><b>主题</b>{palettes()}</div>
