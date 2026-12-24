@@ -242,7 +242,7 @@ fun PaneFeedback(
     val colors = LocalPaneColors.current
     PaneDialog(title, onDismissRequest = onDismiss, actions = {
         PaneButton(cancelLabel, style = PaneButtonStyle.Quiet, onClick = onDismiss)
-        PaneButton(sendLabel, enabled = count <= limit && draft.text.isNotBlank() && draft.composition == null) {
+        PaneButton(sendLabel, enabled = count <= limit && draft.text.isNotBlank() && !draft.isPaneComposing) {
             onSubmit(draft.text.toString())
         }
     }) {
@@ -308,7 +308,7 @@ fun PaneCommandDock(
         trigger.requestFocus()
     }
     fun choose(i: Int) {
-        if (query.composition != null || i !in results.indices) return
+        if (query.isPaneComposing || i !in results.indices) return
         close()
         onSelect(i)
     }
@@ -326,7 +326,7 @@ fun PaneCommandDock(
                     })) scroll.scrollToItem(cursor)
             }
             Column(Modifier.fillMaxWidth().overlayEntrance().onPreviewKeyEvent {
-                if (it.type != KeyEventType.KeyDown || query.composition != null) return@onPreviewKeyEvent false
+                if (it.type != KeyEventType.KeyDown || query.isPaneComposing) return@onPreviewKeyEvent false
                 when {
                     it.key == Key.Escape -> close()
                     results.isEmpty() -> return@onPreviewKeyEvent false

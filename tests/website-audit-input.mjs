@@ -295,7 +295,7 @@ async page => {
       } finally { await tab.mouse.up(); }
     });
     await test("EmojiPicker",async()=>{
-      await touch("tab","天气"); await enter("按名称搜索","彩虹"); await button(/彩虹/); await expect("已选 · 🌈 彩虹"); await shot();
+      await touch("tab","动物与自然"); await enter("搜索中文、英文或符号","彩虹"); await button(/彩虹/); await expect("已选 🌈 · 彩虹"); await shot();
     });
     await test("ModelPicker",async()=>{
       await touch("checkbox","收藏",1); await touch("tab","收藏"); await button(/Pine Forest/);

@@ -309,7 +309,7 @@ private fun FeedComposeDialog(state: FeedState, editor: FeedEditor, emojiState: 
                 .clip(RoundedCornerShape(18.dp)).background(c.surface)
                 .semantics { paneTitle = title }
                 .onKeyEvent {
-                    if (it.type == KeyEventType.KeyDown && it.key == Key.Escape) {
+                    if (it.type == KeyEventType.KeyDown && it.key == Key.Escape && !editor.field.isPaneComposing) {
                         close()
                         true
                     } else false
@@ -320,7 +320,7 @@ private fun FeedComposeDialog(state: FeedState, editor: FeedEditor, emojiState: 
                     PaneText(if (editor.isRelay) "本机中继 · ${state.relay.targets} 个目标" else "离线样例", color = c.muted, size = 12.sp)
                     PaneIconButton(PaneIcons.Close, "关闭编辑器") { close() }
                 }
-                FeedLine()
+                PaneSeparator()
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(inset),
                     verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     editor.parent?.let { QuotedNote(state, it) }
@@ -362,7 +362,7 @@ private fun FeedComposeDialog(state: FeedState, editor: FeedEditor, emojiState: 
                     }
                 }
                 if (editor.failure.isNotEmpty()) PaneText(editor.failure, Modifier.padding(horizontal = inset), c.danger, 12.sp)
-                FeedLine()
+                PaneSeparator()
                 Row(Modifier.fillMaxWidth().padding(horizontal = inset, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     PaneIconButton(FeedGlyph.image, "添加示例附件", enabled = !editor.isRelay && samples.any { it !in editor.files }) {
@@ -380,16 +380,14 @@ private fun FeedComposeDialog(state: FeedState, editor: FeedEditor, emojiState: 
                         returnFocus = trigger,
                         onSelect = { symbol ->
                             val wasPreview = preview
-                            editor.field.edit {
-                                val start = selection.min
-                                replace(start, selection.max, symbol)
-                                selection = TextRange(start + symbol.length)
-                            }
+                            editor.field.replaceSelection(symbol)
                             preview = false
                             if (wasPreview) emoji = false
                         },
                         anchor = {
-                            PaneIconButton(FeedGlyph.smile, "表情", Modifier.focusRequester(trigger)) { emoji = !emoji }
+                            PaneIconButton(PaneIcons.Smile, "表情", Modifier.focusRequester(trigger)) {
+                                if (!editor.field.isPaneComposing) emoji = !emoji
+                            }
                         },
                     )
                     PaneIconButton(if (editor.failNext) PaneIcons.Alert else PaneIcons.Filter, "模拟下次操作失败") {

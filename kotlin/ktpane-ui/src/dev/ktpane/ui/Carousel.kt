@@ -59,6 +59,47 @@ fun PaneCarousel(
     content: @Composable BoxScope.(Int) -> Unit,
 ) = PaneCarousel(count, current, onSelect, PaneCarouselOptions(), modifier, loop, previousLabel, nextLabel, content)
 
+/** Shared pager index, direction and indicator-window math for Carousel and GalleryStrip. */
+internal object CarouselMath {
+    /** Sign applied to pointer delta on the scroll axis: +1 in LTR or vertical, -1 in horizontal RTL. */
+    fun directionSign(vertical: Boolean, rtl: Boolean): Int = if (vertical || !rtl) 1 else -1
+
+    /** Logical index delta for a physical arrow key (Up/Down when vertical, Left/Right otherwise). */
+    fun keyStep(key: Key, vertical: Boolean, rtl: Boolean): Int? {
+        val sign = directionSign(vertical, rtl)
+        val back = if (vertical) Key.DirectionUp else Key.DirectionLeft
+        val forward = if (vertical) Key.DirectionDown else Key.DirectionRight
+        return when (key) {
+            back -> -sign
+            forward -> sign
+            else -> null
+        }
+    }
+
+    fun rawPage(logicalIndex: Int, count: Int, cyclic: Boolean): Int =
+        logicalIndex + if (cyclic) 2 else 0
+
+    fun indexForPage(page: Int, count: Int, cyclic: Boolean): Int {
+        if (count <= 0) return 0
+        return (page - if (cyclic) 2 else 0).mod(count)
+    }
+
+    /** Destination logical index for an arrow delta, wrapping only when cyclic. */
+    fun stepTarget(anchorLogical: Int, delta: Int, count: Int, cyclic: Boolean): Int {
+        if (count <= 0) return 0
+        val target = anchorLogical + delta
+        return if (cyclic) target.mod(count) else target.coerceIn(0, count - 1)
+    }
+
+    fun indicatorWindow(count: Int, current: Int, limit: Int): IntRange {
+        if (count <= 0 || limit <= 0) return 0 until 0
+        val visible = minOf(count, limit)
+        val safeCurrent = current.coerceIn(0, count - 1)
+        val first = (safeCurrent - visible / 2).coerceIn(0, count - visible)
+        return first until (first + visible)
+    }
+}
+
 // A new release must snap back even if the caller rejects it or the index did not change.
 private class CarouselRequest(val page: Int)
 
@@ -91,9 +132,10 @@ fun PaneCarousel(
     val focus = remember { FocusRequester() }
     val emit by rememberUpdatedState(onSelect)
     // Extra pages keep the neighbour visible even at a wrap with side previews enabled.
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val padding = if (cyclic) 2 else 0
-    val anchor = current + padding
-    fun index(page: Int) = (page - padding).mod(count)
+    val anchor = CarouselMath.rawPage(current, count, cyclic)
+    fun index(page: Int) = CarouselMath.indexForPage(page, count, cyclic)
     key(count, cyclic, vertical) {
         val pager = rememberPagerState(initialPage = anchor) { count + padding * 2 }
         var request by remember { mutableStateOf<CarouselRequest?>(null) }
@@ -126,15 +168,13 @@ fun PaneCarousel(
             pager.dispatchRawDelta(next - offset)
         }
         // Let embedded controls such as text fields handle their own arrows first.
-        val previousKey = if (vertical) Key.DirectionUp else Key.DirectionLeft
-        val nextKey = if (vertical) Key.DirectionDown else Key.DirectionRight
         val keys = Modifier.onKeyEvent { event ->
-            if (event.type != KeyEventType.KeyDown || count == 1) return@onKeyEvent false
-            when (event.key) {
-                previousKey -> select(anchor - direction)
-                nextKey -> select(anchor + direction)
-                Key.MoveHome -> select(padding)
-                Key.MoveEnd -> select(padding + count - 1)
+            if (!event.isPaneKeyDown() || count == 1) return@onKeyEvent false
+            when {
+                CarouselMath.keyStep(event.key, vertical, rtl) != null ->
+                    select(CarouselMath.rawPage(CarouselMath.stepTarget(current, CarouselMath.keyStep(event.key, vertical, rtl)!!, count, cyclic), count, cyclic))
+                event.key == Key.MoveHome -> select(CarouselMath.rawPage(0, count, cyclic))
+                event.key == Key.MoveEnd -> select(CarouselMath.rawPage(count - 1, count, cyclic))
                 else -> return@onKeyEvent false
             }
             true
@@ -157,7 +197,7 @@ fun PaneCarousel(
                     }
                     val track = Modifier.weight(1f).then(keys).focusRequester(focus)
                         .focusable(enabled = count > 1, interactionSource = interactions)
-                        .then(if (pageFocused && !options.showIndicators) Modifier.border(2.dp, colors.accent, ring) else Modifier)
+                        .focusRing(pageFocused && !options.showIndicators, colors.accent, ring, 2.dp)
                         .semantics {
                             liveRegion = LiveRegionMode.Polite
                             stateDescription = "${current + 1} / $count"
@@ -202,19 +242,17 @@ fun PaneCarousel(
                     }
                 }
                 if (options.showIndicators && count > 1) {
-                    val visible = minOf(count, if (compact) 5 else 7)
-                    val first = (current - visible / 2).coerceIn(0, count - visible)
                     Row(keys.padding(top = 4.dp).selectableGroup()) {
-                        for (i in first until first + visible) key(i) {
+                        for (i in CarouselMath.indicatorWindow(count, current, if (compact) 5 else 7)) key(i) {
                             val source = remember { MutableInteractionSource() }
                             val active = i == current
                             val progress by animateFloatAsState(if (active) 1f else 0f, tween(if (reduced) 0 else PaneMotion.Selection))
                             Box(Modifier.size(26.dp).controlFrame(source)
-                                .then(if (pageFocused && active) Modifier.border(1.dp, colors.accent, ring) else Modifier)
+                                .focusRing(pageFocused && active, colors.accent, ring, 1.dp)
                                 .semantics { contentDescription = "${i + 1} / $count" }
                                 .selectable(active, source, null, role = Role.RadioButton) {
                                     focus.requestFocus()
-                                    select(padding + i)
+                                    select(CarouselMath.rawPage(i, count, cyclic))
                                 }, contentAlignment = Alignment.Center) {
                                 Box(Modifier.size(7.dp + 11.dp * progress, 7.dp)
                                     .background(if (active) colors.accent else colors.muted.copy(alpha = .42f), CircleShape))

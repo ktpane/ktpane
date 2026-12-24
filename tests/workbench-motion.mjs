@@ -46,15 +46,30 @@ export default async function workbenchMotion(page, {cycles = 10, onResult} = {}
     // The approval replaces the composer. Its action row can already be in
     // the accessibility tree while animateContentSize still moves the card.
     if (name === "取消") {
-      const positions = [rect];
-      for (let i = 0; i < 8; i++) {
+      // boundingBox reads the DOM accessibility mirror, whose geometry syncs on
+      // its own cadence rather than every animation frame. Three rAF reads span
+      // ~70ms and can repeat a stale rect while the canvas is still moving, so
+      // require an unchanged rect across a wall-clock window longer than the
+      // mirror sync period (~455ms observed).
+      const positions = [{t: Date.now(), rect}];
+      let since = Date.now();
+      let settled = false;
+      for (let i = 0; i < 40; i++) {
+        await page.waitForTimeout(100);
         await settle(0);
         rect = await target.boundingBox({timeout});
-        positions.push(rect);
-        if (positions.length >= 3 && positions.slice(-3).every(r =>
-          r && rect && r.y === rect.y && r.x === rect.x && r.height === rect.height)) break;
-        assert(i < 7, {positions});
+        const now = Date.now();
+        const prev = positions[positions.length - 1];
+        positions.push({t: now, rect});
+        if (!prev.rect || !rect || prev.rect.y !== rect.y || prev.rect.x !== rect.x || prev.rect.height !== rect.height) {
+          since = now;
+        } else if (now - since >= 550) {
+          settled = true;
+          break;
+        }
+        assert(i < 39, {positions});
       }
+      assert(settled, {positions});
     }
     assert(rect && rect.width > 0 && rect.height > 0 && rect.x>=0 && rect.y>=0, String(name));
     lastTap = {name:String(name), rect};

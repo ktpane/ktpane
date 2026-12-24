@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.layout.*
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 
 /** Internal text layout measurements in root pixels, not the system IME's window. */
@@ -40,6 +41,32 @@ internal fun composingInBrowser(): Boolean = js("!!window.ktpaneInput?.composing
 val TextFieldState.isPaneComposing: Boolean get() = composition != null || composingInBrowser()
 
 internal fun TextFieldState.isComposing(): Boolean = isPaneComposing
+
+// During an active IME session arrows, Esc and Enter belong to the candidate window.
+internal fun KeyEvent.isPaneKeyDown(): Boolean = type == KeyEventType.KeyDown && !composingInBrowser()
+
+internal fun KeyEvent.isPaneEnter(): Boolean = key == Key.Enter || key == Key.NumPadEnter
+
+internal fun KeyEvent.isPaneEscape(): Boolean = isPaneKeyDown() && key == Key.Escape
+
+internal fun TextFieldState.applyReplacement(start: Int, end: Int, insert: String): TextRange {
+    val safeStart = start.coerceIn(0, text.length)
+    val safeEnd = end.coerceIn(safeStart, text.length)
+    val caret = safeStart + insert.length
+    edit {
+        replace(safeStart, safeEnd, insert)
+        selection = TextRange(caret)
+    }
+    return TextRange(caret)
+}
+
+/**
+ * Replace the current selection (or insert at the caret) and collapse the caret after the
+ * inserted text. Offsets are UTF-16 code units, matching TextFieldState and IME units.
+ * Returns the new collapsed caret range.
+ */
+fun TextFieldState.replaceSelection(text: String): TextRange =
+    applyReplacement(selection.min, selection.max, text)
 
 @OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
 private fun enterSequence(): Int = js("window.ktpaneInput?.enterSequence ?? 0")

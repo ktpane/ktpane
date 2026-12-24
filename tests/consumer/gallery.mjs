@@ -195,7 +195,11 @@ try {
   assert(dots[1][0]+50<dots[0][0],"drag should select second dot: "+dots);
   assert.equal(reads.length,4);
   await click("撤销");
-  assert.equal(await page.getByRole("button",{name:/重新加载/}).count(),3);
+  // Failed tiles are themselves clickable role=Button cards that merge the inner retry
+  // IconButton's contentDescription (pre-existing structure, reproduced on 605d784).
+  // Select the 3 leaf retry buttons (those without a nested button), not card wrappers.
+  const leafRetry = page.getByRole("button",{name:/^重新加载 · /}).filter({hasNot: page.getByRole("button")});
+  assert.equal(await leafRetry.count(),3);
   await click("重新加载 · 第一张");
   assert.equal(reads.length,4);
   await click("换源");

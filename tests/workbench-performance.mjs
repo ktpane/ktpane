@@ -86,6 +86,10 @@ export default async function performanceTest(page) {
       try {
         for(let n=0;n<50 && !frames.length;n++) await wait(10);
         assert(frames.length,"No baseline compositor frame");
+        // A single baseline frame's compositor timestamp can sit within 2ms of
+        // the input event timestamp under load; leave a 50ms wall-clock margin
+        // so batch retains a verified pre-input frame before the action runs.
+        await wait(50);
         await page.evaluate(event=>{
           const state=window.perfWork;
           assertForeground();

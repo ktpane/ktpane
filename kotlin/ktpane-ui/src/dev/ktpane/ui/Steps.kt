@@ -16,16 +16,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.key.*
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
@@ -61,9 +58,10 @@ fun PaneSteps(
     onSelect: (Int) -> Unit,
 ) {
     require(current in steps.indices)
-    val focus = remember(steps.size) { List(steps.size) { FocusRequester() } }
-    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val scope = rememberGroupFocusScope()
+    val allKeys = remember(steps.map { it.title }) { itemKeys(steps.map { it.title }) }
     val enabled = steps.indices.filter { steps[it].enabled }
+    val activeKeys = remember(allKeys, enabled) { enabled.map { allKeys[it] } }
     val metrics = LocalPaneMetrics.current
     val diameter = (metrics.controlHeight - 4.dp).coerceAtLeast(28.dp)
     BoxWithConstraints(modifier) {
@@ -72,46 +70,35 @@ fun PaneSteps(
         val stacked = vertical || maxWidth < minCell * steps.size
         val items: @Composable (Modifier) -> Unit = { cell ->
             steps.forEachIndexed { index, step ->
-                val active = index == current
-                val status = when {
-                    step.status == PaneStepStatus.Auto || step.status == PaneStepStatus.Loading && !active ->
-                        if (index < current) PaneStepStatus.Complete else PaneStepStatus.Pending
-                    else -> step.status
-                }
-                val source = remember { MutableInteractionSource() }
-                val position = enabled.indexOf(index)
-                val state = when {
-                    status == PaneStepStatus.Error -> if (english) "Error" else "错误"
-                    status == PaneStepStatus.Loading -> if (english) "Loading" else "处理中"
-                    status == PaneStepStatus.Complete -> if (english) "Completed" else "已完成"
-                    active -> if (english) "Current" else "当前步骤"
-                    else -> if (english) "Pending" else "待完成"
-                }
-                val action = cell.focusRequester(focus[index])
-                    .onPreviewKeyEvent { e ->
-                        if (!step.enabled || e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                        val previous = if (stacked) Key.DirectionUp else if (rtl) Key.DirectionRight else Key.DirectionLeft
-                        val next = if (stacked) Key.DirectionDown else if (rtl) Key.DirectionLeft else Key.DirectionRight
-                        val destination = when (e.key) {
-                            previous -> enabled.getOrNull(position - 1)
-                            next -> enabled.getOrNull(position + 1)
-                            Key.MoveHome -> enabled.first()
-                            Key.MoveEnd -> enabled.last()
-                            else -> return@onPreviewKeyEvent false
-                        }
-                        if (destination != null && destination != index && focus[destination].requestFocus()) {
-                            onSelect(destination)
-                        }
-                        true
+                val itemKey = allKeys[index]
+                key(itemKey) {
+                    val active = index == current
+                    val status = when {
+                        step.status == PaneStepStatus.Auto || step.status == PaneStepStatus.Loading && !active ->
+                            if (index < current) PaneStepStatus.Complete else PaneStepStatus.Pending
+                        else -> step.status
                     }
-                    .semantics {
-                        contentDescription = "${index + 1} ${step.title}"
-                        stateDescription = listOfNotNull("${index + 1} / ${steps.size}", state, step.description)
-                            .joinToString(" · ")
+                    val source = remember { MutableInteractionSource() }
+                    val state = when {
+                        status == PaneStepStatus.Error -> if (english) "Error" else "错误"
+                        status == PaneStepStatus.Loading -> if (english) "Loading" else "处理中"
+                        status == PaneStepStatus.Complete -> if (english) "Completed" else "已完成"
+                        active -> if (english) "Current" else "当前步骤"
+                        else -> if (english) "Pending" else "待完成"
                     }
-                    .pointerHoverIcon(if (step.enabled) PointerIcon.Hand else PointerIcon.Default)
-                    .selectable(active, source, null, step.enabled, Role.Button) { onSelect(index) }
-                StepCell(step, index, active, status, source, diameter, stacked, index == steps.lastIndex, action)
+                    val action = cell.groupItemFocus(scope, itemKey)
+                        .moveInGroup(scope, activeKeys, itemKey, stacked, wrap = false, onMove = { next ->
+                            allKeys.indexOf(next).takeIf { it >= 0 && steps.getOrNull(it)?.enabled == true }?.let(onSelect)
+                        })
+                        .semantics {
+                            contentDescription = "${index + 1} ${step.title}"
+                            stateDescription = listOfNotNull("${index + 1} / ${steps.size}", state, step.description)
+                                .joinToString(" · ")
+                        }
+                        .pointerHoverIcon(if (step.enabled) PointerIcon.Hand else PointerIcon.Default)
+                        .selectable(active, source, null, step.enabled, Role.Button) { onSelect(index) }
+                    StepCell(step, index, active, status, source, diameter, stacked, index == steps.lastIndex, action)
+                }
             }
         }
         if (stacked) Column { items(Modifier.fillMaxWidth()) }
@@ -151,7 +138,7 @@ private fun StepCell(
     }
     val trigger = path.alpha(if (step.enabled) 1f else .45f).padding(2.dp)
     val indicator: @Composable () -> Unit = {
-        StepIndicator(step.icon, index, active, status, source, diameter, hovered && step.enabled)
+        StepIndicator(step.icon, index, active, status, source, diameter, hovered && step.enabled, step.enabled)
     }
     val labels: @Composable (Modifier) -> Unit = { slot ->
         Column(slot.clearAndSetSemantics {}, horizontalAlignment = if (vertical) Alignment.Start else Alignment.CenterHorizontally) {
@@ -183,7 +170,7 @@ private fun StepCell(
 @Composable
 private fun StepIndicator(
     icon: ImageVector?, index: Int, active: Boolean, status: PaneStepStatus,
-    source: MutableInteractionSource, diameter: Dp, hovered: Boolean,
+    source: MutableInteractionSource, diameter: Dp, hovered: Boolean, enabled: Boolean,
 ) {
     val colors = LocalPaneColors.current
     val metrics = LocalPaneMetrics.current
@@ -193,7 +180,7 @@ private fun StepIndicator(
     val focused by source.collectIsFocusedAsState()
     val pressed by source.collectIsPressedAsState()
     val emphasis = selectionProgress(hovered || focused, PaneMotion.Hover)
-    val press = selectionProgress(pressed, PaneMotion.Press)
+    val press = selectionProgress(enabled && pressed, PaneMotion.Press)
     val accent = if (error) colors.danger else colors.accent
     val target = when {
         complete -> colors.accent
@@ -205,8 +192,8 @@ private fun StepIndicator(
     val background = if (reduced) target else animateColorAsState(target, tween(PaneMotion.Selection)).value
     val outline = if (complete || active || error) accent else lerp(colors.line, colors.accent, emphasis)
     val shape = RoundedCornerShape(metrics.radius)
-    val frame = if (focused) Modifier.border(2.dp, accent, RoundedCornerShape(metrics.radius + 4.dp)) else Modifier
-    Box(frame.clearAndSetSemantics {}.padding(4.dp)) {
+    Box(Modifier.padding(4.dp).focusRing(focused, accent, RoundedCornerShape(metrics.radius + 4.dp), 2.dp)
+        .clearAndSetSemantics { }) {
         Box(Modifier.size(diameter).graphicsLayer {
             val scale = if (reduced) 1f else 1f + .045f * emphasis - .1f * press
             scaleX = scale

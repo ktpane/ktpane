@@ -32,6 +32,51 @@ async page => {
     await tab.mouse.click(x,y,{delay:60});
     await wait(235);
   }
+  async function steadyBox(name) {
+    // Expanded content re-centers in the embed viewport and the ARIA mirror
+    // publishes geometry on its own cadence. Click only once both preview
+    // height and mirror rect stay unchanged past the mirror sync period.
+    let prev = "", stableSince = Date.now();
+    for (let i=0; i<40; i++) {
+      const b = await tab.getByRole("button", {name, exact:true}).first().boundingBox();
+      const key = JSON.stringify([await height(), b?.x, b?.y, b?.width, b?.height]);
+      if (key !== prev) { prev = key; stableSince = Date.now(); }
+      else if (Date.now() - stableSince >= 500) return;
+      await wait(100);
+    }
+    throw Error("Table toggle did not settle: " + name);
+  }
+  // Collect every resize event after an explicit pre-click reset, and only read
+  // once the expected height has been reached and events have been quiet for
+  // 200ms. This avoids splicing on short-circuit && or reading mid-transition at
+  // a fixed sleep offset, without relaxing any assertion below.
+  const transition = async (name, doneWhen) => {
+    await steadyBox(name);
+    await tab.evaluate(() => {
+      window.__watch = [];
+      window.__watchLast = performance.now();
+      if (!window.__watchInstalled) {
+        window.__watchInstalled = true;
+        window.addEventListener("ktpane-content-resize", () => {
+          window.__watch.push(window.ktpanePreviewHeight);
+          window.__watchLast = performance.now();
+        });
+      }
+    });
+    await button(name);
+    for (let i = 0; i < 40; i++) {
+      const s = await tab.evaluate(() => ({
+        h: window.ktpanePreviewHeight,
+        quiet: performance.now() - window.__watchLast,
+      }));
+      if (doneWhen(s.h) && s.quiet >= 200) break;
+      await wait(60);
+    }
+    return {
+      h: await height(),
+      heights: await tab.evaluate(() => window.__watch.slice()),
+    };
+  };
   const button = n => touch("button",n);
   const flip = n => touch("switch",n);
   const pick = n => touch("tab",n);
@@ -92,26 +137,18 @@ async page => {
       check(first!==await read(),"End failed");
       await key("Home");
       check(first===await read(),"Home failed");
-      await tab.evaluate(()=>{
-        window.tableHeights=[];
-        window.addEventListener("ktpane-content-resize",()=>window.tableHeights.push(window.ktpanePreviewHeight));
-      });
-      const changes = ()=>tab.evaluate(()=>window.tableHeights.splice(0));
-      await button("数据表");
+      const e1 = await transition("数据表", h => h > initial);
       await expect("收起表格");
-      await wait(120);
-      const expanded=await height();
-      check(expanded>initial && (await changes()).length>1,"Missing expansion transition");
-      await button("收起表格");
+      const expanded = e1.h;
+      check(expanded>initial && e1.heights.length>1,"Missing expansion transition");
+      const e2 = await transition("收起表格", h => Math.abs(h - initial) < 2);
       await expect("数据表");
-      await wait(170);
-      check(Math.abs(await height()-initial)<2 && (await changes()).length>1,"Missing collapse transition");
+      check(Math.abs(e2.h - initial)<2 && e2.heights.length>1,"Missing collapse transition");
       await reduce();
-      await changes();
-      await button("数据表");
-      check(await height()===expanded && (await changes()).length===1,"Reduced motion expanded in steps");
-      await button("收起表格");
-      check(await height()===initial && (await changes()).length===1,"Reduced motion collapsed in steps");
+      const r1 = await transition("数据表", h => h === expanded);
+      check(r1.h===expanded && r1.heights.length===1,"Reduced motion expanded in steps");
+      const r2 = await transition("收起表格", h => Math.abs(h - initial) < 2);
+      check(Math.abs(r2.h - initial) < 2 && r2.heights.length===1,"Reduced motion collapsed in steps");
       await reduce(false);
       await exercise();
     });

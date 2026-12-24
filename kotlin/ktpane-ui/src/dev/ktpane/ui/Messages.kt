@@ -183,7 +183,7 @@ fun PanePrompt(
     val source = remember { MutableInteractionSource() }
     val shape = RoundedCornerShape(metrics.radius)
     val count = state.text.length
-    fun canSubmit() = enabled && state.composition == null && state.text.isNotBlank() && state.text.length <= maxLength
+    fun canSubmit() = enabled && !state.isPaneComposing && state.text.isNotBlank() && state.text.length <= maxLength
     fun submit() {
         if (canSubmit() && !state.isComposing()) onSubmit(state.text.toString())
     }

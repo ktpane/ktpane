@@ -95,18 +95,17 @@ internal fun MuteDialogs(state: FeedState) {
                 val private = mode == MuteMode.Private
                 val index = writers.indexOfFirst { it.handle == handle }
                 if (index >= 0) {
-                    Row(Modifier.fillMaxWidth().semantics { contentDescription = "查看屏蔽作者 @$handle" }
-                        .clickable(enabled = enabled, role = Role.Button) {
-                            close()
-                            state.profile = Profile(index, "mutes")
-                        }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Portrait(index, 34.dp)
-                        Column(Modifier.weight(1f)) {
-                            PaneText(writers[index].name, weight = FontWeight.SemiBold)
-                            PaneText("@$handle", color = c.muted, size = 12.sp)
-                        }
-                        PaneBadge(if (private) "私密" else "公开")
+                    PaneListItem(
+                        label = writers[index].name,
+                        selected = false,
+                        description = "@$handle",
+                        enabled = enabled,
+                        contentDescription = "查看屏蔽作者 @$handle",
+                        leading = { Portrait(index, 34.dp) },
+                        trailing = { PaneBadge(if (private) "私密" else "公开") },
+                    ) {
+                        close()
+                        state.profile = Profile(index, "mutes")
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         PaneButton(if (private) "转为公开" else "转为私密", Modifier.weight(1f), enabled, PaneButtonStyle.Secondary) {

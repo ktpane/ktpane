@@ -324,13 +324,7 @@ private fun Visual(
             else -> number(v)
         }
     }
-    fun step(i: Int, key: Key): Int? = when (key) {
-        Key.DirectionLeft, Key.DirectionUp -> (i - 1).coerceAtLeast(0)
-        Key.DirectionRight, Key.DirectionDown -> (i + 1).coerceAtMost(data.lastIndex)
-        Key.MoveHome -> 0
-        Key.MoveEnd -> data.lastIndex
-        else -> null
-    }
+    fun step(i: Int, key: Key): Int? = linearIndexStep(i, key, data.lastIndex)
     val legend = when (kind) {
         VisualKind.Bump -> spec.groups
         VisualKind.Ring, VisualKind.PolarArea, VisualKind.Hex, VisualKind.Treemap -> data.map { it.label }
@@ -799,15 +793,7 @@ fun PanePlot(
     PlotContent(scene, data.size, modifier, title.ifBlank { t("组合图", "Layered plot") },
         height, loading, failure, message, selected, english, onSelect,
         label = { data[it].label.ifBlank { "#" + (it + 1) } }, read = ::read,
-        step = { i, key ->
-            when (key) {
-                Key.MoveHome -> 0
-                Key.MoveEnd -> data.lastIndex
-                Key.DirectionLeft, Key.DirectionUp -> (i - 1).coerceAtLeast(0)
-                Key.DirectionRight, Key.DirectionDown -> (i + 1).coerceAtMost(data.lastIndex)
-                else -> null
-            }
-        }, compact = { _, _ -> false }) { w, h, dp -> LayeredPlotLayout(scene, w, h, dp) }
+        step = { i, key -> linearIndexStep(i, key, data.lastIndex) }, compact = { _, _ -> false }) { w, h, dp -> LayeredPlotLayout(scene, w, h, dp) }
 }
 
 private class LayeredPlotLayout(

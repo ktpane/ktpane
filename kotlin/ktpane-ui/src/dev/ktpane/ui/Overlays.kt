@@ -6,11 +6,13 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.*
 import androidx.compose.ui.graphics.Color
@@ -25,6 +27,71 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.window.*
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/**
+ * Coordinates focus restoration across nested and rapidly toggled overlays.
+ * A departing overlay never pulls focus away from a newer open overlay or a user click.
+ */
+internal object OverlayFocusCoordinator {
+    private var epoch = 0L
+    private val mounted = mutableMapOf<Any, Long>()
+    private val suppressed = mutableSetOf<Any>()
+
+    fun opened(token: Any) {
+        mounted[token] = ++epoch
+        suppressed.remove(token)
+    }
+
+    fun suppress(token: Any) { suppressed.add(token) }
+
+    fun remove(token: Any) {
+        mounted.remove(token)
+        suppressed.remove(token)
+    }
+
+    fun shouldRestore(token: Any): Boolean {
+        val mine = mounted[token] ?: 0L
+        val newerPresent = mounted.values.any { it > mine }
+        mounted.remove(token)
+        val skip = suppressed.remove(token)
+        return !skip && !newerPresent && mine > 0L
+    }
+}
+
+/**
+ * Close-at-most-once guard per open cycle. Escape, close buttons and scrim clicks
+ * share one callback so a single gesture never double-fires dismissal.
+ */
+@Composable
+internal fun rememberModalDismiss(open: Boolean, onDismissRequest: () -> Unit): () -> Unit {
+    var guard by remember { mutableStateOf(false) }
+    var previousOpen by remember { mutableStateOf(open) }
+    if (open != previousOpen) {
+        previousOpen = open
+        if (open) guard = false
+    }
+    val callback by rememberUpdatedState(onDismissRequest)
+    return {
+        if (open && !guard) {
+            guard = true
+            callback()
+        }
+    }
+}
+
+internal fun Modifier.modalScrim(progress: State<Float>, open: Boolean): Modifier =
+    overlayInput(open).drawBehind { drawRect(Color.Black.copy(alpha = .36f * progress.value)) }
+
+internal fun Modifier.modalEscape(dismiss: () -> Unit): Modifier = onKeyEvent { event ->
+    if (event.isPaneEscape()) {
+        dismiss()
+        true
+    } else false
+}
+
+internal fun Modifier.outsideModalDismiss(dismiss: () -> Unit): Modifier =
+    clearAndSetSemantics {}.focusProperties { canFocus = false }.clickable(onClick = dismiss)
 
 /**
  * Own the overlay until its exit is complete. Reversing direction cancels the
@@ -37,17 +104,27 @@ internal fun overlayProgress(
     returnFocus: FocusRequester?,
     duration: Int = PaneMotion.Overlay,
     minExitFrames: Int = 1,
+    focusToken: Any = remember { Any() },
 ): State<Float>? {
     val reduced = paneReduceMotion()
     val restore by rememberUpdatedState(returnFocus)
     var mounted by remember { mutableStateOf(open) }
     val progress = remember { Animatable(if (open && reduced) 1f else 0f) }
+    DisposableEffect(focusToken) {
+        if (open) OverlayFocusCoordinator.opened(focusToken)
+        onDispose { OverlayFocusCoordinator.remove(focusToken) }
+    }
     LaunchedEffect(open, reduced, duration, minExitFrames) {
-        if (open || mounted) {
+        if (open) {
+            OverlayFocusCoordinator.opened(focusToken)
             mounted = true
             val destination = if (open) 1f else 0f
             if (reduced || duration <= 0) progress.snapTo(destination)
-            else if (!open && minExitFrames > 1) {
+            else progress.animateTo(destination, tween(if (open) duration else duration * 3 / 4))
+        } else if (mounted) {
+            val destination = 0f
+            if (reduced || duration <= 0) progress.snapTo(destination)
+            else if (minExitFrames > 1) {
                 // A long IME/layout frame can otherwise consume the entire short
                 // exit tween. Bound visual progress only. Semantics and input are
                 // already disabled by overlayInput, and reopening cancels this job.
@@ -62,12 +139,14 @@ internal fun overlayProgress(
                     previous = now
                     progress.snapTo(start * (1f - elapsed.toFloat() / exitNanos))
                 }
-            } else progress.animateTo(destination, tween(if (open) duration else duration * 3 / 4))
-            if (!open) {
-                mounted = false
+            } else progress.animateTo(destination, tween(duration * 3 / 4))
+            val shouldRestore = OverlayFocusCoordinator.shouldRestore(focusToken)
+            mounted = false
+            if (shouldRestore) {
                 // Let the dialog layer detach before focusing the original window.
                 withFrameNanos { }
-                restore?.requestFocus()
+                val target = restore
+                if (target != null) try { target.requestFocus() } catch (_: IllegalStateException) { }
             }
         }
     }
@@ -194,10 +273,16 @@ fun PaneSelect(
     var expanded by remember(enabled) { mutableStateOf(false) }
     var width by remember { mutableIntStateOf(0) }
     val trigger = remember { FocusRequester() }
-    val choices = remember(options.size) { List(options.size) { FocusRequester() } }
+    val optionKeys = remember(options) { itemKeys(options) }
+    val scope = rememberGroupFocusScope()
+    val uiScope = rememberCoroutineScope()
+    val focusToken = remember { Any() }
     val density = LocalDensity.current
-    val progress = overlayProgress(expanded, trigger.takeIf { enabled }, PaneMotion.Selection)
-    fun close() { expanded = false }
+    val progress = overlayProgress(expanded, trigger.takeIf { enabled }, PaneMotion.Selection, focusToken = focusToken)
+    fun close(restore: Boolean = true) {
+        if (!restore) OverlayFocusCoordinator.suppress(focusToken)
+        expanded = false
+    }
     Box(modifier.onSizeChanged { width = it.width }) {
         val colors = LocalPaneColors.current
         val source = remember { MutableInteractionSource() }
@@ -205,7 +290,7 @@ fun PaneSelect(
         Row(Modifier.fillMaxWidth().focusRequester(trigger)
             .semantics { contentDescription = options[selected] }
             .onPreviewKeyEvent {
-                if (enabled && it.type == KeyEventType.KeyDown &&
+                if (enabled && it.isPaneKeyDown() &&
                     (it.key == Key.DirectionDown || it.key == Key.DirectionUp)) {
                     expanded = true
                     true
@@ -225,34 +310,122 @@ fun PaneSelect(
             }
         }
         if (progress != null && enabled) {
-            Popup(nextToAnchor(), onDismissRequest = ::close, properties = PopupProperties(focusable = true)) {
+            Popup(nextToAnchor(), onDismissRequest = { close(restore = false) }, properties = PopupProperties(focusable = true)) {
+                val scroll = rememberLazyListState()
+                var focusedIndex by remember { mutableIntStateOf(-1) }
+                suspend fun focusOption(index: Int) {
+                    val key = optionKeys.getOrNull(index) ?: return
+                    val info = scroll.layoutInfo
+                    val visible = info.visibleItemsInfo.find { it.index == index }
+                    if (visible == null || visible.offset < info.viewportStartOffset ||
+                        visible.offset + visible.size > info.viewportEndOffset
+                    ) {
+                        scroll.scrollToItem(index)
+                    }
+                    repeat(8) {
+                        if (scope.request(key)) return
+                        withFrameNanos { }
+                    }
+                }
                 PaneCard(Modifier.width(with(density) { width.toDp() }).heightIn(max = 240.dp)
-                    .popupMotion(expanded, progress, 5.dp), padding = 4.dp) {
-                    Column(Modifier.verticalScroll(rememberScrollState())) {
-                        options.forEachIndexed { index, option ->
-                            PaneListItem(option, index == selected, Modifier.focusRequester(choices[index])
-                                .onPreviewKeyEvent { key ->
-                                    if (key.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                                    when (key.key) {
-                                        Key.MoveHome -> choices.first().requestFocus()
-                                        Key.MoveEnd -> choices.last().requestFocus()
-                                        Key.DirectionDown -> choices[(index + 1) % choices.size].requestFocus()
-                                        Key.DirectionUp -> choices[(index + choices.size - 1) % choices.size].requestFocus()
-                                        Key.Escape, Key.Tab -> close()
-                                        else -> return@onPreviewKeyEvent false
-                                    }
-                                    true
-                                }) {
+                    .popupMotion(expanded, progress, 5.dp)
+                    .onPreviewKeyEvent { event ->
+                        if (!event.isPaneKeyDown()) return@onPreviewKeyEvent false
+                        val size = options.size
+                        if (size == 0) return@onPreviewKeyEvent false
+                        val cur = focusedIndex.takeIf { it in 0 until size } ?: selected
+                        val next = when (event.key) {
+                            Key.DirectionUp -> (cur - 1).mod(size)
+                            Key.DirectionDown -> (cur + 1).mod(size)
+                            Key.MoveHome -> 0
+                            Key.MoveEnd -> size - 1
+                            else -> return@onPreviewKeyEvent false
+                        }
+                        if (next != cur) uiScope.launch { focusOption(next) }
+                        true
+                    }, padding = 4.dp) {
+                    PaneList(options.indices.toList(), key = { it }, state = scroll,
+                        spacing = 2.dp, modifier = Modifier.fillMaxWidth()) { index ->
+                        val option = options[index]
+                        val itemKey = optionKeys[index]
+                        key(itemKey) {
+                            PaneListItem(option, index == selected,
+                                Modifier.groupItemFocus(scope, itemKey)
+                                    .moveInGroup(scope, optionKeys, itemKey, vertical = true)
+                                    .onFocusChanged { if (it.isFocused) focusedIndex = index }
+                                    .onPreviewKeyEvent { key ->
+                                        if (!key.isPaneKeyDown()) return@onPreviewKeyEvent false
+                                        when (key.key) {
+                                            Key.Escape -> { close(); true }
+                                            Key.Tab -> { close(restore = false); false }
+                                            else -> false
+                                        }
+                                    }) {
                                 close()
                                 onSelect(index)
                             }
                         }
                     }
                 }
-                LaunchedEffect(choices, expanded) { if (expanded) choices[selected].requestFocus() }
+                LaunchedEffect(expanded, selected) {
+                    if (expanded && optionKeys.getOrNull(selected) != null) focusOption(selected)
+                }
+                LaunchedEffect(focusedIndex) {
+                    if (focusedIndex >= 0) {
+                        val info = scroll.layoutInfo
+                        val item = info.visibleItemsInfo.find { it.index == focusedIndex }
+                        if (item == null || item.offset < info.viewportStartOffset || item.offset + item.size > info.viewportEndOffset) {
+                            scroll.scrollToItem(focusedIndex)
+                        }
+                    }
+                }
             }
         }
     }
+}
+
+/** Shared hover/focus hint timing and Escape suppression for tooltips and hover cards. */
+internal class PaneHoverHintState(val delayMillis: Long, val closeDelayMillis: Long) {
+    var triggerHovered by mutableStateOf(false)
+    var contentHovered by mutableStateOf(false)
+    var focused by mutableStateOf(false)
+    var shown by mutableStateOf(false)
+    var suppressed by mutableStateOf(false)
+    val active: Boolean get() = triggerHovered || focused || contentHovered
+
+    /** Consume Escape only while the hint is visible; pending timers and dismissed hints pass through. */
+    fun escape(): Boolean {
+        if (!shown) return false
+        shown = false
+        suppressed = true
+        return true
+    }
+
+    fun press() {
+        shown = false
+        suppressed = true
+    }
+}
+
+@Composable
+internal fun rememberPaneHoverHint(
+    delayMillis: Long,
+    closeDelayMillis: Long = 0L,
+): PaneHoverHintState {
+    val state = remember(delayMillis, closeDelayMillis) { PaneHoverHintState(delayMillis, closeDelayMillis) }
+    LaunchedEffect(state.active, state.suppressed, state.shown) {
+        if (state.active) {
+            if (!state.suppressed && !state.shown) {
+                delay(state.delayMillis)
+                state.shown = true
+            }
+        } else {
+            if (state.closeDelayMillis > 0) delay(state.closeDelayMillis)
+            state.shown = false
+            state.suppressed = false
+        }
+    }
+    return state
 }
 
 @Composable
@@ -264,19 +437,10 @@ fun PaneTooltip(
     val source = remember { MutableInteractionSource() }
     val hovered by source.collectIsHoveredAsState()
     var focused by remember { mutableStateOf(false) }
-    var show by remember { mutableStateOf(false) }
-    var suppressed by remember { mutableStateOf(false) }
-    fun hideUntilLeave() {
-        show = false
-        suppressed = true
-    }
-    LaunchedEffect(hovered, focused, suppressed) {
-        show = false
-        if (!hovered && !focused) suppressed = false
-        else if (!suppressed) {
-            delay(400)
-            show = true
-        }
+    val hint = rememberPaneHoverHint(400)
+    LaunchedEffect(hovered, focused) {
+        hint.triggerHovered = hovered
+        hint.focused = focused
     }
     // A modal keeps the trigger's focus in the parent window. Suppress the
     // trigger's tooltip before a press or key opens another layer over it.
@@ -285,21 +449,21 @@ fun PaneTooltip(
             awaitPointerEventScope {
                 while (true) {
                     if (awaitPointerEvent(PointerEventPass.Initial).type == PointerEventType.Press) {
-                        hideUntilLeave()
+                        hint.press()
                     }
                 }
             }
         }
-        .onPreviewKeyEvent {
-            if (it.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-            when (it.key) {
-                Key.Escape -> if (show) { hideUntilLeave(); true } else false
-                Key.Enter, Key.NumPadEnter, Key.Spacebar -> { hideUntilLeave(); false }
+        .onPreviewKeyEvent { event ->
+            if (!event.isPaneKeyDown()) return@onPreviewKeyEvent false
+            when (event.key) {
+                Key.Escape -> hint.escape()
+                Key.Enter, Key.NumPadEnter, Key.Spacebar -> { hint.press(); false }
                 else -> false
             }
         }) {
         content()
-        if (show) Popup(nextToAnchor()) {
+        if (hint.shown) Popup(nextToAnchor()) {
             val colors = LocalPaneColors.current
             Box(Modifier.widthIn(max = 300.dp).overlayEntrance().background(colors.ink, RoundedCornerShape(7.dp))
                 .padding(horizontal = 12.dp, vertical = (LocalPaneMetrics.current.gap - 1.dp).coerceAtLeast(0.dp))) {
@@ -344,7 +508,7 @@ private fun DialogSurface(
     actions: @Composable RowScope.() -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val dismiss = { if (open) onDismissRequest() }
+    val dismiss = rememberModalDismiss(open, onDismissRequest)
     // Conditional callers dispose their content on close. Let Skiko animate
     // the retained layer in that case, and never apply both transformations.
     val animateLayer = progress == null && !paneReduceMotion()
@@ -369,12 +533,7 @@ private fun DialogSurface(
             }
             .shadow(12.dp, RoundedCornerShape(metrics.radius + 4.dp), clip = false)
             .semantics { paneTitle = title }
-            .onKeyEvent { event ->
-                if (event.key == Key.Escape && event.type == KeyEventType.KeyDown) {
-                    dismiss()
-                    true
-                } else false
-            }
+            .modalEscape(dismiss)
             .focusRequester(focus).focusable(), padding = 0.dp) {
             PaneText(title, Modifier.semantics { heading() }.padding(start = padding, top = padding, end = padding),
                 size = (metrics.body.value + 5f).sp, weight = FontWeight.SemiBold, maxLines = 2)

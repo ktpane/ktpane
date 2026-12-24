@@ -94,20 +94,17 @@ internal fun FollowDialogs(state: FeedState) {
             if (handles.isEmpty()) PaneText("还没有关注任何人", color = c.muted)
             for (handle in handles) key(handle) {
                 val index = writers.indexOfFirst { it.handle == handle }
-                if (index >= 0) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Row(Modifier.weight(1f).semantics { contentDescription = "查看关注作者 @$handle" }
-                        .clickable(role = Role.Button, enabled = active) {
-                            close()
-                            state.profile = Profile(index, "follows")
-                        }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        FeedAvatar(state, index, 34.dp)
-                        Column(Modifier.weight(1f)) {
-                            PaneText(writers[index].name, weight = FontWeight.SemiBold, maxLines = 1)
-                            PaneText("@$handle", color = c.muted, size = 12.sp, maxLines = 1)
-                        }
-                    }
-                    FollowButton(state, index)
+                if (index >= 0) PaneListItem(
+                    label = writers[index].name,
+                    selected = false,
+                    description = "@$handle",
+                    enabled = active,
+                    contentDescription = "查看关注作者 @$handle",
+                    leading = { FeedAvatar(state, index, 34.dp) },
+                    trailing = { FollowButton(state, index) },
+                ) {
+                    close()
+                    state.profile = Profile(index, "follows")
                 }
             }
         }

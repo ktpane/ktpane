@@ -250,7 +250,8 @@
       "title": "简短说明当前为空的原因。",
       "description": "补充可以采取的操作或内容何时出现。",
       "modifier": "设置空状态的外边距与所占空间。",
-      "action": "可选的创建、恢复或清除筛选操作。"
+      "action": "可选的创建、恢复或清除筛选操作。",
+      "variant": "空态外观变体：PaneEmptyStyle.Card（默认卡片边框）、Plain（无边框）或 Inline（左对齐紧凑行内间距）。"
     },
     "related": [
       "PaneAlert",

@@ -61,14 +61,51 @@ fun PaneListItem(
     modifier: Modifier = Modifier,
     description: String? = null,
     onClick: () -> Unit,
+) = PaneListItem(label, selected, modifier, description, true, null, null, null, onClick)
+
+/**
+ * Selectable row with optional leading visual and sibling trailing actions.
+ * [trailing] sits outside the row's selectable target so its buttons keep their own
+ * semantics and never trigger the row's click.
+ */
+@Composable
+fun PaneListItem(
+    label: String,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    description: String? = null,
+    enabled: Boolean = true,
+    leading: (@Composable () -> Unit)? = null,
+    trailing: (@Composable RowScope.() -> Unit)? = null,
+    contentDescription: String? = null,
+    onClick: () -> Unit,
 ) {
     val colors = LocalPaneColors.current
     val source = remember { MutableInteractionSource() }
-    Column(modifier.fillMaxWidth().controlFrame(source, selected = selected)
-        .selectable(selected, source, null, role = Role.Button, onClick = onClick)
-        .padding(horizontal = 14.dp, vertical = LocalPaneMetrics.current.gap + 2.dp)) {
-        PaneText(label, color = if (selected) colors.accent else colors.ink, weight = FontWeight.Medium, maxLines = 1)
-        if (description != null) PaneText(description, color = colors.muted, size = LocalPaneMetrics.current.caption, maxLines = 1)
+    Row(modifier.fillMaxWidth().controlFrame(source, enabled = enabled, selected = selected)
+        .padding(horizontal = 14.dp, vertical = LocalPaneMetrics.current.gap + 2.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f)
+            .selectable(selected, source, null, enabled = enabled, role = Role.Button, onClick = onClick)
+            .semantics(mergeDescendants = true) {
+                if (contentDescription != null) this.contentDescription = contentDescription
+            },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(LocalPaneMetrics.current.gap)) {
+            if (leading != null) {
+                Box(Modifier.clearAndSetSemantics {}, contentAlignment = Alignment.Center) { leading() }
+            }
+            Column(Modifier.weight(1f)) {
+                PaneText(label, color = if (selected) colors.accent else colors.ink, weight = FontWeight.Medium, maxLines = 1)
+                if (!description.isNullOrBlank()) {
+                    PaneText(description, color = colors.muted, size = LocalPaneMetrics.current.caption, maxLines = 1)
+                }
+            }
+        }
+        if (trailing != null) {
+            Row(Modifier.padding(start = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically, content = trailing)
+        }
     }
 }
 

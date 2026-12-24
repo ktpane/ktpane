@@ -56,7 +56,7 @@ internal fun ChatInput(c: ChatSession, scope: CoroutineScope, short: Boolean, wi
     val emojiState = rememberPaneEmojiState()
     var emoji by remember { mutableStateOf(false) }
     val busy = c.stream != null
-    val send = !busy && !c.host.working && state.text.isNotBlank() && state.composition == null && !c.waiting
+    val send = !busy && !c.host.working && state.text.isNotBlank() && !state.isPaneComposing && !c.waiting
     fun submit() {
         if (!send || c.pending != null || state.isPaneComposing || state.text.isBlank()) return
         if (KtPane.isDesktop) {
@@ -93,11 +93,7 @@ internal fun ChatInput(c: ChatSession, scope: CoroutineScope, short: Boolean, wi
                 Row(Modifier.fillMaxWidth().padding(start = 9.dp, end = 9.dp, bottom = 8.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     PaneIconButton(PaneIcons.Add, "添加文件引用", Modifier.size(30.dp).background(colors.line, CircleShape)) {
-                        state.edit {
-                            val at = selection.min
-                            replace(at, selection.max, "@")
-                            selection = TextRange(at + 1)
-                        }
+                        state.replaceSelection("@")
                         focus.requestFocus()
                     }
                     if (width >= 360.dp) {
@@ -110,14 +106,10 @@ internal fun ChatInput(c: ChatSession, scope: CoroutineScope, short: Boolean, wi
                             dismissOnSelect = false,
                             returnFocus = emojiTrigger,
                             onSelect = { glyph ->
-                                state.edit {
-                                    val at = selection.min
-                                    replace(at, selection.max, glyph)
-                                    selection = TextRange(at + glyph.length)
-                                }
+                                state.replaceSelection(glyph)
                             },
                             anchor = {
-                                PaneIconButton(FeedGlyph.smile, "插入表情", Modifier.size(30.dp).focusRequester(emojiTrigger)) {
+                                PaneIconButton(PaneIcons.Smile, "插入表情", Modifier.size(30.dp).focusRequester(emojiTrigger)) {
                                     if (!state.isPaneComposing) emoji = !emoji
                                 }
                             },

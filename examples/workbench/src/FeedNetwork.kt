@@ -63,7 +63,7 @@ internal fun RelaySettings(state: FeedState) {
             }
             PaneSelect(listOf("发送至 A、B", "发送至 A、B、C", "发送至全部中继"),
                 relay.targets - 2, Modifier.fillMaxWidth(), enabled = !relay.busy) { relay.targets = it + 2 }
-            FeedLine()
+            PaneSeparator()
             PaneText("实时收件测试", weight = FontWeight.SemiBold)
             PaneText("测试作者向 A、B 投递相同事件。新动态只通过订阅到达，点击提示后加入列表。", color = c.muted, size = 12.sp)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -78,7 +78,7 @@ internal fun RelaySettings(state: FeedState) {
             val latest = relay.delivery
             val records = relay.pending + listOfNotNull(latest?.takeIf { it.confirmed })
             if (records.isNotEmpty()) {
-                FeedLine()
+                PaneSeparator()
                 PaneText("待发与最近签收", weight = FontWeight.SemiBold)
                 records.forEach { item ->
                     PaneText("${item.id.take(8)} · ${item.summary}")

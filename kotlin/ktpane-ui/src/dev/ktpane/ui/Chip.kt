@@ -33,24 +33,36 @@ fun PaneChip(
     leadingIcon: (@Composable () -> Unit)? = null,
     onRemove: (() -> Unit)? = null,
     onSelectedChange: ((Boolean) -> Unit)? = null,
+) = PaneChip(label, selected, modifier, enabled, remember { MutableInteractionSource() },
+    removeLabel, leadingIcon, onRemove, onSelectedChange)
+
+@Composable
+fun PaneChip(
+    label: String,
+    selected: Boolean = false,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    interactionSource: MutableInteractionSource,
+    removeLabel: String = "移除 $label",
+    leadingIcon: (@Composable () -> Unit)? = null,
+    onRemove: (() -> Unit)? = null,
+    onSelectedChange: ((Boolean) -> Unit)? = null,
 ) {
     require(onRemove == null || removeLabel.isNotBlank())
     val colors = LocalPaneColors.current
     val metrics = LocalPaneMetrics.current
     val height = (metrics.controlHeight - 4.dp).coerceAtLeast(28.dp)
-    val body = remember { MutableInteractionSource() }
-    val hovered by body.collectIsHoveredAsState()
-    val focused by body.collectIsFocusedAsState()
-    val pressed by body.collectIsPressedAsState()
+    val body = interactionSource
+    val (hovered, focused, pressed) = body.controlInteraction(enabled)
     val active = selectionProgress(selected)
     val hover = selectionProgress(enabled && hovered, PaneMotion.Hover)
     val press = selectionProgress(enabled && pressed, PaneMotion.Press)
     val ink = lerp(colors.ink, colors.accent, active)
     val fill = lerp(lerp(colors.surface, colors.tint, active), colors.accent, .06f * hover + .07f * press)
-    val outline = if (focused) colors.accent
-        else lerp(colors.line, colors.accent, .38f * hover + .24f * active)
+    val outline = lerp(colors.line, colors.accent, .38f * hover + .24f * active)
     Row(modifier.alpha(if (enabled) 1f else .45f).clip(CircleShape).background(fill)
-        .border(if (focused) 2.dp else 1.dp, outline, CircleShape),
+        .border(1.dp, outline, CircleShape)
+        .focusRing(focused, colors.accent, CircleShape, 2.dp),
         verticalAlignment = Alignment.CenterVertically) {
         val toggle = if (onSelectedChange == null) Modifier else Modifier
             .pointerHoverIcon(if (enabled) PointerIcon.Hand else PointerIcon.Default)
@@ -72,9 +84,7 @@ fun PaneChip(
         if (onRemove != null) {
             val focus = LocalFocusManager.current
             val remove = remember { MutableInteractionSource() }
-            val over by remove.collectIsHoveredAsState()
-            val hasFocus by remove.collectIsFocusedAsState()
-            val down by remove.collectIsPressedAsState()
+            val (over, hasFocus, down) = remove.controlInteraction(enabled)
             val emphasis = selectionProgress(enabled && (over || hasFocus), PaneMotion.Hover)
             val push = selectionProgress(enabled && down, PaneMotion.Press)
             fun dismiss() {
@@ -85,7 +95,7 @@ fun PaneChip(
                 .pointerHoverIcon(if (enabled) PointerIcon.Hand else PointerIcon.Default)
                 .semantics { contentDescription = removeLabel }
                 .onPreviewKeyEvent {
-                    if (enabled && it.type == KeyEventType.KeyDown && (it.key == Key.Delete || it.key == Key.Backspace)) {
+                    if (enabled && it.isPaneKeyDown() && (it.key == Key.Delete || it.key == Key.Backspace)) {
                         dismiss()
                         true
                     } else false

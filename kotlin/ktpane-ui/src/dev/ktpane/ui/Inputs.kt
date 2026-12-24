@@ -6,6 +6,7 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicSecureTextField
 import androidx.compose.foundation.text.BasicTextField
@@ -19,6 +20,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.*
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -153,19 +155,26 @@ private fun SearchOptions(
     }
     val metrics = LocalPaneMetrics.current
     val colors = LocalPaneColors.current
-    var current by remember(indices) {
-        val initial = if (fromEnd && search.isEmpty()) indices.lastIndex else indices.indexOfFirst { it in selected }
-        mutableIntStateOf(initial.coerceAtLeast(0))
+    // Active option identity is the original option index so filtering never highlights a neighbour.
+    var currentId by remember(options) {
+        val initial = if (fromEnd && search.isEmpty()) indices.lastOrNull()
+            else indices.firstOrNull { it in selected } ?: indices.firstOrNull()
+        mutableIntStateOf(initial ?: -1)
     }
+    val activeId = if (currentId in indices) currentId
+        else (indices.firstOrNull { it in selected } ?: indices.firstOrNull() ?: -1)
     val scroll = rememberLazyListState()
     PaneTextField(field, Modifier.fillMaxWidth().focusRequester(focus).onPreviewKeyEvent { event ->
-        if (event.type != KeyEventType.KeyDown || field.composition != null || indices.isEmpty()) {
+        if (!event.isPaneKeyDown() || field.isPaneComposing || indices.isEmpty()) {
             return@onPreviewKeyEvent false
         }
+        val activeNow = if (currentId in indices) currentId
+            else (indices.firstOrNull { it in selected } ?: indices.firstOrNull() ?: -1)
+        val pos = indices.indexOf(activeNow).coerceAtLeast(0)
         when (event.key) {
-            Key.DirectionUp -> current = (current + indices.size - 1) % indices.size
-            Key.DirectionDown -> current = (current + 1) % indices.size
-            Key.Enter, Key.NumPadEnter -> choose(indices[current])
+            Key.DirectionUp -> currentId = indices[(pos + indices.size - 1) % indices.size]
+            Key.DirectionDown -> currentId = indices[(pos + 1) % indices.size]
+            Key.Enter, Key.NumPadEnter -> indices.getOrNull(pos)?.let { choose(it) }
             else -> return@onPreviewKeyEvent false
         }
         true
@@ -176,11 +185,11 @@ private fun SearchOptions(
     } else {
         PaneList(indices, key = { it }, modifier = Modifier.fillMaxWidth().heightIn(max = 174.dp),
             spacing = 2.dp, state = scroll) { index ->
-            val active = indices[current] == index
+            val active = activeId == index
             val mark = if (index in selected) "✓ " else ""
             PaneListItem(mark + options[index], active, Modifier.focusProperties { canFocus = false }) {
-                if (field.composition == null) {
-                    current = indices.indexOf(index)
+                if (!field.isPaneComposing) {
+                    currentId = index
                     choose(index)
                     if (multiple) focus.requestFocus()
                 }
@@ -188,12 +197,14 @@ private fun SearchOptions(
         }
     }
     LaunchedEffect(Unit) { focus.requestFocus() }
-    LaunchedEffect(indices, current) {
-        if (current in indices.indices) {
+    LaunchedEffect(indices, activeId) {
+        if (currentId != activeId) currentId = activeId
+        if (activeId in indices) {
+            val activePos = indices.indexOf(activeId)
             val info = scroll.layoutInfo
-            val item = info.visibleItemsInfo.find { it.index == current }
-            if (item == null || item.offset < 0 || item.offset + item.size > info.viewportEndOffset) {
-                scroll.scrollToItem(current)
+            val item = info.visibleItemsInfo.find { it.index == activePos }
+            if (item == null || item.offset < info.viewportStartOffset || item.offset + item.size > info.viewportEndOffset) {
+                scroll.scrollToItem(activePos)
             }
         }
     }
@@ -270,39 +281,39 @@ fun PaneToggleGroup(
     require(multiple || selected.size <= 1)
     val metrics = LocalPaneMetrics.current
     val colors = LocalPaneColors.current
-    val focus = remember(options.size) { List(options.size) { FocusRequester() } }
+    val scope = rememberGroupFocusScope()
+    val allKeys = remember(options) { itemKeys(options) }
+    val navigable = remember(options, allKeys, enabled) {
+        if (enabled) options.indices.map { allKeys[it] } else emptyList()
+    }
     val shape = RoundedCornerShape(metrics.radius)
     val row = if (multiple) modifier else modifier.selectableGroup()
     Row(row.horizontalScroll(rememberScrollState()).background(colors.canvas, shape)
         .border(1.dp, colors.line, shape).padding(3.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
         options.forEachIndexed { index, option ->
-            val source = remember { MutableInteractionSource() }
-            val chosen = index in selected
-            val action = if (multiple) {
-                Modifier.toggleable(chosen, source, null, enabled, Role.Checkbox) { check ->
-                    onSelectionChange(if (check) selected + index else selected - index)
-                }
-            } else {
-                Modifier.selectable(chosen, source, null, enabled, Role.RadioButton) {
-                    onSelectionChange(setOf(index))
-                }
-            }
-            Box(Modifier.controlFrame(source, enabled, chosen).focusRequester(focus[index])
-                .onPreviewKeyEvent { event ->
-                    if (!enabled || event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                    val next = when (event.key) {
-                        Key.DirectionLeft -> (index + options.size - 1) % options.size
-                        Key.DirectionRight -> (index + 1) % options.size
-                        Key.MoveHome -> 0
-                        Key.MoveEnd -> options.lastIndex
-                        else -> return@onPreviewKeyEvent false
+            val itemKey = allKeys[index]
+            key(itemKey) {
+                val source = remember { MutableInteractionSource() }
+                val chosen = index in selected
+                val action = if (multiple) {
+                    Modifier.toggleable(chosen, source, null, enabled, Role.Checkbox) { check ->
+                        onSelectionChange(if (check) selected + index else selected - index)
                     }
-                    focus[next].requestFocus()
-                    if (!multiple) onSelectionChange(setOf(next))
-                    true
-                }.then(action).padding(horizontal = 12.dp, vertical = metrics.gap)) {
-                PaneText(option, color = if (chosen) colors.accent else colors.ink,
-                    weight = if (chosen) FontWeight.Bold else FontWeight.Normal)
+                } else {
+                    Modifier.selectable(chosen, source, null, enabled, Role.RadioButton) {
+                        onSelectionChange(setOf(index))
+                    }
+                }
+                Box(Modifier.groupItemFocus(scope, itemKey)
+                    .moveInGroup(scope, navigable, itemKey, vertical = false,
+                        onMove = if (multiple) null else { next ->
+                            allKeys.indexOf(next).takeIf { it >= 0 }?.let { onSelectionChange(setOf(it)) }
+                        })
+                    .controlFrame(source, enabled, chosen)
+                    .then(action).padding(horizontal = 12.dp, vertical = metrics.gap)) {
+                    PaneText(option, color = if (chosen) colors.accent else colors.ink,
+                        weight = if (chosen) FontWeight.Bold else FontWeight.Normal)
+                }
             }
         }
     }
@@ -315,28 +326,72 @@ fun PaneSearchField(
     placeholder: String = "搜索",
     clearLabel: String = "清空",
     enabled: Boolean = true,
+    label: String = placeholder,
+    pill: Boolean = false,
+    iconClear: Boolean = false,
+    leadingIcon: Boolean = pill,
+    trailing: @Composable RowScope.() -> Unit = {},
     onSearch: (String) -> Unit = {},
 ) {
     val focus = remember { FocusRequester() }
+    val source = remember { MutableInteractionSource() }
+    val fieldShape = if (pill) CircleShape else null
     fun clear() {
+        if (state.isPaneComposing) return
         state.edit { replace(0, length, "") }
         focus.requestFocus()
     }
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(LocalPaneMetrics.current.gap)) {
-        PaneTextField(state, Modifier.weight(1f).focusRequester(focus).onPreviewKeyEvent { event ->
-            if (!enabled || state.composition != null || event.type != KeyEventType.KeyDown) {
-                return@onPreviewKeyEvent false
+        PaneEditor(
+            state = state,
+            modifier = Modifier.weight(1f).focusRequester(focus)
+                .fieldStyle(source, enabled, label, shape = fieldShape)
+                .onPreviewKeyEvent { event ->
+                    if (!enabled || state.isPaneComposing || event.type != KeyEventType.KeyDown) {
+                        return@onPreviewKeyEvent false
+                    }
+                    when {
+                        event.isPaneEnter() -> {
+                            onSearch(state.text.toString().trim())
+                            true
+                        }
+                        event.key == Key.Escape -> {
+                            if (state.text.isNotEmpty()) {
+                                clear()
+                                true
+                            } else false
+                        }
+                        else -> false
+                    }
+                },
+            enabled = enabled,
+            lineLimits = TextFieldLineLimits.SingleLine,
+            interactionSource = source,
+            decorator = { input ->
+                Row(verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (leadingIcon) {
+                        PaneIcon(PaneIcons.Search, size = 16.dp, tint = LocalPaneColors.current.muted)
+                    }
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                        if (state.text.isEmpty()) {
+                            PaneText(placeholder, color = LocalPaneColors.current.muted, maxLines = 1)
+                        }
+                        input()
+                    }
+                }
+            },
+        )
+        val canClear = enabled && state.text.isNotEmpty() && !state.isPaneComposing
+        if (iconClear) {
+            if (state.text.isNotEmpty()) {
+                PaneIconButton(PaneIcons.Close, clearLabel, enabled = canClear, onClick = ::clear)
             }
-            when (event.key) {
-                Key.Enter, Key.NumPadEnter -> onSearch(state.text.toString().trim())
-                Key.Escape -> if (state.text.isNotEmpty()) clear() else return@onPreviewKeyEvent false
-                else -> return@onPreviewKeyEvent false
-            }
-            true
-        }, placeholder = placeholder, enabled = enabled)
-        PaneButton(clearLabel, enabled = enabled && state.text.isNotEmpty() && state.composition == null,
-            style = PaneButtonStyle.Quiet, onClick = ::clear)
+        } else {
+            PaneButton(clearLabel, enabled = canClear, style = PaneButtonStyle.Quiet, onClick = ::clear)
+        }
+        trailing()
     }
 }
 
@@ -392,8 +447,10 @@ fun PaneInputOTP(
                             val emphasis = selectionProgress(active || selected)
                             Box(Modifier.weight(1f).heightIn(min = metrics.controlHeight + 6.dp)
                                 .padding(horizontal = minOf(2.dp, pitch / 12))
-                                .background(if (selected) colors.tint else colors.surface, shape)
-                                .border(if (active) 2.dp else 1.dp, lerp(colors.line, colors.accent, emphasis), shape),
+                                .clip(shape)
+                                .background(if (selected) colors.tint else colors.surface)
+                                .border(1.dp, lerp(colors.line, colors.accent, emphasis), shape)
+                                .focusRing(active, colors.accent, shape, 2.dp),
                                 contentAlignment = Alignment.Center) {
                                 val value = state.text.getOrNull(position)
                                 if (value != null) {
@@ -413,7 +470,7 @@ fun PaneInputOTP(
         )
     }
     LaunchedEffect(state, length, enabled) {
-        if (enabled) snapshotFlow { if (state.composition == null) state.text.toString() else null }
+        if (enabled) snapshotFlow { if (!state.isPaneComposing) state.text.toString() else null }
             .drop(1).collect { code ->
                 if (code != null && code.length == length && code.all { it in '0'..'9' }) latest(code)
             }

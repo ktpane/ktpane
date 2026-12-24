@@ -289,9 +289,6 @@ private fun RailItem(icon: ImageVector, label: String, wide: Boolean,
 }
 
 @Composable
-internal fun FeedLine() = Spacer(Modifier.fillMaxWidth().height(1.dp).background(LocalPaneColors.current.line))
-
-@Composable
 private fun FeedPanel(content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxSize().padding(end = 8.dp).clip(panelShape)
         .background(LocalPaneColors.current.surface), content = content)
@@ -313,7 +310,7 @@ private fun RelayInbox(state: FeedState) = FeedPanel {
         }
         PaneIconButton(PaneIcons.Filter, "中继与身份") { relay.settings = true }
     }
-    FeedLine()
+    PaneSeparator()
     if (relay.error.isNotBlank()) PaneText(relay.error, Modifier.padding(10.dp), color = c.danger)
     if (relay.pending.isNotEmpty() || relay.delivery != null || relay.role != "writer") {
         val status = when {
@@ -334,8 +331,8 @@ private fun RelayInbox(state: FeedState) = FeedPanel {
         // prepend. Otherwise the last root is clamped against the bottom.
         val viewport = maxHeight
         val roots = relay.roots
-        if (roots.isEmpty()) PaneText(if (relay.busy) "正在读取签名事件…" else "还没有可用的讨论",
-            Modifier.align(Alignment.Center), c.muted)
+        if (roots.isEmpty()) PaneEmpty(if (relay.busy) "正在读取签名事件…" else "还没有可用的讨论",
+            modifier = Modifier.align(Alignment.Center), variant = PaneEmptyStyle.Plain)
         else PaneList(roots, { it.id }, Modifier.fillMaxSize(), 0.dp, relay.timeline) { root ->
             if (root.id != RELAY_ROOT) FeedCard(state, root, "feed")
             else Column(Modifier.fillMaxWidth().heightIn(min = viewport).padding(14.dp),
@@ -354,7 +351,7 @@ private fun RelayInbox(state: FeedState) = FeedPanel {
                     PaneButton("回复", Modifier.weight(1f)) { state.edit(root) }
                     BookmarkAction(state, root)
                 }
-                FeedLine()
+                PaneSeparator()
                 PaneText("最新收件", weight = FontWeight.SemiBold)
                 replies.takeLast(4).asReversed().forEach { row ->
                     val parent = relay.entries.find { it.id == row.parentId && state.listed(it) }
@@ -454,17 +451,16 @@ private fun RelayListPage(state: FeedState) = FeedPanel {
         relay.followingView = it
         list.requestScrollToItem(0)
     }
-    FeedLine()
+    PaneSeparator()
     if (relay.error.isNotEmpty()) PaneText(relay.error, Modifier.padding(12.dp), color = c.danger)
     if (rows.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            PaneText(when {
-                relay.busy -> "正在读取$title…"
-                ids.isNotEmpty() -> if (following) "暂无可见的关注动态" else "暂无可见的收藏"
-                relay.statuses.none { it == "online" } -> "等待中继连接"
-                following -> "还没有关注任何人"
-                else -> "暂无收藏"
-            }, color = c.muted)
+        PaneEmpty(title = when {
+            relay.busy -> "正在读取$title…"
+            ids.isNotEmpty() -> if (following) "暂无可见的关注动态" else "暂无可见的收藏"
+            relay.statuses.none { it == "online" } -> "等待中继连接"
+            following -> "还没有关注任何人"
+            else -> "暂无收藏"
+        }, modifier = Modifier.fillMaxWidth(), variant = PaneEmptyStyle.Plain) {
             if (following) PaneButton("探索本机动态", style = PaneButtonStyle.Quiet) {
                 relay.page = RelayPage.Inbox
             }
@@ -490,44 +486,30 @@ private fun FeedTimeline(state: FeedState) = FeedPanel {
     LaunchedEffect(query, state.tab) {
         if (query.isNotBlank()) state.timeline.scrollToItem(0)
     }
-    Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        BasicTextField(state = state.search,
-            modifier = Modifier.weight(1f).clip(CircleShape).background(c.canvas)
-                .semantics { contentDescription = "搜索动态" }.padding(horizontal = 12.dp, vertical = 8.dp),
-            textStyle = LocalTextStyle.current.copy(color = c.ink),
-            lineLimits = TextFieldLineLimits.SingleLine, cursorBrush = SolidColor(c.accent),
-            decorator = { field ->
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PaneIcon(PaneIcons.Search, size = 17.dp, tint = c.muted)
-                    Box(Modifier.weight(1f)) {
-                        if (query.isEmpty()) PaneText("搜索作者、关键词或标签", color = c.muted, maxLines = 1)
-                        field()
-                    }
-                }
-            })
-        if (query.isNotEmpty()) PaneIconButton(PaneIcons.Close, "清空搜索") { state.search.edit { replace(0, length, "") } }
-        PaneIconButton(PaneIcons.Refresh, "接收 12 条动态") { scope.launch { state.queue(12) } }
-        PaneIconButton(FeedGlyph.flag, "接收 100 条动态") { scope.launch { state.queue(100) } }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 6.dp)) {
+        PaneSearchField(state = state.search, modifier = Modifier.weight(1f),
+            placeholder = "搜索作者、关键词或标签", clearLabel = "清空搜索", label = "搜索动态",
+            pill = true, iconClear = true, leadingIcon = true, trailing = {
+            PaneIconButton(PaneIcons.Refresh, "接收 12 条动态") { scope.launch { state.queue(12) } }
+            PaneIconButton(FeedGlyph.flag, "接收 100 条动态") { scope.launch { state.queue(100) } }
+        })
     }
-    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically) {
-        tabs.forEachIndexed { i, label ->
-            val active = i == state.tab
-            Column(Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Tab) {
-                state.tab = i
-                scope.launch { state.timeline.scrollToItem(0) }
-            }.padding(horizontal = 11.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        PaneTabs(tabs, state.tab, Modifier.weight(1f, fill = false), content = { label, active ->
+            Column(Modifier.padding(horizontal = 11.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 PaneText(label, Modifier.padding(vertical = 9.dp), if (active) c.ink else c.muted, 15.sp, FontWeight.SemiBold)
                 Spacer(Modifier.width(30.dp).height(3.dp).background(if (active) c.accent else Color.Transparent, CircleShape))
             }
+        }) { i ->
+            state.tab = i
+            scope.launch { state.timeline.scrollToItem(0) }
         }
-        Spacer(Modifier.weight(1f))
         PaneText("${data.size} 条", Modifier.padding(end = 6.dp), c.muted, 12.sp, maxLines = 1)
     }
-    FeedLine()
+    PaneSeparator()
     Box(Modifier.fillMaxSize()) {
-        if (data.isEmpty()) PaneText("没有匹配的动态", Modifier.align(Alignment.Center), c.muted)
+        if (data.isEmpty()) PaneEmpty("没有匹配的动态", modifier = Modifier.align(Alignment.Center), variant = PaneEmptyStyle.Plain)
         else PaneList(data, { it.id }, Modifier.fillMaxSize(), 0.dp, state.timeline) { post ->
             FeedCard(state, post, "feed")
         }
@@ -593,7 +575,7 @@ private fun FeedDetail(state: FeedState, pages: FeedMediaPages) = FeedPanel {
             size = 17.sp, weight = FontWeight.Bold)
         if (profile == null && selected != null) PaneIconButton(FeedGlyph.reply, "回复当前笔记") { state.edit(selected) }
     }
-    FeedLine()
+    PaneSeparator()
     key(profile, selected?.id) {
         // Pushing a new detail slides it in. Returning to the same discussion
         // restores its hit targets in place, even on the very first frame.
@@ -643,7 +625,7 @@ private fun FeedThread(state: FeedState, post: Entry) {
                     Spacer(Modifier.width(112.dp).height(24.dp).background(c.line, CircleShape))
                 }
             }
-            FeedLine()
+            PaneSeparator()
         }
     }
 }
@@ -667,7 +649,7 @@ private fun FeedProfile(state: FeedState, writer: Int) {
                 view = it
                 list.requestScrollToItem(0)
             }
-            FeedLine()
+            PaneSeparator()
         }
         if (entries.isEmpty()) item("empty") {
             PaneText(if (view == NoteView.Mutual) "你们还没有互动" else "暂无动态", Modifier.padding(16.dp), color = LocalPaneColors.current.muted)
@@ -793,7 +775,7 @@ private fun FeedCard(state: FeedState, post: Entry, group: String) {
             if (canOpen) FeedAction(PaneIcons.ArrowUpRight, "查看讨论 ${post.id}") { state.openFeedItem(post) }
         }
     }
-    FeedLine()
+    PaneSeparator()
 }
 
 @Composable
@@ -804,12 +786,9 @@ private fun FeedAction(icon: ImageVector, label: String, text: String = "", acti
     val hover by source.collectIsHoveredAsState()
     val focus by source.collectIsFocusedAsState()
     val color = if (active || hover || focus) c.accent else c.muted
-    val shape = RoundedCornerShape(9.dp)
-    Row(modifier.height(32.dp).clip(shape).pointerHoverIcon(PointerIcon.Hand)
-        .background(if (hover || focus) c.tint else Color.Transparent)
-        .semantics { contentDescription = label; if (active) selected = true }
-        .clickable(source, null, role = Role.Button, onClick = onClick).padding(horizontal = 8.dp),
-        verticalAlignment = Alignment.CenterVertically) {
+    PaneButton(label = label, selected = active, modifier = modifier, style = PaneButtonStyle.Quiet,
+        minHeight = 32.dp, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+        shape = RoundedCornerShape(9.dp), interactionSource = source, onClick = onClick) {
         PaneIcon(icon, size = 18.dp, tint = color)
         if (text.isNotBlank()) PaneText(text, Modifier.padding(start = 7.dp), color, 12.sp)
     }

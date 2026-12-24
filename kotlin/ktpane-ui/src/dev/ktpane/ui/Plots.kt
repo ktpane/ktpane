@@ -259,24 +259,24 @@ private class GraphicSpec(
     }
 
     fun step(index: Int, key: Key): Int? {
+        if (items.isEmpty()) return null
+        if (kind != GraphicKind.Heatmap) return linearIndexStep(index, key, items.lastIndex)
+        if (key != Key.MoveHome && key != Key.MoveEnd && key != Key.DirectionDown &&
+            key != Key.DirectionRight && key != Key.DirectionUp && key != Key.DirectionLeft) return null
         if (key == Key.MoveHome) return 0
         if (key == Key.MoveEnd) return items.lastIndex
         val forward = key == Key.DirectionDown || key == Key.DirectionRight
-        if (!forward && key != Key.DirectionUp && key != Key.DirectionLeft) return null
         val delta = if (forward) 1 else -1
-        if (kind == GraphicKind.Heatmap) {
-            val item = items[index]
-            val vertical = key == Key.DirectionUp || key == Key.DirectionDown
-            val sequence = if (vertical) rows else columns
-            var next = sequence.indexOf(if (vertical) item.row else item.name) + delta
-            while (next in sequence.indices) {
-                val address = if (vertical) sequence[next] to item.name else item.row to sequence[next]
-                cellIndex[address]?.let { return it }
-                next += delta
-            }
-            return index
+        val item = items[index.coerceIn(items.indices)]
+        val vertical = key == Key.DirectionUp || key == Key.DirectionDown
+        val sequence = if (vertical) rows else columns
+        var next = sequence.indexOf(if (vertical) item.row else item.name) + delta
+        while (next in sequence.indices) {
+            val address = if (vertical) sequence[next] to item.name else item.row to sequence[next]
+            cellIndex[address]?.let { return it }
+            next += delta
         }
-        return (index + delta).coerceIn(items.indices)
+        return index.coerceIn(items.indices)
     }
 }
 
@@ -356,14 +356,7 @@ internal fun PlotContent(
         val canRead = !loading && failure == null && count > 0
         val scroll = if (constraints.hasBoundedHeight) Modifier.verticalScroll(rememberScrollState()) else Modifier
         Column(Modifier.fillMaxWidth().then(scroll), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(Modifier.fillMaxWidth().heightIn(min = LocalPaneMetrics.current.controlHeight),
-                verticalAlignment = Alignment.CenterVertically) {
-                PaneText(name, Modifier.weight(1f), weight = FontWeight.SemiBold)
-                if (!tableOnly && message == null) {
-                    PaneButton(if (expanded) t("收起表格", "Hide data") else t("数据表", "View data"),
-                        style = PaneButtonStyle.Quiet) { expanded = !expanded }
-                }
-            }
+            PlotShellHeader(name, !tableOnly && message == null, expanded, english) { expanded = !expanded }
             if (message != null) {
                 PlotMessage(message, failure != null && !loading, plotHeight, tableOnly)
             } else if (!tableOnly) {
@@ -383,14 +376,7 @@ internal fun PlotContent(
             PlotTable(canRead && (tableOnly || expanded || message != null)) {
                 if (!canRead) return@PlotTable
                 (0 until count).forEach { i ->
-                    val source = remember(i) { MutableInteractionSource() }
-                    Row(Modifier.fillMaxWidth().controlFrame(source, selected = i == active)
-                        .clickable(source, null, role = Role.Button) { choose(i) }.padding(8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        PaneText((if (i == active) "› " else "") + label(i), Modifier.weight(1f), size = 13.sp)
-                        PaneText(read(i), Modifier.widthIn(max = width * .59f), size = 13.sp,
-                            weight = if (i == active) FontWeight.Bold else FontWeight.Normal)
-                    }
+                    PlotTableRow(label(i), read(i), i == active, width * .59f) { choose(i) }
                 }
             }
         }
@@ -488,15 +474,17 @@ private fun GraphicCanvas(
             createLayout(bounds.maxWidth.toFloat(), bounds.maxHeight.toFloat(), dp)
         }
         Canvas(Modifier.fillMaxSize()
-            .then(if (focused) Modifier.border(2.dp, colors.accent, RoundedCornerShape(6.dp)) else Modifier)
+            .focusRing(focused, colors.accent, RoundedCornerShape(6.dp))
             .semantics {
                 contentDescription = description
                 stateDescription = value
-                progressBarRangeInfo = ProgressBarRangeInfo(active.toFloat(), 0f..(count - 1).toFloat())
-                setProgress { select(it.roundToInt().coerceIn(0 until count)); true }
+                if (count > 0) {
+                    progressBarRangeInfo = ProgressBarRangeInfo(active.toFloat(), 0f..(count - 1).toFloat())
+                    setProgress { select(it.roundToInt().coerceIn(0, count - 1)); true }
+                }
             }.focusRequester(focus).onFocusChanged { focused = it.isFocused }
             .onPreviewKeyEvent { e ->
-                if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                if (!e.isPaneKeyDown() || count == 0) return@onPreviewKeyEvent false
                 val next = step(active, e.key) ?: return@onPreviewKeyEvent false
                 select(next)
                 true

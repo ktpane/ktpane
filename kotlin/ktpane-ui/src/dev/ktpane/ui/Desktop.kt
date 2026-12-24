@@ -15,6 +15,8 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.graphics.vector.PathBuilder
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
@@ -141,6 +143,19 @@ object PaneIcons {
             arcTo(7f, 7f, 0f, true, true, 17f, 10f)
             moveTo(15f, 15f)
             lineTo(21f, 21f)
+        }
+    }
+    val Smile by lazy {
+        symbol("Smile") {
+            moveTo(21f, 12f)
+            arcTo(9f, 9f, 0f, true, true, 3f, 12f)
+            arcTo(9f, 9f, 0f, true, true, 21f, 12f)
+            moveTo(9f, 9.5f)
+            lineTo(9f, 9.6f)
+            moveTo(15f, 9.5f)
+            lineTo(15f, 9.6f)
+            moveTo(8.5f, 14f)
+            curveTo(10f, 16.5f, 14f, 16.5f, 15.5f, 14f)
         }
     }
     val Refresh by lazy {
@@ -401,6 +416,7 @@ private fun IconControl(
     }
     PaneTooltip(status) {
         Box(modifier.size(dimension).controlFrame(source, enabled = available || busy)
+            .pointerHoverIcon(if (available) PointerIcon.Hand else PointerIcon.Default)
             .alpha(1f - .24f * push)
             .semantics {
                 contentDescription = label

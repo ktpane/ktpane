@@ -315,20 +315,40 @@ fun PaneAlert(
     }
 }
 
+enum class PaneEmptyStyle { Card, Plain, Inline }
+
 @Composable
 fun PaneEmpty(
     title: String,
     description: String = "",
     modifier: Modifier = Modifier,
     action: @Composable () -> Unit = {},
+) = PaneEmpty(title, description, modifier, PaneEmptyStyle.Card, action)
+
+/** Empty, loading and failure surfaces. [PaneEmptyStyle.Plain] drops the card border; Inline aligns left. */
+@Composable
+fun PaneEmpty(
+    title: String,
+    description: String = "",
+    modifier: Modifier = Modifier,
+    variant: PaneEmptyStyle,
+    action: @Composable () -> Unit = {},
 ) {
     val metrics = LocalPaneMetrics.current
     val colors = LocalPaneColors.current
-    Column(modifier.fillMaxWidth().border(1.dp, colors.line, RoundedCornerShape(metrics.radius))
-        .padding(metrics.inset), horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(metrics.gap)) {
-        PaneText(title, weight = FontWeight.SemiBold)
-        if (description.isNotBlank()) PaneText(description, color = colors.muted)
+    val surface = when (variant) {
+        PaneEmptyStyle.Card -> Modifier.border(1.dp, colors.line, RoundedCornerShape(metrics.radius))
+            .padding(metrics.inset)
+        PaneEmptyStyle.Plain -> Modifier.padding(vertical = metrics.gap + 4.dp, horizontal = metrics.gap)
+        PaneEmptyStyle.Inline -> Modifier.padding(vertical = metrics.gap / 2, horizontal = metrics.gap)
+    }
+    Column(modifier.fillMaxWidth().then(surface),
+        horizontalAlignment = if (variant == PaneEmptyStyle.Inline) Alignment.Start else Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(if (variant == PaneEmptyStyle.Inline) metrics.gap / 2 else metrics.gap)) {
+        PaneText(title, weight = FontWeight.SemiBold,
+            color = if (variant == PaneEmptyStyle.Inline) colors.muted else colors.ink)
+        if (description.isNotBlank()) PaneText(description, color = colors.muted,
+            size = if (variant == PaneEmptyStyle.Inline) metrics.caption else metrics.body)
         action()
     }
 }

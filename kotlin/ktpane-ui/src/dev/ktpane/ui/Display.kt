@@ -96,7 +96,7 @@ fun PaneCodeBlock(
             PaneText(language, Modifier.weight(1f), weight = FontWeight.Medium, maxLines = 1)
             PaneButton(if (result == true) copiedLabel else copyLabel,
                 enabled = code.isNotEmpty(), style = PaneButtonStyle.Secondary) {
-                writeClipboardText(code) { result = it }
+                writePaneClipboard(code) { result = it }
             }
         }
         if (result == false) {
@@ -118,7 +118,13 @@ fun PaneCodeBlock(
     }
 }
 
-internal fun writeClipboardText(text: String, done: (Boolean) -> Unit): Unit = js("""
+/**
+ * Write plain text to the browser clipboard on an explicit user action and report
+ * the real outcome. Never touches host IPC or requests extra permissions; on
+ * rejection the caller keeps the source selectable and shows a failure notice.
+ * Host-native clipboard stays on KtPane.clipboard with its own SDK result type.
+ */
+fun writePaneClipboard(text: String, done: (Boolean) -> Unit): Unit = js("""
     (() => {
         try {
             navigator.clipboard.writeText(text).then(() => done(true), () => done(false))

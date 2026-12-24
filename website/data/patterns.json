@@ -20,7 +20,9 @@
       "labels": "按显示顺序排列的标签文本，至少提供一项。",
       "selected": "当前选中的下标，从 0 开始，必须在标签列表范围内。",
       "modifier": "作用于标签行。空间不足时可以横向滚动。",
-      "onSelect": "点击标签或按左右方向键时传入目标下标，由调用方更新选中状态。"
+      "activation": "PaneTabActivation.Automatic 在方向键成功移焦后选择，Manual 仅移动焦点，按 Enter 或空格确认。",
+      "content": "自定义标签内容，接收文字和选中状态。请保留可读标签，由外层管理点击、焦点和角色。",
+      "onSelect": "传入目标下标，由调用方更新状态。点击当前项仍可重选，Home 或 End 停在原项不重复提交。"
     },
     "related": [
       "PaneRadioGroup",
@@ -79,7 +81,11 @@
       "selected": "是否使用选中样式，由外层决定单选或多选。",
       "modifier": "作用于整行，默认填满可用宽度。",
       "description": "可选的第二行说明，传入 null 时仅显示标题。",
-      "onClick": "用户激活条目时执行，用于更新选中项或打开详情。"
+      "onClick": "用户激活条目时执行，用于更新选中项或打开详情。",
+      "enabled": "是否启用该行选择交互；为 false 时拦截点击与焦点激活并呈现禁用态。",
+      "leading": "行首内容插槽（如头像或图标），会被 clearAndSetSemantics 清除子语义，不污染行可读名称。",
+      "trailing": "行尾操作插槽，位于行选择目标之外：内部按钮保留自身角色与标签，点击不会触发行 onClick。",
+      "contentDescription": "可选的行无障碍名称覆盖；传入时合并子语义并以该文本作为行的可访问名称。"
     },
     "related": [
       "PaneList",

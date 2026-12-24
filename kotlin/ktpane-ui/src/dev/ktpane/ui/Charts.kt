@@ -107,7 +107,7 @@ private enum class ChartKind(val zh: String, val en: String) {
     Bar("柱状图", "Bar chart"), Donut("环形图", "Donut chart")
 }
 
-private fun number(value: Double) = if (value == 0.0) "0" else value.toString().removeSuffix(".0")
+private fun number(value: Double) = plotNumber(value)
 
 // Interpolated ticks can expose floating-point noise (e.g. 3.6 and 8.2).
 // Keep the full source values for the readout, table and domain endpoints.
@@ -117,12 +117,41 @@ internal fun plotMidpoint(low: Double, high: Double): Double {
     return if (rounded > low && rounded < high) rounded else mid
 }
 
-private fun percentage(value: Double, total: Double): String {
-    val tenths = (value / total * 1000).roundToInt()
-    return when {
-        tenths == 0 && value > 0.0 -> "<0.1%"
-        tenths == 1000 && value < total -> ">99.9%"
-        else -> number(tenths / 10.0) + "%"
+private fun percentage(value: Double, total: Double): String = plotShare(value, total)
+
+internal fun linearIndexStep(index: Int, key: Key, lastIndex: Int): Int? {
+    if (lastIndex < 0) return null
+    val base = index.coerceIn(0, lastIndex)
+    return when (key) {
+        Key.DirectionLeft, Key.DirectionUp -> (base - 1).coerceAtLeast(0)
+        Key.DirectionRight, Key.DirectionDown -> (base + 1).coerceAtMost(lastIndex)
+        Key.MoveHome -> 0
+        Key.MoveEnd -> lastIndex
+        else -> null
+    }
+}
+
+@Composable
+internal fun PlotShellHeader(name: String, canToggle: Boolean, expanded: Boolean, english: Boolean, onToggle: () -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = LocalPaneMetrics.current.controlHeight),
+        verticalAlignment = Alignment.CenterVertically) {
+        PaneText(name, Modifier.weight(1f), weight = FontWeight.SemiBold)
+        if (canToggle) {
+            PaneButton(if (expanded) (if (english) "Hide data" else "收起表格") else (if (english) "View data" else "数据表"),
+                style = PaneButtonStyle.Quiet, onClick = onToggle)
+        }
+    }
+}
+
+@Composable
+internal fun PlotTableRow(label: String, value: String, active: Boolean, valueMaxWidth: Dp, onClick: () -> Unit) {
+    val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    Row(Modifier.fillMaxWidth().controlFrame(source, selected = active)
+        .clickable(source, indication = null, role = Role.Button, onClick = onClick).padding(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        PaneText((if (active) "› " else "") + label, Modifier.weight(1f), size = 13.sp)
+        PaneText(value, Modifier.widthIn(max = valueMaxWidth), size = 13.sp,
+            weight = if (active) FontWeight.Bold else FontWeight.Normal)
     }
 }
 
@@ -264,14 +293,7 @@ private fun Chart(
         val showTable = hasRows && (expanded || tableOnly || message != null)
         val scroll = if (constraints.hasBoundedHeight) Modifier.verticalScroll(rememberScrollState()) else Modifier
         Column(Modifier.fillMaxWidth().then(scroll), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(Modifier.fillMaxWidth().heightIn(min = LocalPaneMetrics.current.controlHeight),
-                verticalAlignment = Alignment.CenterVertically) {
-                PaneText(name, Modifier.weight(1f), weight = FontWeight.SemiBold)
-                if (hasRows && !tableOnly && message == null) {
-                    PaneButton(if (expanded) t("收起表格", "Hide data") else t("数据表", "View data"),
-                        style = PaneButtonStyle.Quiet) { expanded = !expanded }
-                }
-            }
+            PlotShellHeader(name, hasRows && !tableOnly && message == null, expanded, english) { expanded = !expanded }
             if (message != null) {
                 PlotMessage(message, failure != null && !loading, plotHeight, tableOnly)
             } else if (!tableOnly && active != null) {
@@ -309,14 +331,7 @@ private fun Chart(
             PlotTable(showTable) {
                 if (!hasRows) return@PlotTable
                 visible.forEach { i ->
-                    val source = remember(i) { androidx.compose.foundation.interaction.MutableInteractionSource() }
-                    Row(Modifier.fillMaxWidth().controlFrame(source, selected = i == active)
-                        .clickable(source, indication = null, role = Role.Button) { select(i) }.padding(8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        PaneText((if (i == active) "› " else "") + label(i), Modifier.weight(1f), size = 13.sp)
-                        PaneText(value(i), Modifier.widthIn(max = valueWidth), size = 13.sp,
-                            weight = if (i == active) FontWeight.Bold else FontWeight.Normal)
-                    }
+                    PlotTableRow(label(i), value(i), i == active, valueWidth) { select(i) }
                 }
             }
         }
@@ -421,25 +436,22 @@ private fun ChartCanvas(
     val current by rememberUpdatedState(active)
     val dp = LocalDensity.current.density
     val index = plot.visible.indexOf(active)
-    fun move(to: Int) = select(plot.visible[to.coerceIn(plot.visible.indices)])
+    fun move(to: Int) { if (plot.visible.isNotEmpty()) select(plot.visible[to.coerceIn(plot.visible.indices)]) }
     Canvas(Modifier.fillMaxWidth().height(height.coerceAtLeast(112.dp))
-        .then(if (focused) Modifier.border(2.dp, colors.accent, RoundedCornerShape(6.dp)) else Modifier)
+        .focusRing(focused, colors.accent, RoundedCornerShape(6.dp))
         .semantics {
             contentDescription = description
             stateDescription = readout
-            progressBarRangeInfo = ProgressBarRangeInfo(index.toFloat(), 0f..plot.visible.lastIndex.toFloat())
-            setProgress { move(it.roundToInt()); true }
+            if (index >= 0 && plot.visible.isNotEmpty()) {
+                progressBarRangeInfo = ProgressBarRangeInfo(index.toFloat(), 0f..plot.visible.lastIndex.toFloat())
+                setProgress { move(it.roundToInt()); true }
+            }
         }
         .focusRequester(focus).onFocusChanged { focused = it.isFocused }
         .onPreviewKeyEvent { e ->
-            if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-            when (e.key) {
-                Key.DirectionLeft, Key.DirectionUp -> move(index - 1)
-                Key.DirectionRight, Key.DirectionDown -> move(index + 1)
-                Key.MoveHome -> move(0)
-                Key.MoveEnd -> move(plot.visible.lastIndex)
-                else -> return@onPreviewKeyEvent false
-            }
+            if (!e.isPaneKeyDown() || plot.visible.isEmpty()) return@onPreviewKeyEvent false
+            val next = linearIndexStep(index, e.key, plot.visible.lastIndex) ?: return@onPreviewKeyEvent false
+            move(next)
             true
         }.focusable()
         .pointerHoverIcon(PointerIcon.Hand)

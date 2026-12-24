@@ -72,24 +72,13 @@ internal fun ChatAction(
     onClick: () -> Unit
 ) {
     val source = remember { MutableInteractionSource() }
-    val focused by source.collectIsFocusedAsState()
     val hover by source.collectIsHoveredAsState()
     val colors = chatColors
-    val target = when {
-        selected -> colors.tint
-        hover || focused -> colors.muted.copy(alpha = .12f)
-        else -> Color.Transparent
-    }
-    val fill = if (paneReduceMotion()) target else animateColorAsState(target, tween(PaneMotion.Hover)).value
-    val shape = RoundedCornerShape(8.dp)
     val ink = if (selected) colors.accent else if (small && !hover) colors.muted else colors.ink
-    Row(
-        modifier.heightIn(min = if (small) 30.dp else 36.dp).clip(shape).background(fill)
-            .then(if (focused) Modifier.border(1.dp, colors.accent, shape) else Modifier)
-            .pointerHoverIcon(PointerIcon.Hand).clickable(source, null, role = Role.Button, onClick = onClick)
-            .padding(horizontal = if (small) 7.dp else 10.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
+    PaneButton(label = label, selected = selected, modifier = modifier, style = PaneButtonStyle.Quiet,
+        minHeight = if (small) 30.dp else 36.dp, minWidth = 28.dp,
+        contentPadding = PaddingValues(horizontal = if (small) 7.dp else 10.dp, vertical = 3.dp),
+        shape = RoundedCornerShape(8.dp), interactionSource = source, onClick = onClick) {
         if (icon != null) PaneIcon(icon, size = if (small) 14.dp else 17.dp, tint = ink)
         PaneText(label, color = ink, size = if (small) 12.sp else 14.sp, maxLines = 1)
     }
@@ -233,22 +222,17 @@ fun ChatPage() {
                     }
                     Row(Modifier.fillMaxWidth().height(36.dp).padding(horizontal = 10.dp),
                         verticalAlignment = Alignment.CenterVertically) {
-                        listOf("对话", "轨迹").forEachIndexed { i, name ->
-                            val active = c.trajectory == (i == 1)
-                            val tabEvents = remember { MutableInteractionSource() }
-                            val tabFocused by tabEvents.collectIsFocusedAsState()
-                            Column(Modifier.width(50.dp).fillMaxHeight().pointerHoverIcon(PointerIcon.Hand)
-                                .then(if (tabFocused) Modifier.border(1.dp, chatColors.accent, RoundedCornerShape(6.dp)) else Modifier)
-                                .clickable(tabEvents, null, role = Role.Tab) {
-                                    if (i == 1) c.inspect() else c.trajectory = false
-                                    if (c.trajectory && c.currentTool == null && wide)
-                                        c.currentTool = c.messages.lastOrNull()?.tools?.firstOrNull()?.id
-                                }.semantics { selected = active }, horizontalAlignment = Alignment.CenterHorizontally) {
+                        PaneTabs(listOf("对话", "轨迹"), if (c.trajectory) 1 else 0, content = { name, active ->
+                            Column(Modifier.width(50.dp).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
                                 Box(Modifier.weight(1f), Alignment.Center) {
                                     PaneText(name, color = if (active) chatColors.accent else chatColors.muted, size = 13.sp)
                                 }
                                 Spacer(Modifier.width(26.dp).height(2.dp).background(if (active) chatColors.accent else Color.Transparent))
                             }
+                        }) { i ->
+                            if (i == 1) c.inspect() else c.trajectory = false
+                            if (c.trajectory && c.currentTool == null && wide)
+                                c.currentTool = c.messages.lastOrNull()?.tools?.firstOrNull()?.id
                         }
                         Spacer(Modifier.weight(1f))
                         if (hasHarnessBridge()) {

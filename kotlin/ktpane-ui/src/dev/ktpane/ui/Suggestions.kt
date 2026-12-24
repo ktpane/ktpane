@@ -578,10 +578,7 @@ fun PaneComposer(
     fun choose(choice: PaneSuggestion) {
         if (active == null || state.isComposing() || state.trigger(sources, references.items) != active) return
         references.sync(state.text.toString())
-        state.edit {
-            replace(active.start, active.end, choice.insert)
-            selection = TextRange(active.start + choice.insert.length)
-        }
+        state.applyReplacement(active.start, active.end, choice.insert)
         references.picked(state.text.toString(), active.start, active.end, choice)
         dismissed = state.trigger(sources, references.items)
         focus.requestFocus()

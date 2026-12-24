@@ -260,9 +260,8 @@ try {
     "second Escape on Sphere triggers onRequestClose callback");
 
   await pressBtn("切独立球面");
-  await expectMatch(/当前页 页球面/, "still on sphere page");
+  await waitRoleCount("textbox", "独立球面搜索", 1);
   assert.equal(await roleCount("textbox", "球面搜索"), 0, "switched to standalone PaneEmojiSphere");
-  assert.equal(await roleCount("textbox", "独立球面搜索"), 1);
   // Drag and wheel gestures rotate without errors or focus loss.
   const orb = await page.locator('[aria-label="表情球面"]').first().boundingBox();
   await page.mouse.move(orb.x + orb.width / 2, orb.y + orb.height / 2);

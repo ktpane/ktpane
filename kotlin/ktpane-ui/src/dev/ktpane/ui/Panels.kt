@@ -42,7 +42,7 @@ fun PaneDrawer(
     require(width > 0.dp && width.value.isFinite())
     val progress = overlayProgress(open, returnFocus) ?: return
     val close = remember { FocusRequester() }
-    val dismiss = { if (open) onDismissRequest() }
+    val dismiss = rememberModalDismiss(open, onDismissRequest)
     Dialog(dismiss, properties = panelDialogProperties()) {
         val colors = LocalPaneColors.current
         val metrics = LocalPaneMetrics.current
@@ -52,18 +52,10 @@ fun PaneDrawer(
         val corner = metrics.radius + 6.dp
         val shape = if (end) RoundedCornerShape(topStart = corner, bottomStart = corner)
             else RoundedCornerShape(topEnd = corner, bottomEnd = corner)
-        BoxWithConstraints(Modifier.fillMaxSize().overlayInput(open)
-            .drawBehind { drawRect(Color.Black.copy(alpha = .36f * progress.value)) }
-            .onKeyEvent {
-                if (it.type == KeyEventType.KeyDown && it.key == Key.Escape) {
-                    dismiss()
-                    true
-                } else false
-            }) {
+        BoxWithConstraints(Modifier.fillMaxSize().modalScrim(progress, open).modalEscape(dismiss)) {
             val panelWidth = minOf(width, maxWidth - minOf(24.dp, maxWidth * .1f))
             Row(Modifier.fillMaxSize()) {
-                val outside = Modifier.weight(1f).fillMaxHeight().clearAndSetSemantics {}
-                    .focusProperties { canFocus = false }.clickable(onClick = dismiss)
+                val outside = Modifier.weight(1f).fillMaxHeight().outsideModalDismiss(dismiss)
                 if (end) Spacer(outside)
                 Column(Modifier.width(panelWidth).fillMaxHeight()
                     .graphicsLayer { translationX = sign * (size.width + 16.dp.toPx()) * (1f - progress.value) }

@@ -209,7 +209,12 @@
       "placeholder": "搜索词为空时的提示文字。",
       "clearLabel": "清除输入内容的按钮文字。",
       "enabled": "是否允许输入和清除。",
-      "onSearch": "组词结束后按回车时调用，参数为移除首尾空格后的搜索词。"
+      "onSearch": "组词结束后按回车时调用，参数为移除首尾空格后的搜索词。",
+      "label": "搜索输入框的无障碍标签（contentDescription），默认与 placeholder 相同。",
+      "pill": "是否使用胶囊圆角外观（CircleShape）；默认同时开启前导搜索图标。",
+      "iconClear": "为 true 且文本非空时以关闭图标按钮代替文字清空按钮；组词期间禁用，点击清空后恢复焦点。",
+      "leadingIcon": "是否在输入区左侧显示搜索图标，默认随 pill 开关。",
+      "trailing": "清空按钮右侧的尾随内容插槽（RowScope），可放筛选或附加操作。"
     },
     "related": [
       "PaneTextField",

@@ -78,7 +78,7 @@ fun PaneForm(
         var saved by remember { mutableStateOf<List<String>?>(null) }
         fun values() = inputs.map { it.text.toString() }
         val current = values()
-        val composing = inputs.any { it.composition != null }
+        val composing = inputs.any { it.isPaneComposing }
         val revision = remember(current, composing) { Any() }
         val latest by rememberUpdatedState(revision)
         // Invalidate only validation. A save already in flight must finish exactly once.
@@ -101,7 +101,7 @@ fun PaneForm(
         }
         Column(modifier, verticalArrangement = Arrangement.spacedBy(LocalPaneMetrics.current.gap)) {
             fields.forEachIndexed { i, field ->
-                val message = if (field.state.composition != null) null
+                val message = if (field.state.isPaneComposing) null
                     else errors[i] ?: if (i in visited) localError(i) else null
                 PaneFormField(field.label, field.state, Modifier.fillMaxWidth()
                     .focusRequester(targets[i]).onFocusChanged {
@@ -117,7 +117,7 @@ fun PaneForm(
             val changed = current != (saved ?: previous)
             PaneButton(if (busy) busyLabel else submitLabel + if (changed) " •" else "",
                 enabled = !composing && !busy && current != saved) {
-                if (active != null || inputs.any { it.composition != null } || current != values()) return@PaneButton
+                if (active != null || inputs.any { it.isPaneComposing } || current != values()) return@PaneButton
                 fields.indices.forEach { if (it !in visited) visited += it }
                 val first = fields.indices.firstOrNull { localError(it) != null }
                 if (first != null) {
@@ -129,7 +129,7 @@ fun PaneForm(
                     try {
                         val issues = check(current).filter { it.key in fields.indices && it.value.isNotBlank() }
                         if (active !== coroutineContext[Job] || latest !== revision ||
-                            values() != current || inputs.any { it.composition != null }) return@launch
+                            values() != current || inputs.any { it.isPaneComposing }) return@launch
                         errors = issues
                         val invalid = issues.keys.minOrNull()
                         if (invalid != null) targets[invalid].requestFocus()

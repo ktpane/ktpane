@@ -270,10 +270,11 @@ fun ResponsiveEditor() {
 | 组件 | 常用方式 |
 | --- | --- |
 | `PaneText` / `PaneCard` / `PaneBadge` | 文本、带内边距的内容区和短状态提示 |
-| `PaneButton` | `style` 可选 `Primary`、`Secondary`、`Quiet` 或 `Danger`。操作期间可设 `enabled = false` |
-| `PaneTextField` / `PaneTextArea` | 单行和多行输入。优先用状态接口。多行可通过 `onCaret` 获得 Compose 排版报告的插入点矩形、行数和选区末端 |
-| `PaneCheckbox` / `PaneSwitch` | 传入 `checked`、`label`，由调用方在 `onCheckedChange` 中保存变化 |
-| `PaneTabs` / `PaneRadioGroup` | 传入非空文字列表、所选下标和 `onSelect`。左右键同时移动焦点和选中项，Home 和 End 跳到首尾。单选组与 `PaneChoiceCards` 共用同心绘制的圆环和内点 |
+| `PaneButton` | `style` 可选 `Primary`（`text` 版默认）、`Secondary`、`Quiet` 或 `Danger`。操作期间可设 `enabled = false`。`text` 版保留 5 参默认重载（`modifier`/`enabled`/`style` 有默认值）并提供 6 参显式来源重载（`modifier`、`enabled`、`style`、`interactionSource` 均无默认值，需显式传入）。另有插槽重载（`label` 与 `selected` 为必填参数，`style` 默认 `Quiet`，`content` 为 `RowScope` 插槽）可放图标与计数，支持 `minHeight`、`minWidth`、`contentPadding`、`shape` 和 `interactionSource` |
+| `PaneTextField` / `PaneTextArea` | 单行和多行输入。优先用状态接口。多行可通过 `onCaret` 获得 Compose 排版报告的插入点矩形、行数和选区末端。单行可传 `error: String? = null`（非 null 时错误色边框，非空白时写入无障碍 `Error` 语义，输入框自身不绘制错误文案，可见文案配 `PaneFormField`）与 `shape: Shape? = null`（`null` 时由 `fieldStyle` 取主题圆角） |
+| `PaneSearchField` | 传入 `state: TextFieldState`，`onSearch` 在非组词回车时传入去首尾空格的词。`pill` 切换胶囊圆角并默认打开 `leadingIcon`；`iconClear` 用文字或关闭图标清空按钮（组词时禁用，清空后恢复焦点）；`label` 单独指定无障碍名称（默认等于 `placeholder`），`trailing` 插槽放附加操作。Esc 先清空再关闭候选，组词确认不触发 `onSearch` |
+| `PaneCheckbox` / `PaneSwitch` | 传入 `checked`、`label`，由调用方在 `onCheckedChange` 中保存变化。可显式传 `interactionSource` 与外框共享状态读取，不传该参数的重载自动创建内部来源 |
+| `PaneTabs` / `PaneRadioGroup` | 传入非空文字列表、所选下标和 `onSelect`。默认左右键成功移焦后选中，Home 和 End 跳到首尾。标签可传 `activation = PaneTabActivation.Manual`，用 Enter 或空格确认。可选 `content` 只绘制文字和选中指示，点击、焦点和角色由外层处理。单选组与 `PaneChoiceCards` 共用同心绘制的圆环和内点 |
 | `PaneContentBlock.Text.linkParagraphs` | 按行拆出正文和最后一个普通链接，保留行内引用位置。调用方决定哪些链接属于普通链接，在选出结果之后检查是否可以联网 |
 | `PaneLinkPreview` | 用 `providerKey` 隔离来源和账号。距窗口 400 dp 内调用挂起的 `load`，返回 `PaneLinkMetadata`。异常回退到域名和路径。图片需提供 `allowedOrigins`。省略 `onOpen` 为只读。禁止预览时移除整个调用。见[双来源示例](../tests/consumer/Links.kt) |
 | `PaneResourceAvatar` | 传稳定的 `identity` 和可读的 `name`。有图时居中裁剪，空值、拒绝访问或解码失败时按身份生成渐变，可替换 `placeholder` 和 `fallback`。需要隐藏时从组合中省略整个调用，传空地址仍会保留头像位置 |
@@ -281,11 +282,12 @@ fun ResponsiveEditor() {
 | `PaneChoiceCards` | `preview = { index -> … }` 在等宽选项内显示示意图和标题。左右键换项，Home 和 End 选择首尾，跳过禁用项。图形只作说明，每张卡只有一个单选目标。原来的纵向说明卡保持上下键操作 |
 | `PaneComposer` | `suggestionLeading = { item -> … }` 可按 `item.source` 和 `item.id` 提供图标或头像。省略整个内容时收回间距，行本身保留键盘选择和确认。见[独立工程](../tests/consumer/Avatars.kt) |
 | `PaneAvatarGroup` | `overlap` 默认为头像直径的四分之一。宽度不足时，更多成员会归入 `+N`。悬停或聚焦头像可展开间距。名单可用 Esc、关闭按钮或外部点击收起，焦点回到 `+N` 后可按 Enter 重开 |
-| `PaneChip` | `onSelectedChange` 控制正文选择，`onRemove` 单独启用移除按钮。焦点在移除按钮时也可按 Delete 或退格键。用 `removeLabel` 指明要移除的内容 |
+| `PaneChip` | `onSelectedChange` 控制正文选择，`onRemove` 单独启用移除按钮。焦点在移除按钮时也可按 Delete 或退格键。用 `removeLabel` 指明要移除的内容。`interactionSource` 只作用于标签主体，移除按钮独立持有自己的交互源 |
 | `PaneSelect` | 短列表下拉选择。保持下标在候选范围内。方向键移动焦点，Enter 确认，Escape 关闭 |
 | `PaneMultiSelect` | 用 `Set<Int>` 保存已选下标。点标签正文保留选项，点右侧关闭图标移除该项。`removeLabel = { "移除 $it" }` 可按选项生成可访问名称 |
 | `PaneInputOTP` | 用一个 `TextFieldState` 管理所有格子的选区、粘贴和退格。默认 6 位，可设 1–12 位。输入时只保留数字 0–9，保留前导零。填满并结束组词后调用 `onComplete` |
-| `PaneListItem` | 受控的可选条目，适用于列表和网格。支持第二行说明 |
+| `PaneListItem` | 受控的可选条目，适用于列表和网格。支持第二行 `description`、`enabled` 开关选择交互、`leading` 前导槽（清除子语义避免污染行名称）、`trailing` 尾随操作槽（在行选择目标之外，内部按钮点击不触发行 `onClick`）以及可选的 `contentDescription` 覆盖行名称 |
+| `PaneEmpty` | 传入 `title`、`description` 与可选 `action`。`variant` 可选 `PaneEmptyStyle.Card`（默认卡片边框）、`Plain`（无边框）或 `Inline`（左对齐紧凑行内间距） |
 | `PaneProgress` | 传入 0 到 1 的比例。未知进度建议展示「处理中」等文字 |
 | `PanePopover` | 用于按钮旁的短表单。提交时调用内容块收到的关闭函数。Esc 关闭后可从原按钮重开。需要保留的草稿放在浮层外 |
 | `PaneToastHost` | 用 `rememberPaneToastState()` 建立状态，在 `Box` 最上层放置提示宿主。调用 `state.show("已完成")` 显示消息 |

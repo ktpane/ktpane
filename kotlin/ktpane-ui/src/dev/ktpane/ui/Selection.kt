@@ -14,45 +14,81 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.input.key.*
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+
+internal data class ControlInteraction(val hovered: Boolean, val focused: Boolean, val pressed: Boolean)
+
+/** Only subscribe to press events for controls that actually draw a pressed state. */
+@Composable
+internal fun InteractionSource.controlInteraction(enabled: Boolean, trackPress: Boolean = true): ControlInteraction {
+    val hover = collectIsHoveredAsState().value
+    val focus = collectIsFocusedAsState().value
+    val press = trackPress && collectIsPressedAsState().value
+    return ControlInteraction(enabled && hover, enabled && focus, enabled && press)
+}
+
+/** Draw-only inner ring: never changes measurement, and stays inside clip(shape). */
+internal fun Modifier.focusRing(
+    focused: Boolean,
+    color: Color,
+    shape: Shape,
+    width: Dp = 2.dp,
+): Modifier {
+    if (!focused || width <= 0.dp) return this
+    return drawWithContent {
+        drawContent()
+        val stroke = width.toPx()
+        val innerWidth = (size.width - stroke).coerceAtLeast(0f)
+        val innerHeight = (size.height - stroke).coerceAtLeast(0f)
+        if (innerWidth > 0f && innerHeight > 0f) {
+            val outline = shape.createOutline(Size(innerWidth, innerHeight), layoutDirection, this)
+            translate(stroke / 2f, stroke / 2f) {
+                drawOutline(outline, color, style = Stroke(stroke, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            }
+        }
+    }
+}
 
 @Composable
 internal fun Modifier.controlFrame(
     source: MutableInteractionSource,
     enabled: Boolean = true,
     selected: Boolean = false,
+    shape: Shape = RoundedCornerShape(LocalPaneMetrics.current.radius),
+    focusWidth: Dp = 2.dp,
 ): Modifier {
     val colors = LocalPaneColors.current
-    val hovered by source.collectIsHoveredAsState()
-    val focused by source.collectIsFocusedAsState()
-    val shape = RoundedCornerShape(LocalPaneMetrics.current.radius)
+    val (hovered, focused) = source.controlInteraction(enabled, trackPress = false)
     val target = when {
         selected -> colors.tint
-        hovered && enabled -> colors.accent.copy(alpha = .08f)
+        hovered -> colors.accent.copy(alpha = .08f)
         else -> colors.accent.copy(alpha = 0f)
     }
     val fill = if (paneReduceMotion()) target else animateColorAsState(target, tween(PaneMotion.Hover)).value
     return alpha(if (enabled) 1f else .45f)
         .clip(shape).background(fill)
-        .then(if (focused) Modifier.border(2.dp, colors.accent, shape) else Modifier)
+        .focusRing(focused, colors.accent, shape, focusWidth)
         .pointerHoverIcon(if (enabled) PointerIcon.Hand else PointerIcon.Default)
 }
 
@@ -63,11 +99,20 @@ fun PaneCheckbox(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     onCheckedChange: (Boolean) -> Unit,
+) = PaneCheckbox(checked, label, modifier, enabled, remember { MutableInteractionSource() }, onCheckedChange)
+
+@Composable
+fun PaneCheckbox(
+    checked: Boolean,
+    label: String,
+    modifier: Modifier,
+    enabled: Boolean,
+    interactionSource: MutableInteractionSource,
+    onCheckedChange: (Boolean) -> Unit,
 ) {
     val colors = LocalPaneColors.current
-    val source = remember { MutableInteractionSource() }
-    Row(modifier.controlFrame(source, enabled)
-        .toggleable(checked, source, null, enabled, Role.Checkbox, onCheckedChange)
+    Row(modifier.controlFrame(interactionSource, enabled)
+        .toggleable(checked, interactionSource, null, enabled, Role.Checkbox, onCheckedChange)
         .padding(LocalPaneMetrics.current.gap), verticalAlignment = Alignment.CenterVertically) {
         val shape = RoundedCornerShape(5.dp)
         val progress = selectionProgress(checked)
@@ -94,11 +139,20 @@ fun PaneSwitch(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     onCheckedChange: (Boolean) -> Unit,
+) = PaneSwitch(checked, label, modifier, enabled, remember { MutableInteractionSource() }, onCheckedChange)
+
+@Composable
+fun PaneSwitch(
+    checked: Boolean,
+    label: String,
+    modifier: Modifier,
+    enabled: Boolean,
+    interactionSource: MutableInteractionSource,
+    onCheckedChange: (Boolean) -> Unit,
 ) {
     val colors = LocalPaneColors.current
-    val source = remember { MutableInteractionSource() }
-    Row(modifier.controlFrame(source, enabled)
-        .toggleable(checked, source, null, enabled, Role.Switch, onCheckedChange)
+    Row(modifier.controlFrame(interactionSource, enabled)
+        .toggleable(checked, interactionSource, null, enabled, Role.Switch, onCheckedChange)
         .padding(LocalPaneMetrics.current.gap), verticalAlignment = Alignment.CenterVertically) {
         val progress = selectionProgress(checked)
         Canvas(Modifier.size(36.dp, 20.dp)) {
@@ -135,6 +189,29 @@ fun PaneTabs(
     onSelect: (Int) -> Unit,
 ) = ChoiceRow(labels, selected, modifier, tabs = true, onSelect)
 
+enum class PaneTabActivation { Automatic, Manual }
+
+/** Keep the standard marker and choose whether moving focus also selects a tab. */
+@Composable
+fun PaneTabs(
+    labels: List<String>,
+    selected: Int,
+    activation: PaneTabActivation,
+    modifier: Modifier = Modifier,
+    onSelect: (Int) -> Unit,
+) = ChoiceRow(labels, selected, modifier, true, onSelect, activation)
+
+/** Content supplies the visuals only. The row owns focus, tab semantics and activation. */
+@Composable
+fun PaneTabs(
+    labels: List<String>,
+    selected: Int,
+    modifier: Modifier = Modifier,
+    activation: PaneTabActivation = PaneTabActivation.Automatic,
+    content: @Composable (label: String, selected: Boolean) -> Unit,
+    onSelect: (Int) -> Unit,
+) = ChoiceRow(labels, selected, modifier, true, onSelect, activation, content)
+
 @Composable
 fun PaneRadioGroup(
     labels: List<String>,
@@ -150,13 +227,17 @@ private fun ChoiceRow(
     modifier: Modifier,
     tabs: Boolean,
     onSelect: (Int) -> Unit,
+    activation: PaneTabActivation = PaneTabActivation.Automatic,
+    content: (@Composable (String, Boolean) -> Unit)? = null,
 ) {
     require(selected in labels.indices) { "Expected a selected item from the supplied labels" }
     val colors = LocalPaneColors.current
-    val focus = remember(labels.size) { List(labels.size) { FocusRequester() } }
-    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val slots = remember(labels.size) { mutableStateMapOf<Int, Pair<Float, Int>>() }
-    val marker = if (tabs) slots[selected] else null
+    val scope = rememberGroupFocusScope()
+    val itemKeys = remember(labels) {
+        if (labels.toSet().size == labels.size) labels.toList() else labels.mapIndexed { i, _ -> i }
+    }
+    val slots = remember { mutableStateMapOf<Any, Pair<Float, Int>>() }
+    val marker = if (tabs && content == null) slots[itemKeys[selected]] else null
     val background = if (marker == null) Modifier else {
         val radius = LocalPaneMetrics.current.radius
         val reduce = paneReduceMotion()
@@ -166,44 +247,46 @@ private fun ChoiceRow(
             drawRoundRect(colors.tint, Offset(x, 0f), Size(width, size.height), CornerRadius(radius.toPx()))
         }
     }
+    LaunchedEffect(itemKeys) {
+        slots.keys.filter { it !in itemKeys }.toList().forEach { slots.remove(it) }
+    }
     Row(modifier.horizontalScroll(rememberScrollState()).selectableGroup().then(background),
-        horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        horizontalArrangement = Arrangement.spacedBy(if (content == null) 4.dp else 0.dp)) {
         labels.forEachIndexed { index, label ->
-            val active = selected == index
-            val source = remember { MutableInteractionSource() }
-            // Store coordinates relative to the scrolling row, so dragging the strip never moves
-            // the marker independently of the tab it belongs to.
-            val cell = if (!tabs) Modifier else Modifier.onPlaced {
-                slots[index] = it.positionInParent().x to it.size.width
-            }
-            Row(cell.controlFrame(source)
-                .focusRequester(focus[index])
-                .onPreviewKeyEvent { event ->
-                    if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                    val next = when (event.key) {
-                        Key.DirectionLeft -> (index + labels.size + if (rtl) 1 else -1) % labels.size
-                        Key.DirectionRight -> (index + labels.size + if (rtl) -1 else 1) % labels.size
-                        Key.MoveHome -> 0
-                        Key.MoveEnd -> labels.lastIndex
-                        else -> return@onPreviewKeyEvent false
+            val itemKey = itemKeys[index]
+            key(itemKey) {
+                val active = selected == index
+                val source = remember { MutableInteractionSource() }
+                // Store coordinates relative to the scrolling row, so dragging the strip never moves
+                // the marker independently of the tab it belongs to.
+                val cell = if (!tabs || content != null) Modifier else Modifier.onPlaced {
+                    slots[itemKey] = it.positionInParent().x to it.size.width
+                }
+                val focusMod = Modifier.groupItemFocus(scope, itemKey)
+                    .moveInGroup(scope, itemKeys, itemKey, vertical = false,
+                        onMove = if (activation == PaneTabActivation.Automatic) ({ next: Any ->
+                            itemKeys.indexOf(next).takeIf { it >= 0 }?.let(onSelect)
+                        }) else null)
+                Row(cell.then(focusMod).controlFrame(source)
+                    .selectable(active, source, null, role = if (tabs) Role.Tab else Role.RadioButton) {
+                        onSelect(index)
                     }
-                    focus[next].requestFocus()
-                    onSelect(next)
-                    true
+                    .then(if (content != null) Modifier else Modifier.padding(
+                        horizontal = if (tabs) 12.dp else 8.dp, vertical = LocalPaneMetrics.current.gap)),
+                    verticalAlignment = Alignment.CenterVertically) cellContent@ {
+                    if (content != null) {
+                        content(label, active)
+                        return@cellContent
+                    }
+                    val progress = selectionProgress(active)
+                    val color = lerp(colors.muted, colors.accent, progress)
+                    if (!tabs) {
+                        RadioIndicator(progress)
+                        Spacer(Modifier.width(7.dp))
+                    }
+                    PaneText(label, color = color,
+                        weight = if (active) FontWeight.Bold else FontWeight.Normal, maxLines = 1)
                 }
-                .selectable(active, source, null, role = if (tabs) Role.Tab else Role.RadioButton) {
-                    onSelect(index)
-                }
-                .padding(horizontal = if (tabs) 12.dp else 8.dp, vertical = LocalPaneMetrics.current.gap),
-                verticalAlignment = Alignment.CenterVertically) {
-                val progress = selectionProgress(active)
-                val color = lerp(colors.muted, colors.accent, progress)
-                if (!tabs) {
-                    RadioIndicator(progress)
-                    Spacer(Modifier.width(7.dp))
-                }
-                PaneText(label, color = color,
-                    weight = if (active) FontWeight.Bold else FontWeight.Normal, maxLines = 1)
             }
         }
     }

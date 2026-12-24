@@ -1,0 +1,185 @@
+历史编号	名称	605d784 声明	试点声明	原同名调用	试点同名调用	UI 内部	工作台	Showcase	其他模板	其他示例	网站	测试
+C001	PaneButton	Controls.kt:60	Controls.kt:61 Controls.kt:70 Controls.kt:94	299	448	52	60	104	19	2	21	190
+C002	PaneText	Controls.kt:29	Controls.kt:30	702	777	210	165	186	30	3	44	139
+C003	PaneBadge	Collections.kt:88	Collections.kt:125	58	58	7	3	42	0	0	6	0
+C004	PaneCard	Controls.kt:46	Controls.kt:47	60	60	20	3	23	5	1	8	0
+C005	PaneTheme	Theme.kt:76	Theme.kt:76	21	22	1	2	4	4	1	1	9
+C006	PaneTextField	Controls.kt:113 Controls.kt:136	Controls.kt:164 Controls.kt:189	26	28	8	3	6	3	1	4	3
+C007	PaneTextArea	PaneTextArea.kt:24	PaneTextArea.kt:25	13	13	3	1	3	2	1	3	0
+C008	PaneCheckbox	Selection.kt:60	Selection.kt:96 Selection.kt:105	31	33	5	0	24	0	0	3	1
+C009	PaneSwitch	Selection.kt:91	Selection.kt:136 Selection.kt:145	78	79	1	7	63	0	0	4	4
+C010	PaneRadioGroup	Selection.kt:139	Selection.kt:216	6	10	0	1	5	0	0	0	4
+C011	PaneSelect	Overlays.kt:186	Overlays.kt:265	14	17	3	5	4	0	0	2	3
+C012	PaneTabs	Selection.kt:131	Selection.kt:185 Selection.kt:196 Selection.kt:206	35	45	2	3	29	0	0	3	8
+C013	PaneList	Collections.kt:24	Collections.kt:24	15	16	7	4	3	0	0	1	1
+C014	PaneListItem	Collections.kt:58	Collections.kt:58 Collections.kt:72	16	20	7	3	8	0	0	1	1
+C015	PaneGrid	Collections.kt:39	Collections.kt:39	2	2	0	0	2	0	0	0	0
+C016	PaneProgress	Collections.kt:76	Collections.kt:113	7	7	3	0	3	0	0	1	0
+C017	PaneTooltip	Overlays.kt:259	Overlays.kt:432	4	5	2	0	2	0	0	0	1
+C018	PaneDialog	Overlays.kt:314 Overlays.kt:328	Overlays.kt:478 Overlays.kt:492	24	27	2	15	3	1	0	2	4
+C019	PaneToastHost	Overlays.kt:412	Overlays.kt:571	3	3	0	1	2	0	0	0	0
+C020	SplitPane	SplitPane.kt:85	SplitPane.kt:85	7	7	1	1	2	0	1	2	0
+C021	AdaptivePane	AdaptivePane.kt:23	AdaptivePane.kt:23	7	7	1	0	3	1	0	2	0
+C022	PaneScaffold	AdaptivePane.kt:56	AdaptivePane.kt:56	5	5	1	0	1	2	0	1	0
+C023	PaneDrawer	Panels.kt:28 Panels.kt:96	Panels.kt:28 Panels.kt:88	6	7	2	1	2	0	0	1	1
+C024	PaneMasterDetail	Panels.kt:104	Panels.kt:96	1	1	0	0	1	0	0	0	0
+C025	PaneMultiSplit	Panels.kt:128	Panels.kt:120	2	2	1	0	1	0	0	0	0
+C026	PanePopover	Actions.kt:23	Actions.kt:23	1	1	0	0	1	0	0	0	0
+C027	PaneMenu	Actions.kt:84	Actions.kt:92	4	18	0	2	1	0	0	0	15
+C028	PaneCommand	Actions.kt:186	Actions.kt:198	2	3	0	0	1	0	0	1	1
+C029	PaneFormField	Actions.kt:304	Actions.kt:327	3	5	1	0	2	0	0	0	2
+C030	PaneDataTable	DataTable.kt:41	DataTable.kt:41	2	2	0	0	1	0	0	1	0
+C031	PaneLineChart	Charts.kt:33	Charts.kt:33	4	7	1	0	1	0	0	2	3
+C032	PaneAreaChart	Charts.kt:51	Charts.kt:51	1	2	0	0	1	0	0	0	1
+C033	PaneBarChart	Charts.kt:70	Charts.kt:70	1	2	0	0	1	0	0	0	1
+C034	PaneDonutChart	Charts.kt:89	Charts.kt:89	1	2	0	0	1	0	0	0	1
+C035	PaneSlider	Inputs.kt:42	Inputs.kt:44	7	7	2	0	5	0	0	0	0
+C036	PaneStepper	Inputs.kt:90	Inputs.kt:92	2	2	0	1	1	0	0	0	0
+C037	PaneCombobox	Inputs.kt:203	Inputs.kt:214	1	2	0	0	1	0	0	0	1
+C038	PaneMultiSelect	Inputs.kt:223 Inputs.kt:255	Inputs.kt:234 Inputs.kt:266	2	2	1	0	1	0	0	0	0
+C039	PaneToggleGroup	Inputs.kt:262	Inputs.kt:273	1	3	0	0	1	0	0	0	2
+C040	PaneInputOTP	Inputs.kt:345	Inputs.kt:400	1	2	0	0	1	0	0	0	1
+C041	PaneSearchField	Inputs.kt:312	Inputs.kt:323	3	8	1	1	2	0	0	0	4
+C042	PanePasswordField	Inputs.kt:424	Inputs.kt:481	1	1	0	0	1	0	0	0	0
+C043	PaneAccordion	Navigation.kt:71	Navigation.kt:71	2	2	1	0	1	0	0	0	0
+C044	PaneBreadcrumb	Navigation.kt:113	Navigation.kt:113	1	1	0	0	1	0	0	0	0
+C045	PanePagination	Navigation.kt:137	Navigation.kt:137	1	1	0	0	1	0	0	0	0
+C046	PaneTree	Navigation.kt:191	Navigation.kt:191	1	1	0	0	1	0	0	0	0
+C047	PaneToolbar	Navigation.kt:252	Navigation.kt:252	1	1	0	0	1	0	0	0	0
+C048	PaneSeparator	Navigation.kt:276	Navigation.kt:276	41	53	9	24	7	0	0	13	0
+C049	PaneAlert	Navigation.kt:297	Navigation.kt:297	1	1	0	0	1	0	0	0	0
+C050	PaneSkeleton	Navigation.kt:337	Navigation.kt:357	3	3	2	0	1	0	0	0	0
+C051	PaneEmpty	Navigation.kt:319	Navigation.kt:321 Navigation.kt:330	2	6	1	3	2	0	0	0	0
+C052	PaneSpinner	Navigation.kt:372	Navigation.kt:392	3	3	1	1	1	0	0	0	0
+C053	PaneContextMenu	Workspace.kt:108	Workspace.kt:112	1	5	0	0	1	0	0	0	4
+C054	PaneMenubar	Workspace.kt:160	Workspace.kt:164	1	2	0	0	1	0	0	0	1
+C055	PaneHoverCard	Workspace.kt:205 Workspace.kt:221	Workspace.kt:209 Workspace.kt:225	3	5	0	1	1	0	0	0	3
+C056	PaneCollapsible	Workspace.kt:277	Workspace.kt:270	1	1	0	0	1	0	0	0	0
+C057	PaneScrollArea	Workspace.kt:290	Workspace.kt:283	1	5	0	0	1	0	0	0	4
+C058	PaneSidebar	Workspace.kt:370	Workspace.kt:378	1	1	0	0	1	0	0	0	0
+C059	PaneNavRail	Workspace.kt:383 Workspace.kt:397	Workspace.kt:391 Workspace.kt:405	2	3	1	0	1	0	0	0	1
+C060	PaneInspector	Workspace.kt:506	Workspace.kt:515	1	1	0	0	1	0	0	0	0
+C061	PaneDocumentTabs	Workspace.kt:533	Workspace.kt:542	1	1	0	0	1	0	0	0	0
+C062	PaneCalendar	Pickers.kt:105	Pickers.kt:105	1	1	0	0	1	0	0	0	0
+C063	PaneDatePicker	Pickers.kt:118	Pickers.kt:118	3	3	1	1	1	0	0	0	0
+C064	PaneDateRangePicker	Pickers.kt:138	Pickers.kt:138	1	1	0	0	1	0	0	0	0
+C065	PaneTimePicker	Pickers.kt:287	Pickers.kt:287	2	2	1	0	1	0	0	0	0
+C066	PaneColorPicker	Pickers.kt:356	Pickers.kt:356	1	1	0	0	1	0	0	0	0
+C067	PaneAvatar	Display.kt:36	Display.kt:36	11	11	5	1	5	0	0	0	0
+C068	PaneAvatarGroup	AvatarGroup.kt:28	AvatarGroup.kt:28	2	4	0	1	1	0	0	0	2
+C069	PaneAspectRatio	Display.kt:56	Display.kt:56	1	1	0	0	1	0	0	0	0
+C070	PaneCarousel	Carousel.kt:51 Carousel.kt:67	Carousel.kt:51 Carousel.kt:108	2	10	1	0	1	0	0	0	8
+C071	PaneCodeBlock	Display.kt:73	Display.kt:73	4	8	1	2	1	0	0	0	4
+C072	PaneKbd	Display.kt:133	Display.kt:139	3	3	1	0	2	0	0	0	0
+C073	PaneChip	Chip.kt:27 Chip.kt:108	Chip.kt:27 Chip.kt:40 Chip.kt:118	5	9	5	0	1	0	0	0	3
+C074	PaneStat	Display.kt:155 Display.kt:188	Display.kt:161 Display.kt:194	2	2	1	0	1	0	0	0	0
+C075	PaneTimeline	Display.kt:241	Display.kt:247	1	1	0	0	1	0	0	0	0
+C076	PaneSteps	Steps.kt:46 Steps.kt:55	Steps.kt:43 Steps.kt:52	2	8	1	0	1	0	0	0	6
+C077	PaneButtonGroup	Essentials.kt:81	Essentials.kt:131	2	5	0	0	2	0	0	0	3
+C078	PaneInputGroup	Essentials.kt:127	Essentials.kt:182	1	1	0	0	1	0	0	0	0
+C079	PaneLabel	Essentials.kt:159	Essentials.kt:214	1	1	0	0	1	0	0	0	0
+C080	PaneToggle	Essentials.kt:177 Essentials.kt:190	Essentials.kt:232 Essentials.kt:245	3	4	0	1	1	0	0	0	2
+C081	PaneMarker	Essentials.kt:250	Essentials.kt:308	1	1	0	0	1	0	0	0	0
+C082	PaneDirection	Essentials.kt:276	Essentials.kt:334	3	3	0	0	3	0	0	0	0
+C083	PaneAlertDialog	Essentials.kt:291	Essentials.kt:349	3	3	0	2	1	0	0	0	0
+C084	PaneNavigationMenu	Essentials.kt:320	Essentials.kt:378	1	1	0	0	1	0	0	0	0
+C085	PaneSheet	Essentials.kt:396	Essentials.kt:464	3	4	2	0	1	0	0	0	1
+C086	PaneChoiceCards	Essentials.kt:441 Essentials.kt:455	Essentials.kt:501 Essentials.kt:515	4	6	0	1	2	0	0	0	3
+C087	PaneProgressButton	Essentials.kt:512	Essentials.kt:577	1	1	0	0	1	0	0	0	0
+C088	PaneShare	Essentials.kt:576	Essentials.kt:644	1	2	0	0	1	0	0	0	1
+C089	PaneAttachment	Messages.kt:38	Messages.kt:38	2	2	0	1	1	0	0	0	0
+C090	PaneBubble	Messages.kt:69	Messages.kt:69	4	4	1	1	2	0	0	0	0
+C091	PaneMessage	Messages.kt:94 TraceTree.kt:14	Messages.kt:94 TraceTree.kt:14	4	4	0	1	3	0	0	0	0
+C092	PaneMessageScroller	Messages.kt:117 Messages.kt:423	Messages.kt:117 Messages.kt:423	2	2	0	1	1	0	0	0	0
+C093	PanePrompt	Messages.kt:171	Messages.kt:171	2	2	0	1	1	0	0	0	0
+C094	PaneQuestionnaire	Messages.kt:218	Messages.kt:218	1	1	0	0	1	0	0	0	0
+C095	PaneTrace	Messages.kt:272 TraceTree.kt:35	Messages.kt:272 TraceTree.kt:35	5	5	0	4	1	0	0	0	0
+C096	PaneCitations	Messages.kt:312	Messages.kt:312	1	1	0	0	1	0	0	0	0
+C097	PaneRating	Messages.kt:351	Messages.kt:351	1	1	0	0	1	0	0	0	0
+C098	PaneAutoTextArea	Forms.kt:26	Forms.kt:26	3	4	0	1	2	0	0	0	1
+C099	PaneForm	Forms.kt:56	Forms.kt:56	1	1	0	0	1	0	0	0	0
+C100	PaneNotification	Forms.kt:191	Forms.kt:191	2	2	1	0	1	0	0	0	0
+C101	PanePageHeader	Desktop.kt:27	Desktop.kt:29	1	1	0	0	1	0	0	0	0
+C102	PaneStatusBar	Desktop.kt:66	Desktop.kt:68	1	1	0	0	1	0	0	0	0
+C103	PaneIcon	Desktop.kt:338	Desktop.kt:353	40	40	17	18	3	0	0	2	0
+C104	PaneIconButton	Desktop.kt:351	Desktop.kt:366	48	49	19	22	5	0	0	2	1
+C105	PaneSelectionMode	Editing.kt:43	Editing.kt:43	1	1	0	0	1	0	0	0	0
+C106	PaneTagInput	Editing.kt:136 Editing.kt:236	Editing.kt:136 Editing.kt:236	4	4	0	1	1	0	0	0	2
+C107	PaneSortable	Editing.kt:280	Editing.kt:280	1	1	0	0	1	0	0	0	0
+C108	PaneFrame	Tools.kt:51	Tools.kt:51	1	1	0	0	1	0	0	0	0
+C109	PaneTable	Tools.kt:71	Tools.kt:71	1	1	0	0	1	0	0	0	0
+C110	PaneNativeSelect	Tools.kt:135	Tools.kt:135	1	1	0	0	1	0	0	0	0
+C111	PaneScrollHeader	Tools.kt:179	Tools.kt:179	1	1	0	0	1	0	0	0	0
+C112	PaneTableOfContents	Tools.kt:208	Tools.kt:208	1	1	0	0	1	0	0	0	0
+C113	PaneFeedback	Tools.kt:229	Tools.kt:229	1	1	0	0	1	0	0	0	0
+C114	PaneTapMenu	Tools.kt:255	Tools.kt:255	1	1	0	0	1	0	0	0	0
+C115	PaneShareSheet	Tools.kt:276	Tools.kt:276	1	1	0	0	1	0	0	0	0
+C116	PaneCommandDock	Tools.kt:293 Tools.kt:357	Tools.kt:293 Tools.kt:357	2	2	1	0	1	0	0	0	0
+C117	PaneCanvas	Tools.kt:413	Tools.kt:413	3	3	1	0	2	0	0	0	0
+C118	PaneWorkbench	Tools.kt:504	Tools.kt:504	1	1	0	0	1	0	0	0	0
+C119	PaneFlow	Tools.kt:569	Tools.kt:569	1	1	0	0	1	0	0	0	0
+C120	PaneLaneBoard	Tools.kt:740	Tools.kt:740	1	1	0	0	1	0	0	0	0
+C121	PaneNotFound	Tools.kt:962	Tools.kt:962	1	1	0	0	1	0	0	0	0
+C122	PaneBarPicker	Precision.kt:197	Precision.kt:212	1	7	0	0	1	0	0	0	6
+C123	PaneRangeMeter	Precision.kt:244	Precision.kt:251	1	4	0	0	1	0	0	0	3
+C124	PaneCurrencyInput	Precision.kt:66	Precision.kt:66	2	4	1	0	1	0	0	0	2
+C125	PaneExchange	Precision.kt:101	Precision.kt:101	1	1	0	0	1	0	0	0	0
+C126	PaneDayGrid	Precision.kt:288	Precision.kt:295	1	3	0	0	1	0	0	0	2
+C127	PaneXYPad	Precision.kt:340	Precision.kt:339	1	3	0	0	1	0	0	0	2
+C128	PaneEmojiPicker	EmojiPicker.kt:699 EmojiPicker.kt:1046	EmojiPicker.kt:699 EmojiPicker.kt:1046	7	7	1	0	1	0	0	0	5
+C129	PaneModelPicker	Precision.kt:516	Precision.kt:515	1	1	0	0	1	0	0	0	0
+C130	PaneUsage	Precision.kt:563	Precision.kt:562	1	1	0	0	1	0	0	0	0
+C131	PaneDateTimePicker	Precision.kt:601	Precision.kt:600	1	1	0	0	1	0	0	0	0
+C132	PanePlanet	Motion.kt:350	Motion.kt:350	1	1	0	0	1	0	0	0	0
+C133	PaneRollingNumber	Motion.kt:445	Motion.kt:445	2	2	0	0	1	0	0	1	0
+C134	PaneSoundwave	Motion.kt:478	Motion.kt:478	1	1	0	0	1	0	0	0	0
+C135	PaneThinkingOrbs	ThinkingOrbs.kt:35	ThinkingOrbs.kt:35	1	1	0	0	1	0	0	0	0
+C136	PaneTiltCard	Motion.kt:507	Motion.kt:507	1	1	0	0	1	0	0	0	0
+C137	PaneMicro	Motion.kt:540	Motion.kt:540	1	1	0	0	1	0	0	0	0
+C138	PaneKpi	Motion.kt:576	Motion.kt:576	2	2	0	0	2	0	0	0	0
+C139	PaneAnimatedBadge	Motion.kt:638	Motion.kt:638	1	1	0	0	1	0	0	0	0
+C140	PaneCircularText	Motion.kt:685	Motion.kt:685	1	1	0	0	1	0	0	0	0
+C141	PaneMarquee	Motion.kt:720	Motion.kt:720	1	1	0	0	1	0	0	0	0
+C142	PaneBumpChart	Visuals.kt:27	Visuals.kt:27	1	1	0	0	1	0	0	0	0
+C143	PaneCandlestickChart	Visuals.kt:44	Visuals.kt:44	1	1	0	0	1	0	0	0	0
+C144	PaneHexChart	Visuals.kt:61	Visuals.kt:61	1	1	0	0	1	0	0	0	0
+C145	PaneMirrorAreaChart	Visuals.kt:79	Visuals.kt:79	1	1	0	0	1	0	0	0	0
+C146	PanePolarAreaChart	Visuals.kt:98	Visuals.kt:98	1	1	0	0	1	0	0	0	0
+C147	PanePyramidChart	Visuals.kt:115	Visuals.kt:115	1	1	0	0	1	0	0	0	0
+C148	PaneRingChart	Visuals.kt:134	Visuals.kt:134	1	1	0	0	1	0	0	0	0
+C149	PaneSankeyChart	Visuals.kt:151	Visuals.kt:151	1	1	0	0	1	0	0	0	0
+C150	PaneTreemapChart	Visuals.kt:168	Visuals.kt:168	1	1	0	0	1	0	0	0	0
+C151	PanePlot	Visuals.kt:762	Visuals.kt:756	1	1	0	0	1	0	0	0	0
+C152	PaneScatterChart	Plots.kt:31	Plots.kt:31	1	2	0	0	1	0	0	0	1
+C153	PaneBubbleChart	Plots.kt:49	Plots.kt:49	1	2	0	0	1	0	0	0	1
+C154	PaneHeatmapChart	Plots.kt:68	Plots.kt:68	1	2	0	0	1	0	0	0	1
+C155	PaneWaterfallChart	Plots.kt:85	Plots.kt:85	1	1	0	0	1	0	0	0	0
+C156	PanePieChart	Plots.kt:102	Plots.kt:102	1	1	0	0	1	0	0	0	0
+C157	PaneRadarChart	Plots.kt:119	Plots.kt:119	1	1	0	0	1	0	0	0	0
+C158	PaneFunnelChart	Plots.kt:137	Plots.kt:137	1	1	0	0	1	0	0	0	0
+C159	PaneLiveLineChart	Plots.kt:154	Plots.kt:154	1	3	0	0	1	0	0	0	2
+C160	PaneWorkspace	AdaptivePane.kt:116	AdaptivePane.kt:116	5	5	0	2	1	0	0	0	2
+C161	PaneComposer	Suggestions.kt:473 Suggestions.kt:511	Suggestions.kt:473 Suggestions.kt:511	7	8	1	3	1	0	0	0	3
+C162	PaneAsyncImage	AsyncImage.kt:24	AsyncImage.kt:24	6	6	4	1	1	0	0	0	0
+C163	PaneStyle	Theme.kt:62	Theme.kt:62	5	5	0	2	0	0	0	3	0
+C164	paneReduceMotion	Motion.kt:66	Motion.kt:66	65	64	48	5	5	0	0	6	0
+C165	rememberPaneWidths	AdaptivePane.kt:47	AdaptivePane.kt:47	3	3	1	0	1	1	0	0	0
+C166	rememberPaneToastState	Overlays.kt:408	Overlays.kt:567	1	1	0	0	1	0	0	0	0
+C167	rememberDevSnapshot	DevSnapshot.kt:16	DevSnapshot.kt:16	1	1	0	0	0	1	0	0	0
+C168	PaneDeferredContent	MediaGallery.kt:67	MediaGallery.kt:67	4	4	0	2	1	0	0	0	1
+C169	PaneEmojiPickerButton	EmojiPicker.kt:2057	EmojiPicker.kt:2057	1	1	0	0	0	0	0	0	1
+C170	PaneEmojiPickerPopup	EmojiPicker.kt:1964	EmojiPicker.kt:1964	5	5	2	2	0	0	0	0	1
+C171	PaneEmojiReactions	EmojiPicker.kt:2098	EmojiPicker.kt:2098	3	3	0	0	0	0	0	0	3
+C172	PaneEmojiSphere	EmojiPicker.kt:1292	EmojiPicker.kt:1292	1	1	0	0	0	0	0	0	1
+C173	PaneIconMenu	Actions.kt:100	Actions.kt:108	2	2	0	1	0	0	0	0	1
+C174	PaneIconToggle	Desktop.kt:365	Desktop.kt:380	2	3	0	1	0	0	0	0	2
+C175	PaneImageViewer	ImageResources.kt:226	ImageResources.kt:226	6	7	1	3	1	0	0	0	2
+C176	PaneLinkPreview	LinkPreview.kt:44	LinkPreview.kt:44	2	2	0	1	0	0	0	0	1
+C177	PaneMarkdown	Markdown.kt:177	Markdown.kt:177	3	3	0	1	1	0	0	0	1
+C178	PaneMediaGallery	MediaGallery.kt:103	MediaGallery.kt:103	5	5	0	1	2	0	0	0	2
+C179	PaneResourceAvatar	ImageResources.kt:121	ImageResources.kt:121	4	8	0	1	0	0	0	0	7
+C180	PaneResourceImage	ImageResources.kt:78	ImageResources.kt:78	4	8	0	1	2	0	0	0	5
+C181	PaneRichText	RichText.kt:134 RichText.kt:190	RichText.kt:134 RichText.kt:190	10	10	2	3	1	0	0	0	4
+C182	PaneVideoPreview	VideoPreview.kt:125	VideoPreview.kt:125	5	5	0	2	1	0	0	0	2
+C183	rememberPaneCjkFontFamily	Fonts.kt:293	Fonts.kt:293	0	0	0	0	0	0	0	0	0
+C184	rememberPaneEmojiState	Precision.kt:508	Precision.kt:507	10	10	1	1	1	0	0	0	7

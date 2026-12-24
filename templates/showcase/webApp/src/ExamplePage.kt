@@ -1,5 +1,3 @@
-@file:OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
-
 package dev.ktpane.app
 
 import androidx.compose.foundation.*
@@ -137,7 +135,7 @@ private fun SourcePanel(item: Control, english: Boolean, modifier: Modifier, max
                     style = PaneButtonStyle.Quiet, enabled = sample != null) { imports = !imports }
                 PaneButton(if (copied == true) t("已复制", "Copied") else t("复制代码", "Copy code"),
                     enabled = sample != null) {
-                    if (sample != null) copySample(sample.full) { copied = it }
+                    if (sample != null) writePaneClipboard(sample.full) { copied = it }
                 }
             }
             if (copied == false) {
@@ -179,13 +177,3 @@ private fun highlight(code: String) = buildAnnotatedString {
     }
 }
 
-// User-initiated write only. Keep the desktop template's native ACL unchanged.
-private fun copySample(text: String, done: (Boolean) -> Unit): Unit = js("""
-    (() => {
-        try {
-            navigator.clipboard.writeText(text).then(() => done(true), () => done(false))
-        } catch (_) {
-            done(false)
-        }
-    })()
-""")

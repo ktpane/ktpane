@@ -137,3 +137,30 @@ python3 -m http.server 58451 --bind 127.0.0.1 --directory "$project/build/ktpane
 ```
 
 另开终端以能加载 Playwright 的环境运行 `node tests/consumer/picker-public.mjs http://127.0.0.1:58451/`。脚本核对精确肤色序列替换与非肤色反例、受控 `recent` 覆盖与快照不重排、弹层内鼠标点选后紧接着按 Enter 继续插入、分层 Esc 与焦点归还后用 Enter 激活目标按钮（而非误开触发器）、球面搜索计数与上下步进及零匹配 Enter 反例、胶囊像素高亮变化、窄屏 375px/暗色/减少动效下的命中，以及默认隐藏 family 灰牌序列而开关打开后可按原序列选中。脚本拦截一切非本机来源请求，要求页面异常和外部请求均为 0。
+
+## 组件复用治理独立消费者（G1–G8）
+
+以下 11 组样例各自只有一个 `App()`，只依赖 `ktpane new` 最小工程自带的 `ktpane-ui`、`ktpane-sdk` 与 Compose 公开 API，不使用工作台或 Showcase 私有文件，也不复制内部常量。每个 `.mjs` 都在 Chromium 内运行，只放行参数中的本机 origin，其余 HTTP(S) 请求一律 `abort`、WebSocket 一律关闭，并断言 `pageerror` 为 0。
+
+复测步骤与上节相同：先用 `cargo build --locked --offline` 构建最新 CLI（库源码内嵌在 CLI 快照里，改过库后不重编 CLI 会让 `ktpane new` 拿到旧源码），再 `target/debug/ktpane new <空目录>`、复制对应 `.kt` 覆盖 `webApp/src/App.kt`、`target/debug/ktpane --project <空目录> web`，最后用 `python3 -m http.server <端口> --bind 127.0.0.1 --directory <空目录>/build/ktpane/web` 在本机提供页面。
+
+| 入口 `App.kt` | 运行脚本（均传 `http://127.0.0.1:<端口>/`） | 覆盖工单与关键断言 |
+| --- | --- | --- |
+| [Interaction.kt](Interaction.kt) | `node tests/consumer/interaction.mjs` | G1-01～G1-06：`interactionSource` 共享与内部默认来源、悬停/焦点/按压独立读取与重排不串状态、焦点描边、禁用与忙碌拦截、Chip 选择与移除、子按钮不冒泡触发父行 |
+| [Groups.kt](Groups.kt) | `node tests/consumer/groups.mjs` | G2-01～G2-04、G2-06：`moveInGroup` 水平/垂直/循环与边界、跳过禁用与全部禁用不崩溃、RTL 方向键映射、`onKeyEvent` 组词（`isPaneComposing`）守卫与按键单次消费 |
+| [OverlaysFocus.kt](OverlaysFocus.kt) | `node tests/consumer/overlays-focus.mjs` | G2-05、G3-01、G3-05、G3-06：嵌套弹层逐层 Esc 关闭与焦点归还触发器、快速重开与退出清理、减少动效下关闭后立即停止交互、关闭回调只发一次、内层关闭保留父层、遮罩与外部点击策略 |
+| [MenusAnchors.kt](MenusAnchors.kt) | `node tests/consumer/menus-anchors.mjs` | G3-02、G3-03 及 G2-02/G2-04：菜单/Select/右键菜单/菜单栏的活动项跳过禁用、长列表与离屏选中项聚焦、全禁用、Tab/Esc 与选后关闭，锚点四向定位与窄窗/RTL 边界，横向 RTL 方向约定 |
+| [HoverHints.kt](HoverHints.kt) | `node tests/consumer/hover-hints.mjs` | G3-04：Tooltip/HoverCard/NavRail 悬停提示快速掠过不弹出、进入卡片保持、Esc 仅关闭当前提示且抑制同次焦点立即重开，Esc 后方向键与 Tab 不被继续吞掉 |
+| [InputsText.kt](InputsText.kt) | `node tests/consumer/inputs-text.mjs` | G4-01～G4-03、G8-01/G8-02：输入框装饰/错误/禁用/占位、OTP 前导零与粘贴、搜索框胶囊与图标清空及焦点恢复、同帧 `ArrowDown` 后立即 `Enter` 选中刚移动的项（不读陈旧活动索引）、`PaneShare` 剪贴板与邀请、字段双语与错误边界 |
+| [ComposerEdit.kt](ComposerEdit.kt) | `node tests/consumer/composer-edit.mjs` | G4-03、G4-04 与 `PaneCommand`：正反向选区替换 `@` 与表情引用、引用偏移精确落点、合成 IME 事件（`Input.imeSetComposition`）逐键回读与 `Input.insertText` 提交不误发 Enter、组词时提交/表情开关守卫、引用快照与撤销 |
+| [MediaScroll.kt](MediaScroll.kt) | `node tests/consumer/media-scroll.mjs` | G6-01～G6-04、G5-06：单/双栏独立滚动、阅读锚点与恢复、`PaneCarousel` 非循环夹紧/拒收回弹/循环/窗口指示与 RTL 和拖拽、图片查看打开/缩放/删除触发项安全退出/资源取消、头像失败回退 |
+| [ChartsUse.kt](ChartsUse.kt) | `node tests/consumer/charts-use.mjs` | G7-01～G7-04、G8-02：折线/柱/占比/散点/气泡/热力/实时图/面积图的外壳读数、表格模式切换、加载/错误/空态/非有限值与重试保选中、二维热力跳过洞格、回调次数契约、`BarPicker`/`RangeMeter`/`DayGrid`/`XYPad`/`PrecisionSurface` 进度语义和参数 `require` 拒绝、`PaneMoney`/`PaneCurrencyInput` 精度与组词延迟提交、格式化舍入（`plotNumber`/`plotShare`）。仅供调试可用 `CU_ONLY=line,bar,...` 分段运行，正式验收不传该变量跑全量 13 段（`line,uncontrolled,bar,donut,scatter,bubble,heatmap,live,area,precision,meter,currency,cases`） |
+| [ClipboardUse.kt](ClipboardUse.kt) | `node tests/consumer/clipboard-use.mjs` | G8-01：`PaneCodeBlock` 与 `writePaneClipboard` 在真实浏览器剪贴板权限下的原文回读、代码变化立即清空提示、2500ms 成败提示复位、多实例隔离、权限拒绝异步 reject 与同步 throw 均不假成功且源码可选手动复制、全程 0 宿主 IPC 与 0 `permissions.query` |
+| [Tabs.kt](Tabs.kt) | `node tests/reuse-tabs.mjs <工作台origin> <Tabs工程origin>` | G5-01：同时验收工作台 `?page=feed`/`?page=chat` 与独立工程 `consumer` 场景；`Tabs.kt` 单独提供标准/插槽/`Manual` 手动确认/单选/RTL/禁用菜单项/右键菜单/Chip 选择移除/禁用按钮/步骤边界的 17 次精确回调及不重复回调反例。若只验独立工程，可用返回函数 `tabs(page, "consumer")` 在本地隔离页面调用 |
+
+补充两组仓库级检查（不作为消费者 `App.kt`）：
+
+- `node tests/example-copy-clipboard.mjs http://127.0.0.1:<端口>/`：对 Showcase 模板（根路径 `/` 结尾的本机地址）验证 `ExamplePage` 详情页的 `writePaneClipboard` 真实剪贴板。授权路径回读字节严格等于 `loadSample` 的 `sample.full`（与「显示导入」开关无关），切项经 `key(item)` 立即清空 `copied` 与导入展开，中英文文案与对应项 `full` 一致；拒绝路径（异步 reject 与同步 throw）显示中英文手动复制提示、按钮保持 `复制代码`、源码仍可手动选中、约 2.5s 自动复位，三条路径均为 0 IPC、0 `permissions.query`、0 `pageerror`。
+- 已知预存语义结构：`MediaGallery` 失败态卡片自身是可点击 `Role.Button`，并合并内部重试 `PaneIconButton` 的「重新加载 · …」描述，在无障碍树中形成嵌套同名按钮。该结构在 `605d784` 基线原样复现；`gallery.mjs` 用 `filter({hasNot: page.getByRole("button")})` 选 3 个叶子重试按钮断言，不放宽重试功能本身。
+
+测试时序注意：Compose Web 的 DOM ARIA 镜像刷新有百毫秒级周期（实测约 0.4–0.5s），点击后不要用提前成立的条件 0ms 返回再单次读 `roleCount`；对目标角色计数用轮询等待（如 `picker-public.mjs` 的 `waitRoleCount`）。镜像节点位于 canvas 下方，点击一律取 `boundingBox()` 中心后用 `page.mouse.click` 坐标点击，不直接对镜像 locator 调 `.click()`。

@@ -233,7 +233,13 @@ fun PaneImageViewer(
     loop: Boolean = false,
     panOnZoom: Boolean = false,
 ) {
-    val item = items.getOrNull(index) ?: return
+    val item = items.getOrNull(index)
+    if (item == null) {
+        // Never silently return with an out-of-range or emptied list: the caller
+        // still holds its open state. Ask it to close instead.
+        LaunchedEffect(items.size, index) { onDismissRequest() }
+        return
+    }
     val focus = remember { FocusRequester() }
     val transform = remember(item.source, index) { PictureTransform() }
     val step = with(LocalDensity.current) { 50.dp.toPx() }
@@ -254,7 +260,7 @@ fun PaneImageViewer(
         val colors = LocalPaneColors.current
         Column(Modifier.fillMaxSize().background(colors.surface)
             .onPreviewKeyEvent {
-                if (it.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                if (!it.isPaneKeyDown()) return@onPreviewKeyEvent false
                 if (panOnZoom && transform.zoom > 1f) {
                     val delta = when (it.key) {
                         Key.DirectionLeft -> Offset(step, 0f)

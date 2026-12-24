@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.*
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -47,31 +48,80 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** Move in physical arrow direction. Home and End follow the reading order. */
+/**
+ * Optional host focus gate for composite group items. Called synchronously when a group
+ * navigation requests focus on a destination item's stable key; returning false makes the
+ * focus request fail so selection is not committed. Defaults to allowing every item.
+ */
+val LocalPaneFocusGate = staticCompositionLocalOf<(Any) -> Boolean> { { true } }
+
+/** Resolves focus targets by stable item key so reorders never rebind a requester to another item. */
+internal class GroupFocusScope {
+    private val requesters = mutableMapOf<Any, FocusRequester>()
+    fun register(key: Any, requester: FocusRequester) { requesters[key] = requester }
+    fun unregister(key: Any, requester: FocusRequester) {
+        if (requesters[key] === requester) requesters.remove(key)
+    }
+    fun request(key: Any): Boolean {
+        val target = requesters[key] ?: return false
+        return try { target.requestFocus() } catch (_: IllegalStateException) { false }
+    }
+}
+
 @Composable
-private fun Modifier.moveInGroup(
-    active: List<Int>,
-    focus: List<FocusRequester>,
-    index: Int,
+internal fun rememberGroupFocusScope(): GroupFocusScope = remember { GroupFocusScope() }
+
+/** Stable keys for text items when unique, falling back to position when labels repeat. */
+internal fun itemKeys(labels: List<String>): List<Any> =
+    if (labels.toSet().size == labels.size) labels else labels.mapIndexed { i, _ -> i }
+
+/** Bind one stable key to this node's FocusRequester. Use inside key(itemKey). */
+@Composable
+internal fun Modifier.groupItemFocus(scope: GroupFocusScope, itemKey: Any): Modifier {
+    val requester = remember { FocusRequester() }
+    DisposableEffect(itemKey, requester) {
+        scope.register(itemKey, requester)
+        onDispose { scope.unregister(itemKey, requester) }
+    }
+    return focusRequester(requester)
+}
+
+/**
+ * Move focus in physical arrow direction. Home and End follow logical order.
+ * Selection is invoked only after focus on a different item's stable key succeeds.
+ * All-disabled or empty groups and IME composition pass keys through without throwing.
+ */
+@Composable
+internal fun Modifier.moveInGroup(
+    scope: GroupFocusScope,
+    activeKeys: List<Any>,
+    itemKey: Any,
     vertical: Boolean,
-    select: ((Int) -> Unit)? = null,
+    onMove: ((Any) -> Unit)? = null,
+    wrap: Boolean = true,
 ): Modifier {
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val position = active.indexOf(index)
-    if (position < 0) return this
-    return focusRequester(focus[index]).onPreviewKeyEvent { event ->
-        if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+    val gate = LocalPaneFocusGate.current
+    val currentKeys by rememberUpdatedState(activeKeys)
+    val currentKey by rememberUpdatedState(itemKey)
+    return onPreviewKeyEvent { event ->
+        if (!event.isPaneKeyDown()) return@onPreviewKeyEvent false
+        val active = currentKeys
+        val position = active.indexOf(currentKey)
+        if (position < 0 || active.isEmpty()) return@onPreviewKeyEvent false
         val previous = if (vertical) Key.DirectionUp else if (rtl) Key.DirectionRight else Key.DirectionLeft
         val next = if (vertical) Key.DirectionDown else if (rtl) Key.DirectionLeft else Key.DirectionRight
         val target = when (event.key) {
-            previous -> (position + active.size - 1) % active.size
-            next -> (position + 1) % active.size
+            previous -> position - 1
+            next -> position + 1
             Key.MoveHome -> 0
             Key.MoveEnd -> active.lastIndex
             else -> return@onPreviewKeyEvent false
         }
-        val destination = active[target]
-        if (destination != index && focus[destination].requestFocus()) select?.invoke(destination)
+        val nextKey = if (wrap) active[target.mod(active.size)]
+            else active.getOrNull(target) ?: return@onPreviewKeyEvent true
+        if (nextKey == currentKey) return@onPreviewKeyEvent true
+        if (gate(nextKey) && scope.request(nextKey)) onMove?.invoke(nextKey)
         true
     }
 }
@@ -91,30 +141,35 @@ fun PaneButtonGroup(
     val metrics = LocalPaneMetrics.current
     val shape = RoundedCornerShape(metrics.radius)
     val active = labels.indices.filterNot { it in disabled }
-    val focus = remember(labels.size) { List(labels.size) { FocusRequester() } }
+    val activeKeys = remember(labels, active) { active.map { i -> itemKeys(labels)[i] } }
+    val allKeys = remember(labels) { itemKeys(labels) }
+    val scope = rememberGroupFocusScope()
     val frame = modifier.clip(shape).background(colors.surface).border(1.dp, colors.line, shape)
     val items: @Composable () -> Unit = {
         labels.forEachIndexed { i, label ->
-            if (i > 0) Spacer((if (vertical) Modifier.fillMaxWidth().height(1.dp)
-                else Modifier.fillMaxHeight().width(1.dp)).background(colors.line))
-            val enabled = i !in disabled
-            val source = remember { MutableInteractionSource() }
-            val focused by source.collectIsFocusedAsState()
-            val hovered by source.collectIsHoveredAsState()
-            val pressed by source.collectIsPressedAsState()
-            val size = if (vertical) Modifier.fillMaxWidth() else Modifier
-            val emphasis = selectionProgress(enabled && hovered, PaneMotion.Hover) + selectionProgress(enabled && pressed, PaneMotion.Press) * .6f
-            val fill = if (i == primary) lerp(colors.accent, colors.onAccent, .12f * emphasis)
-                else lerp(colors.surface, colors.tint, emphasis.coerceAtMost(1f))
-            val foreground = if (i == primary) colors.onAccent else colors.ink
-            Box(size.alpha(if (enabled) 1f else .45f).background(fill)
-                .then(if (focused) Modifier.border(2.dp, foreground) else Modifier)
-                .moveInGroup(active, focus, i, vertical)
-                .clickable(interactionSource = source, indication = LocalIndication.current,
-                    enabled = enabled, role = Role.Button) { onClick(i) }
-                .heightIn(min = metrics.controlHeight).padding(horizontal = 12.dp, vertical = metrics.gap),
-                contentAlignment = Alignment.Center) {
-                PaneText(label, color = foreground, maxLines = 1)
+            val itemKey = allKeys[i]
+            key(itemKey) {
+                if (i > 0) Spacer((if (vertical) Modifier.fillMaxWidth().height(1.dp)
+                    else Modifier.fillMaxHeight().width(1.dp)).background(colors.line))
+                val enabled = i !in disabled
+                val source = remember { MutableInteractionSource() }
+                val interaction = source.controlInteraction(enabled)
+                val (hovered, focused, pressed) = interaction
+                val size = if (vertical) Modifier.fillMaxWidth() else Modifier
+                val emphasis = selectionProgress(hovered, PaneMotion.Hover) + selectionProgress(pressed, PaneMotion.Press) * .6f
+                val fill = if (i == primary) lerp(colors.accent, colors.onAccent, .12f * emphasis)
+                    else lerp(colors.surface, colors.tint, emphasis.coerceAtMost(1f))
+                val foreground = if (i == primary) colors.onAccent else colors.ink
+                val itemMod = Modifier.groupItemFocus(scope, itemKey)
+                    .moveInGroup(scope, activeKeys, itemKey, vertical)
+                Box(size.then(itemMod).alpha(if (enabled) 1f else .45f).background(fill)
+                    .focusRing(focused, foreground, androidx.compose.ui.graphics.RectangleShape, 2.dp)
+                    .clickable(interactionSource = source, indication = LocalIndication.current,
+                        enabled = enabled, role = Role.Button) { onClick(i) }
+                    .heightIn(min = metrics.controlHeight).padding(horizontal = 12.dp, vertical = metrics.gap),
+                    contentAlignment = Alignment.Center) {
+                    PaneText(label, color = foreground, maxLines = 1)
+                }
             }
         }
     }
@@ -232,6 +287,9 @@ private fun ToggleControl(
     } else Modifier
     Box(modifier.then(size).border(1.dp, if (pressed) ink else colors.line, RoundedCornerShape(metrics.radius))
         .controlFrame(source, active, pressed)
+        .semantics(mergeDescendants = true) {
+            if (busy) stateDescription = busyLabel
+        }
         .toggleable(pressed, source, null, active, Role.Button, onPressedChange)
         .heightIn(min = metrics.controlHeight).padding(horizontal = 12.dp, vertical = metrics.gap),
         contentAlignment = Alignment.Center) {
@@ -327,64 +385,74 @@ fun PaneNavigationMenu(
     val gap = LocalPaneMetrics.current.gap
     var open by remember(sections) { mutableStateOf<Int?>(null) }
     val active = sections.indices.filter { sections[it].destinations.isNotEmpty() }
-    val focus = remember(sections.size) { List(sections.size) { FocusRequester() } }
+    val activeKeys = active
+    val scope = rememberGroupFocusScope()
     var enter by remember { mutableStateOf(false) }
     fun close(index: Int) {
         open = null
         enter = false
-        focus[index].requestFocus()
+        scope.request(index)
     }
     Column(modifier.fillMaxWidth().onKeyEvent { event ->
         val index = open
-        if (index != null && event.type == KeyEventType.KeyDown && event.key == Key.Escape) {
+        if (index != null && event.isPaneEscape()) {
             close(index)
             true
         } else false
     }, verticalArrangement = Arrangement.spacedBy(gap)) {
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(gap)) {
             sections.forEachIndexed { index, section ->
-                val expanded = open == index
-                val toggle = {
-                    enter = false
-                    open = if (expanded) null else index
-                }
-                val extra = Modifier.moveInGroup(active, focus, index, vertical = false)
-                    .semantics {
-                        if (expanded) collapse { toggle(); true } else expand { toggle(); true }
-                    }.onPreviewKeyEvent { event ->
-                        if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown) {
-                            open = index
-                            enter = true
-                            true
-                        } else false
+                key(index) {
+                    val expanded = open == index
+                    val toggle = {
+                        enter = false
+                        open = if (expanded) null else index
                     }
-                PaneButton(section.label, extra, enabled = index in active, style = when {
-                    expanded -> PaneButtonStyle.Primary
-                    current?.first == index -> PaneButtonStyle.Secondary
-                    else -> PaneButtonStyle.Quiet
-                }, onClick = toggle)
+                    val extra = Modifier.groupItemFocus(scope, index)
+                        .moveInGroup(scope, activeKeys, index, vertical = false)
+                        .semantics {
+                            if (expanded) collapse { toggle(); true } else expand { toggle(); true }
+                        }.onPreviewKeyEvent { event ->
+                            if (event.isPaneKeyDown() && event.key == Key.DirectionDown) {
+                                open = index
+                                enter = true
+                                true
+                            } else false
+                        }
+                    PaneButton(section.label, extra, enabled = index in active, style = when {
+                        expanded -> PaneButtonStyle.Primary
+                        current?.first == index -> PaneButtonStyle.Secondary
+                        else -> PaneButtonStyle.Quiet
+                    }, onClick = toggle)
+                }
             }
         }
         open?.let { index ->
             val links = sections[index].destinations
-            val targets = remember(index, links.size) { List(links.size) { FocusRequester() } }
-            val indices = links.indices.toList()
-            LaunchedEffect(index, enter) {
-                if (enter) {
-                    targets.first().requestFocus()
+            val linkKeys = remember(links) { itemKeys(links) }
+            val linkScope = rememberGroupFocusScope()
+            val linkIndices = links.indices.toList()
+            LaunchedEffect(index, enter, links) {
+                if (enter && linkKeys.isNotEmpty()) {
+                    linkScope.request(linkKeys.first())
                     enter = false
                 }
             }
             PaneCard(Modifier.fillMaxWidth().overlayEntrance(), padding = gap) {
                 links.forEachIndexed { i, text ->
-                    val selected = current == (index to i)
-                    val source = remember { MutableInteractionSource() }
-                    PaneText(text, Modifier.fillMaxWidth().moveInGroup(indices, targets, i, vertical = true)
-                        .controlFrame(source, selected = selected).semantics { this.selected = selected }
-                        .clickable(source, null, role = Role.Button) {
-                            close(index)
-                            onNavigate(index, i)
-                        }.padding(gap), color = if (selected) colors.accent else colors.ink)
+                    val linkKey = linkKeys[i]
+                    key(linkKey) {
+                        val selected = current == (index to i)
+                        val source = remember { MutableInteractionSource() }
+                        PaneText(text, Modifier.fillMaxWidth()
+                            .groupItemFocus(linkScope, linkKey)
+                            .moveInGroup(linkScope, linkIndices.map { linkKeys[it] }, linkKey, vertical = true)
+                            .controlFrame(source, selected = selected).semantics { this.selected = selected }
+                            .clickable(source, null, role = Role.Button) {
+                                close(index)
+                                onNavigate(index, i)
+                            }.padding(gap), color = if (selected) colors.accent else colors.ink)
+                    }
                 }
             }
         }
@@ -405,22 +473,14 @@ fun PaneSheet(
     require(maxHeight > 0.dp)
     val progress = overlayProgress(open, returnFocus) ?: return
     val close = remember { FocusRequester() }
-    val dismiss = { if (open) onDismissRequest() }
+    val dismiss = rememberModalDismiss(open, onDismissRequest)
     Dialog(dismiss, properties = panelDialogProperties()) {
         val colors = LocalPaneColors.current
         val metrics = LocalPaneMetrics.current
         val inset = metrics.inset.coerceIn(12.dp, 18.dp)
         val radius = metrics.radius + 8.dp
-        Column(Modifier.fillMaxSize().overlayInput(open)
-            .drawBehind { drawRect(Color.Black.copy(alpha = .36f * progress.value)) }
-            .onKeyEvent { event ->
-                if (event.type == KeyEventType.KeyDown && event.key == Key.Escape) {
-                    dismiss()
-                    true
-                } else false
-            }) {
-            Spacer(Modifier.weight(1f).fillMaxWidth().clearAndSetSemantics {}
-                .focusProperties { canFocus = false }.clickable(onClick = dismiss))
+        Column(Modifier.fillMaxSize().modalScrim(progress, open).modalEscape(dismiss)) {
+            Spacer(Modifier.weight(1f).fillMaxWidth().outsideModalDismiss(dismiss))
             Column(Modifier.fillMaxWidth().heightIn(max = maxHeight)
                 .graphicsLayer { translationY = (1f - progress.value) * size.height }
                 .clip(RoundedCornerShape(topStart = radius, topEnd = radius))
@@ -472,15 +532,20 @@ private fun ChoiceCards(
     val metrics = LocalPaneMetrics.current
     val colors = LocalPaneColors.current
     val active = options.indices.filterNot { it in disabled }
-    val focus = remember(options.size) { List(options.size) { FocusRequester() } }
+    val allKeys = remember(options) { itemKeys(options) }
+    val activeKeys = remember(options, active) { active.map { allKeys[it] } }
+    val scope = rememberGroupFocusScope()
     @Composable fun option(index: Int, cell: Modifier) {
+        val itemKey = allKeys[index]
         val current = index == selected
         val enabled = index !in disabled
         val source = remember { MutableInteractionSource() }
         val progress = selectionProgress(current)
-        val tile = cell.border(1.dp, lerp(colors.line, colors.accent, progress), RoundedCornerShape(metrics.radius))
+        val tile = Modifier.groupItemFocus(scope, itemKey)
+            .moveInGroup(scope, activeKeys, itemKey, vertical = preview == null,
+                onMove = { next -> allKeys.indexOf(next).takeIf { it >= 0 }?.let(onSelect) })
+            .let { cell.then(it) }.border(1.dp, lerp(colors.line, colors.accent, progress), RoundedCornerShape(metrics.radius))
             .controlFrame(source, enabled, current)
-            .moveInGroup(active, focus, index, vertical = preview == null, select = onSelect)
             .selectable(current, source, null, enabled, Role.RadioButton) { onSelect(index) }
             .padding(metrics.gap + 4.dp)
         if (preview != null) {
@@ -501,9 +566,9 @@ private fun ChoiceCards(
         }
     }
     if (preview != null) Row(modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(metrics.gap)) {
-        options.indices.forEach { option(it, Modifier.weight(1f)) }
+        options.indices.forEach { index -> key(allKeys[index]) { option(index, Modifier.weight(1f)) } }
     } else Column(modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(metrics.gap)) {
-        options.indices.forEach { option(it, Modifier.fillMaxWidth()) }
+        options.indices.forEach { index -> key(allKeys[index]) { option(index, Modifier.fillMaxWidth()) } }
     }
 }
 
@@ -538,7 +603,10 @@ fun PaneProgressButton(
         }
         .border(1.dp, if (busy) colors.line else colors.accent, shape)
         .then(if (clickable) Modifier.controlFrame(source) else Modifier)
-        .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
+        .semantics(mergeDescendants = true) {
+            liveRegion = LiveRegionMode.Polite
+            if (busy) stateDescription = busyLabel
+        }
         .clickable(source, LocalIndication.current, enabled = clickable, role = Role.Button, onClick = onClick)
         .heightIn(min = LocalPaneMetrics.current.controlHeight + 4.dp)
         .padding(horizontal = 12.dp, vertical = gap), horizontalAlignment = Alignment.CenterHorizontally,
@@ -600,7 +668,7 @@ fun PaneShare(
         var copied by remember { mutableStateOf<Boolean?>(null) }
         val existing = members.mapTo(mutableSetOf()) { it.email.trim().lowercase() }
         fun collect(): Boolean {
-            if (busy || input.composition != null) return false
+            if (busy || input.isPaneComposing) return false
             success = false
             val addresses = input.text.toString().split(inviteSeparators).filter { it.isNotBlank() }
             val all = pending + addresses
@@ -652,7 +720,7 @@ fun PaneShare(
                 Row(verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(gap)) {
                     PaneTextField(input, Modifier.weight(1f).focusRequester(focus).onPreviewKeyEvent { event ->
-                        if (busy || input.composition != null || event.type != KeyEventType.KeyDown) {
+                        if (busy || input.isPaneComposing || event.type != KeyEventType.KeyDown) {
                             return@onPreviewKeyEvent false
                         }
                         when (event.key) {
@@ -668,7 +736,7 @@ fun PaneShare(
                             else -> false
                         }
                     }, placeholder = t("邮箱，多个用逗号分隔", "Emails, separated by commas"), enabled = !busy)
-                    PaneButton(t("添加", "Add"), enabled = !busy && input.composition == null,
+                    PaneButton(t("添加", "Add"), enabled = !busy && !input.isPaneComposing,
                         style = PaneButtonStyle.Secondary) {
                         if (collect()) focus.requestFocus()
                     }
@@ -690,10 +758,10 @@ fun PaneShare(
                         .semantics { contentDescription = t("邀请角色", "Invitation role") },
                         enabled = !busy) { nextRole = it }
                     PaneButton(if (busy) t("处理中", "Inviting") else t("邀请", "Invite"),
-                        enabled = !busy && input.composition == null, onClick = ::invite)
+                        enabled = !busy && !input.isPaneComposing, onClick = ::invite)
                     PaneButton(if (copied == true) t("已复制", "Copied") else t("复制链接", "Copy link"),
                         enabled = link.isNotBlank(), style = PaneButtonStyle.Secondary) {
-                        writeClipboardText(link) { copied = it }
+                        writePaneClipboard(link) { copied = it }
                     }
                 }
                 val feedback = Modifier.semantics { liveRegion = LiveRegionMode.Polite }

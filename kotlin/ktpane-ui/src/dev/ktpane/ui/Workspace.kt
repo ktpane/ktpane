@@ -54,19 +54,23 @@ private fun WorkspaceMenu(
     commands: List<String>,
     disabled: Set<Int>,
     position: PopupPositionProvider,
-    close: () -> Unit,
+    close: (restoreFocus: Boolean) -> Unit,
     fromEnd: Boolean = false,
+    menuKey: Any? = null,
     changeMenu: ((Int) -> Unit)? = null,
     choose: (Int) -> Unit,
 ) {
     val active = commands.indices.filterNot { it in disabled }
     if (active.isEmpty()) return
-    val keys = remember(commands.size) { commands.map { FocusRequester() } }
-    Popup(position, onDismissRequest = close, properties = PopupProperties(focusable = true)) {
+    val scope = rememberGroupFocusScope()
+    val allKeys = remember(commands) { itemKeys(commands) }
+    val activeKeys = remember(allKeys, active) { active.map { allKeys[it] } }
+    Popup(position, onDismissRequest = { close(false) }, properties = PopupProperties(focusable = true)) {
         PaneCard(Modifier.width(224.dp).heightIn(max = 300.dp).overlayEntrance(8.dp).onPreviewKeyEvent { event ->
-            if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+            if (!event.isPaneKeyDown()) return@onPreviewKeyEvent false
             when (event.key) {
-                Key.Escape, Key.Tab -> close()
+                Key.Escape -> close(true)
+                Key.Tab -> { close(false); return@onPreviewKeyEvent false }
                 Key.DirectionRight -> changeMenu?.invoke(1) ?: return@onPreviewKeyEvent false
                 Key.DirectionLeft -> changeMenu?.invoke(-1) ?: return@onPreviewKeyEvent false
                 else -> return@onPreviewKeyEvent false
@@ -75,31 +79,31 @@ private fun WorkspaceMenu(
         }, padding = 5.dp) {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 commands.forEachIndexed { i, label ->
-                    val source = remember { MutableInteractionSource() }
-                    Row(Modifier.fillMaxWidth().focusRequester(keys[i])
-                        .controlFrame(source, enabled = i !in disabled)
-                        .onPreviewKeyEvent { event ->
-                            if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                            val row = active.indexOf(i)
-                            val next = when (event.key) {
-                                Key.DirectionDown -> active[(row + 1) % active.size]
-                                Key.DirectionUp -> active[(row + active.lastIndex) % active.size]
-                                Key.MoveHome -> active.first()
-                                Key.MoveEnd -> active.last()
-                                else -> return@onPreviewKeyEvent false
-                            }
-                            keys[next].requestFocus()
-                            true
-                        }.clickable(source, null, enabled = i !in disabled, role = Role.Button) {
-                            close()
-                            choose(i)
-                        }.padding(horizontal = 10.dp, vertical = LocalPaneMetrics.current.gap)) {
-                        PaneText(label)
+                    val itemKey = allKeys[i]
+                    key(itemKey) {
+                        val source = remember { MutableInteractionSource() }
+                        Row(Modifier.fillMaxWidth()
+                            .groupItemFocus(scope, itemKey)
+                            .moveInGroup(scope, activeKeys, itemKey, vertical = true)
+                            .controlFrame(source, enabled = i !in disabled)
+                            .clickable(source, null, enabled = i !in disabled, role = Role.Button) {
+                                close(true)
+                                choose(i)
+                            }.padding(horizontal = 10.dp, vertical = LocalPaneMetrics.current.gap)) {
+                            PaneText(label)
+                        }
                     }
                 }
             }
         }
-        LaunchedEffect(active) { keys[if (fromEnd) active.last() else active.first()].requestFocus() }
+        LaunchedEffect(menuKey, fromEnd, commands) {
+            val target = if (fromEnd) active.lastOrNull() else active.firstOrNull()
+            if (target != null) {
+                scope.request(allKeys[target])
+                withFrameNanos { }
+                scope.request(allKeys[target])
+            }
+        }
     }
 }
 
@@ -127,13 +131,13 @@ fun PaneContextMenu(
     }
     Box(modifier.focusRequester(focus).onFocusChanged { focused = it.isFocused }
         .onPreviewKeyEvent { event ->
-            if (available && event.type == KeyEventType.KeyDown &&
+            if (available && event.isPaneKeyDown() &&
                 ((event.key == Key.F10 && event.isShiftPressed) || event.key == Key.Menu)) {
                 open(null)
                 true
             } else false
         }.focusable(available)
-        .then(if (focused) Modifier.border(2.dp, colors.accent, RoundedCornerShape(8.dp)) else Modifier)
+        .focusRing(focused, colors.accent, RoundedCornerShape(8.dp))
         .pointerInput(available) {
             if (!available) return@pointerInput
             awaitPointerEventScope {
@@ -148,9 +152,9 @@ fun PaneContextMenu(
         }) {
         content()
         if (opened) WorkspaceMenu(options, disabled, pointer?.let { AtPointer(it) } ?: nextToAnchor(),
-            close = {
+            close = { restore ->
                 opened = false
-                focus.requestFocus()
+                if (restore) try { focus.requestFocus() } catch (_: IllegalStateException) { }
             }, choose = onSelect)
     }
 }
@@ -175,24 +179,24 @@ fun PaneMenubar(
         menus.forEachIndexed { i, (title, commands) ->
             Box {
                 PaneButton(title, Modifier.focusRequester(keys[i]).onPreviewKeyEvent { event ->
-                    if (event.type != KeyEventType.KeyDown || i !in active) return@onPreviewKeyEvent false
+                    if (!event.isPaneKeyDown() || i !in active) return@onPreviewKeyEvent false
                     when (event.key) {
-                        Key.DirectionLeft -> keys[adjacent(i, -1)].requestFocus()
-                        Key.DirectionRight -> keys[adjacent(i, 1)].requestFocus()
+                        Key.DirectionLeft -> try { keys[adjacent(i, -1)].requestFocus() } catch (_: IllegalStateException) { }
+                        Key.DirectionRight -> try { keys[adjacent(i, 1)].requestFocus() } catch (_: IllegalStateException) { }
                         Key.DirectionDown -> show(i)
                         Key.DirectionUp -> show(i, end = true)
-                        Key.MoveHome -> keys[active.first()].requestFocus()
-                        Key.MoveEnd -> keys[active.last()].requestFocus()
+                        Key.MoveHome -> try { keys[active.first()].requestFocus() } catch (_: IllegalStateException) { }
+                        Key.MoveEnd -> try { keys[active.last()].requestFocus() } catch (_: IllegalStateException) { }
                         else -> return@onPreviewKeyEvent false
                     }
                     true
                 }, enabled = i in active, style = if (opened == i) PaneButtonStyle.Primary else PaneButtonStyle.Quiet) {
                     show(i)
                 }
-                if (opened == i) WorkspaceMenu(commands, emptySet(), nextToAnchor(), close = {
+                if (opened == i) WorkspaceMenu(commands, emptySet(), nextToAnchor(), close = { restore ->
                     opened = -1
-                    keys[i].requestFocus()
-                }, fromEnd = fromEnd, changeMenu = { delta -> show(adjacent(i, delta)) }) { j ->
+                    if (restore) try { keys[i].requestFocus() } catch (_: IllegalStateException) { }
+                }, fromEnd = fromEnd, menuKey = i, changeMenu = { delta -> show(adjacent(i, delta)) }) { j ->
                     onAction(i, j)
                 }
             }
@@ -241,34 +245,23 @@ private fun HoverPanel(
     val hover by trigger.collectIsHoveredAsState()
     val inside by panel.collectIsHoveredAsState()
     var focused by remember { mutableStateOf(false) }
-    var shown by remember { mutableStateOf(false) }
-    var dismissed by remember { mutableStateOf(false) }
-    LaunchedEffect(hover, inside, focused, dismissed, delayMillis) {
-        if (hover || inside || focused) {
-            if (!dismissed && !shown) {
-                delay(delayMillis)
-                shown = true
-            }
-        } else {
-            delay(180)
-            shown = false
-            dismissed = false
-        }
+    val hint = rememberPaneHoverHint(delayMillis, closeDelayMillis = 180)
+    LaunchedEffect(hover, inside, focused) {
+        hint.triggerHovered = hover
+        hint.contentHovered = inside
+        hint.focused = focused
+    }
+    val hintEscape: Modifier = Modifier.onPreviewKeyEvent { event ->
+        if (event.isPaneEscape()) hint.escape() else false
     }
     Box {
-        anchor(Modifier.hoverable(trigger).onFocusChanged { focused = it.isFocused }
-            .onPreviewKeyEvent { event ->
-                if (event.type == KeyEventType.KeyDown && event.key == Key.Escape && shown) {
-                    shown = false
-                    dismissed = true
-                    true
-                } else false
-            }) {
-            dismissed = false
-            shown = true
+        anchor(Modifier.hoverable(trigger).onFocusChanged { focused = it.isFocused }.then(hintEscape)) {
+            hint.suppressed = false
+            hint.shown = true
         }
-        if (shown) Popup(nextToAnchor()) {
-            PaneCard(Modifier.width(width).overlayEntrance(8.dp).hoverable(panel), padding = 14.dp, content = content)
+        if (hint.shown) Popup(nextToAnchor()) {
+            PaneCard(Modifier.width(width).overlayEntrance(8.dp).hoverable(panel).then(hintEscape),
+                padding = 14.dp, content = content)
         }
     }
 }
@@ -293,16 +286,18 @@ fun PaneScrollArea(
     state: ScrollState = rememberScrollState(),
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    require(height > 0.dp && height.value.isFinite())
+    require(height == Dp.Unspecified || (height > 0.dp && height.value.isFinite()))
     val colors = LocalPaneColors.current
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     val step = with(density) { 32.dp.roundToPx() }
     var focused by remember { mutableStateOf(false) }
-    BoxWithConstraints(modifier.fillMaxWidth().height(height)
+    val sizing = if (height.isSpecified) Modifier.height(height) else Modifier.fillMaxHeight()
+    val shape = RoundedCornerShape(6.dp)
+    BoxWithConstraints(modifier.fillMaxWidth().then(sizing)
         .onFocusChanged { focused = it.isFocused }
         .onKeyEvent { event ->
-            if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
+            if (!event.isPaneKeyDown() || state.maxValue <= 0) return@onKeyEvent false
             val target = when (event.key) {
                 Key.DirectionDown -> state.value + step
                 Key.DirectionUp -> state.value - step
@@ -314,35 +309,48 @@ fun PaneScrollArea(
             }
             scope.launch { state.scrollTo(target.coerceIn(0, state.maxValue)) }
             true
-        }.focusable().then(if (focused) Modifier.border(2.dp, colors.accent, RoundedCornerShape(6.dp))
-            else Modifier).padding(4.dp)) {
+        }.focusable().focusRing(focused, colors.accent, shape, 2.dp).padding(4.dp)) {
         Column(Modifier.fillMaxSize().padding(end = 16.dp).verticalScroll(state),
             verticalArrangement = Arrangement.spacedBy(LocalPaneMetrics.current.gap), content = content)
-        val max = state.maxValue
-        val track = constraints.maxHeight.toFloat()
-        if (max in 1 until Int.MAX_VALUE && track > 0) {
-            val thumb = (track * track / (track + max))
-                .coerceIn(with(density) { 24.dp.toPx() }.coerceAtMost(track), track)
-            val travel = (track - thumb).coerceAtLeast(1f)
-            val shape = RoundedCornerShape(8.dp)
-            val drag = rememberDraggableState { delta -> state.dispatchRawDelta(delta * max / travel) }
-            val trackSource = remember { MutableInteractionSource() }
-            val hovered by trackSource.collectIsHoveredAsState()
-            val active = state.isScrollInProgress || hovered || focused
-            val shade = if (active) colors.muted else colors.muted.copy(alpha = .52f)
-            val fill = if (paneReduceMotion()) shade else animateColorAsState(shade, tween(PaneMotion.Selection)).value
-            Box(Modifier.align(Alignment.CenterEnd).width(12.dp).fillMaxHeight().hoverable(trackSource)
-                .pointerInput(travel, max) {
-                    detectTapGestures { pos ->
-                        val ratio = ((pos.y - thumb / 2) / travel).coerceIn(0f, 1f)
-                        scope.launch { state.scrollTo((ratio * max).toInt()) }
-                    }
-                }) {
-                Box(Modifier.offset { IntOffset(0, (state.value.toFloat() / max * travel).toInt()) }
-                    .fillMaxWidth().height(with(density) { thumb.toDp() })
-                    .pointerHoverIcon(PointerIcon.Hand).draggable(drag, Orientation.Vertical)
-                    .padding(horizontal = 3.dp).background(fill, shape))
-            }
+        PaneScrollBar(state, trackHeight = constraints.maxHeight.toFloat(), focused = focused,
+            colors = colors, modifier = Modifier.align(Alignment.CenterEnd))
+    }
+}
+
+@Composable
+private fun PaneScrollBar(
+    state: ScrollState,
+    trackHeight: Float,
+    focused: Boolean,
+    colors: PaneColors,
+    modifier: Modifier = Modifier,
+) {
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+    val max = state.maxValue
+    val track = trackHeight
+    if (max in 1 until Int.MAX_VALUE && track > 0) {
+        val thumb = (track * track / (track + max))
+            .coerceIn(with(density) { 24.dp.toPx() }.coerceAtMost(track), track)
+        val travel = (track - thumb).coerceAtLeast(1f)
+        val shape = RoundedCornerShape(8.dp)
+        val drag = rememberDraggableState { delta -> state.dispatchRawDelta(delta * max / travel) }
+        val trackSource = remember { MutableInteractionSource() }
+        val hovered by trackSource.collectIsHoveredAsState()
+        val active = state.isScrollInProgress || hovered || focused
+        val shade = if (active) colors.muted else colors.muted.copy(alpha = .52f)
+        val fill = if (paneReduceMotion()) shade else animateColorAsState(shade, tween(PaneMotion.Selection)).value
+        Box(modifier.width(12.dp).fillMaxHeight().hoverable(trackSource)
+            .pointerInput(travel, max) {
+                detectTapGestures { pos ->
+                    val ratio = ((pos.y - thumb / 2) / travel).coerceIn(0f, 1f)
+                    scope.launch { state.scrollTo((ratio * max).toInt()) }
+                }
+            }) {
+            Box(Modifier.offset { IntOffset(0, (state.value.toFloat() / max * travel).toInt()) }
+                .fillMaxWidth().height(with(density) { thumb.toDp() })
+                .pointerHoverIcon(PointerIcon.Hand).draggable(drag, Orientation.Vertical)
+                .padding(horizontal = 3.dp).background(fill, shape))
         }
     }
 }
@@ -420,9 +428,10 @@ private fun DestinationList(
     // not reopen a dismissed hint for the previously focused item.
     var hintTarget by remember(items, showLabels) { mutableIntStateOf(-1) }
     var hint by remember(items, showLabels) { mutableIntStateOf(-1) }
-    LaunchedEffect(hintTarget) {
+    LaunchedEffect(hintTarget, items.size) {
+        if (hintTarget >= items.size) hintTarget = -1
         hint = -1
-        if (hintTarget >= 0) {
+        if (hintTarget in items.indices) {
             delay(400)
             hint = hintTarget
         }
@@ -436,7 +445,7 @@ private fun DestinationList(
             val current = selected == i
             val textColor = if (current) colors.accent else colors.ink
             val target = Modifier.fillMaxWidth().focusRequester(keys[i]).onPreviewKeyEvent { event ->
-                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                if (!event.isPaneKeyDown()) return@onPreviewKeyEvent false
                 val next = when (event.key) {
                     Key.DirectionUp -> (i + items.lastIndex) % items.size
                     Key.DirectionDown -> (i + 1) % items.size
@@ -468,7 +477,7 @@ private fun DestinationList(
                     }
                 }
                 Box(Modifier.onPreviewKeyEvent {
-                    if (hintTarget >= 0 && it.type == KeyEventType.KeyDown && it.key == Key.Escape) {
+                    if (it.isPaneEscape() && hint == i && hintTarget == i) {
                         hintTarget = -1
                         true
                     } else false
@@ -512,7 +521,7 @@ fun PaneInspector(
 ) {
     val metrics = LocalPaneMetrics.current
     PaneCard(modifier.width(320.dp).onKeyEvent { event ->
-        if (event.type == KeyEventType.KeyDown && event.key == Key.Escape && onClose != null) {
+        if (event.isPaneEscape() && onClose != null) {
             onClose()
             true
         } else false

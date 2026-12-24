@@ -76,7 +76,7 @@ fun PaneCurrencyInput(
 ) {
     require(currency in currencies && digits in 0..6)
     val text = state.text.toString()
-    val composing = state.composition != null
+    val composing = state.isPaneComposing
     val amount = PaneMoney.parse(text, digits)
     val latest by rememberUpdatedState(onValueChange)
     LaunchedEffect(amount, currency, composing, digits) { if (!composing) latest(amount) }
@@ -118,18 +118,18 @@ fun PaneExchange(
     val n = if (reversed) denominator else numerator
     val d = if (reversed) numerator else denominator
     val amount = PaneMoney.parse(state.text.toString(), digits)
-    val result = if (state.composition == null && amount != null) PaneMoney.convert(amount, n, d) else null
+    val result = if (!state.isPaneComposing && amount != null) PaneMoney.convert(amount, n, d) else null
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         PaneCurrencyInput(state, source, digits = digits, enabled = enabled, invalidText = invalidText) {}
         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            PaneButton(swapLabel, enabled = enabled && state.composition == null, style = PaneButtonStyle.Secondary) {
+            PaneButton(swapLabel, enabled = enabled && !state.isPaneComposing, style = PaneButtonStyle.Secondary) {
                 onReversedChange(!reversed)
             }
             PaneText("× $n / $d", Modifier.padding(top = 7.dp), color = LocalPaneColors.current.muted)
         }
         PaneCard(Modifier.fillMaxWidth(), padding = 12.dp) {
             val display = result?.let { PaneMoney.format(it, digits) }
-                ?: if (amount != null && state.composition == null) invalidText else "—"
+                ?: if (amount != null && !state.isPaneComposing) invalidText else "—"
             PaneText("$target   $display", weight = FontWeight.Medium)
         }
     }
@@ -159,7 +159,7 @@ private fun PrecisionSurface(
             semantics()
             if (!enabled) disabled()
         }
-        .focusRequester(focus).onPreviewKeyEvent { enabled && it.type == KeyEventType.KeyDown && onKey(it.key) }
+        .focusRequester(focus).onPreviewKeyEvent { enabled && it.isPaneKeyDown() && onKey(it.key) }
         .focusable(enabled, source)
         .pointerInput(enabled) {
             if (!enabled) return@pointerInput
@@ -178,6 +178,21 @@ private fun PrecisionSurface(
                 }
             }
         }, onDraw = draw)
+}
+
+internal fun indexProgressSemantics(
+    count: Int,
+    selected: Int,
+    enabled: Boolean,
+    onSelect: (Int) -> Unit,
+): SemanticsPropertyReceiver.() -> Unit = {
+    if (count > 1 && selected in 0 until count) {
+        progressBarRangeInfo = ProgressBarRangeInfo(selected.toFloat(), 0f..(count - 1).toFloat(), count - 2)
+        setProgress {
+            if (enabled) onSelect(it.roundToInt().coerceIn(0, count - 1))
+            enabled
+        }
+    }
 }
 
 private fun Int.nudge(key: Key, range: IntRange, horizontal: Int = 1, vertical: Int = -1): Int? {
@@ -215,15 +230,7 @@ fun PaneBarPicker(
         PrecisionSurface(label, description, enabled, Modifier.fillMaxWidth().height(116.dp),
             onPoint = { x, _ -> onSelect((x * values.size).toInt().coerceIn(values.indices)) },
             onKey = { key -> selected.nudge(key, values.indices)?.let { onSelect(it); true } ?: false },
-            semantics = {
-                if (values.size > 1) {
-                    progressBarRangeInfo = ProgressBarRangeInfo(selected.toFloat(), 0f..values.lastIndex.toFloat(), values.size - 2)
-                    setProgress {
-                        if (enabled) onSelect(it.roundToInt().coerceIn(values.indices))
-                        enabled
-                    }
-                }
-            }) {
+            semantics = indexProgressSemantics(values.size, selected, enabled, onSelect)) {
             val step = size.width / values.size
             val height = size.height / 12f
             values.forEachIndexed { i, value ->
@@ -312,15 +319,7 @@ fun PaneDayGrid(
                 if (index in values.indices) onSelect(index)
             },
             onKey = { key -> selected.nudge(key, values.indices, 7, 1)?.let { onSelect(it); true } ?: false },
-            semantics = {
-                if (values.size > 1) {
-                    progressBarRangeInfo = ProgressBarRangeInfo(selected.toFloat(), 0f..values.lastIndex.toFloat(), values.size - 2)
-                    setProgress {
-                        if (enabled) onSelect(it.roundToInt().coerceIn(values.indices))
-                        enabled
-                    }
-                }
-            }) {
+            semantics = indexProgressSemantics(values.size, selected, enabled, onSelect)) {
             val w = size.width / columns
             val h = size.height / 7
             val r = minOf(w, h) * .37f
@@ -548,9 +547,9 @@ fun PaneModelPicker(
                     val marked = model.id in favorites
                     PaneListItem(model.name, model.id == selected, Modifier.weight(1f),
                         listOf(model.provider, model.detail).filter { it.isNotBlank() }.joinToString(" · ")) {
-                        if (search.composition == null) onSelect(model.id)
+                        if (!search.isPaneComposing) onSelect(model.id)
                     }
-                    PaneCheckbox(marked, favoriteLabel, enabled = search.composition == null) {
+                    PaneCheckbox(marked, favoriteLabel, enabled = !search.isPaneComposing) {
                         onFavoritesChange(if (it) favorites + model.id else favorites - model.id)
                     }
                 }

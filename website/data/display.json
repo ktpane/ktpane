@@ -246,7 +246,8 @@
       "onSelectedChange": "标签选中状态变更时回调。可空重载允许省略回调，此时标签正文只显示内容。",
       "removeLabel": "移除图标的辅助名称，默认包含标签文字。",
       "leadingIcon": "可选前置图标或头像。",
-      "onRemove": "可选的删除回调。未提供时隐藏移除图标。"
+      "onRemove": "可选的删除回调。未提供时隐藏移除图标。",
+      "interactionSource": "主体标签共享的外部交互源，用于统一读取悬停、焦点、按压；移除按钮独立持有自己的交互源。"
     },
     "related": [
       "PaneMultiSelect",

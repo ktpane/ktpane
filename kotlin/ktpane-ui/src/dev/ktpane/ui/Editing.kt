@@ -175,7 +175,7 @@ fun PaneTagInput(
         focus.requestFocus()
     }
     val text = draft.text.toString()
-    val composing = draft.composition != null
+    val composing = draft.isPaneComposing
     LaunchedEffect(text, composing, enabled, separators) {
         if (!composing && enabled && text == draft.text.toString() && text.any { it in separators }) add()
     }
@@ -250,7 +250,7 @@ fun PaneTagInput(
     val gap = LocalPaneMetrics.current.gap
     val active = enabled && !busy
     val value = draft.text.toString().trim()
-    fun permitted(item: String) = active && draft.composition == null && item.isNotEmpty() &&
+    fun permitted(item: String) = active && !draft.isPaneComposing && item.isNotEmpty() &&
         tags.none { it.trim().lowercase() == item.lowercase() } && canAdd(item)
     fun submit() {
         val item = draft.text.toString().trim()

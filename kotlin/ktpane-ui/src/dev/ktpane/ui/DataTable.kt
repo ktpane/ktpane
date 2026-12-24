@@ -103,7 +103,7 @@ fun <T> PaneDataTable(
     }
 
     fun clear() {
-        if (query.composition != null) return
+        if (query.isPaneComposing) return
         query.edit { replace(0, length, "") }
         search.requestFocus()
     }
@@ -123,7 +123,7 @@ fun <T> PaneDataTable(
             Row(Modifier.fillMaxWidth().padding(gap), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(metrics.gap)) {
                 PaneTextField(query, Modifier.weight(1f).focusRequester(search).onPreviewKeyEvent { event ->
-                    if (query.composition != null || event.type != KeyEventType.KeyDown) {
+                    if (query.isPaneComposing || event.type != KeyEventType.KeyDown) {
                         return@onPreviewKeyEvent false
                     }
                     when {
@@ -135,7 +135,7 @@ fun <T> PaneDataTable(
                 }, placeholder = searchPlaceholder)
                 if (query.text.isNotEmpty()) {
                     PaneIconButton(PaneIcons.Close, "$searchPlaceholder · Esc",
-                        enabled = query.composition == null) { clear() }
+                        enabled = !query.isPaneComposing) { clear() }
                 }
                 PaneBadge(visible.size.toString() + " / " + rows.size,
                     Modifier.semantics { liveRegion = LiveRegionMode.Polite })

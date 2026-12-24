@@ -1,5 +1,7 @@
 # 04　Jumble、DeepSeek Harness 与 KtPane 的能力差距
 
+2026-12-24　[组件复用治理记录（G0–G9）](reuse.md) · [184 个公共入口](reuse-components.tsv) · [G0–G9 工单](reuse.tsv)
+
 2026-12-23　D23、D33 的[本机签名关注](jumble-follow.md)按 L3 记录，覆盖同名作者和双向互动。
 
 2026-12-23　D27 的[真实肤色变体、三形态与浮层连续插入](../a3-content.md#emoji-picker-2026)已在本地 Chromium Web/Wasm 按 L4 记录（含两套纯公开 API 独立工程与 Studio 本机隔离签名中继闭环）；未重跑在线 Jumble 同条件对照、未测打包 WebView，以下 alpha.1 冻结基线保持不变。

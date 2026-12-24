@@ -155,7 +155,8 @@ private fun GalleryStrip(
     val state = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val reduced = paneReduceMotion()
-    val direction = if (LocalLayoutDirection.current == LayoutDirection.Ltr) 1 else -1
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val direction = CarouselMath.directionSign(false, rtl)
     val interactions = remember { MutableInteractionSource() }
     val hover by interactions.collectIsHoveredAsState()
     var focused by remember { mutableStateOf(false) }
@@ -199,12 +200,12 @@ private fun GalleryStrip(
     val drag = rememberDraggableState { state.dispatchRawDelta(-direction * it) }
     Column(Modifier.width(width).hoverable(interactions).onFocusChanged { focused = it.hasFocus }
         .onPreviewKeyEvent { event ->
-            if (event.type != KeyEventType.KeyDown || !overflow) return@onPreviewKeyEvent false
-            when (event.key) {
-                Key.DirectionLeft -> step(-direction)
-                Key.DirectionRight -> step(direction)
-                Key.MoveHome -> select(0)
-                Key.MoveEnd -> select(items.lastIndex)
+            if (!event.isPaneKeyDown() || !overflow) return@onPreviewKeyEvent false
+            val stepDelta = CarouselMath.keyStep(event.key, false, rtl)
+            when {
+                stepDelta != null -> step(stepDelta)
+                event.key == Key.MoveHome -> select(0)
+                event.key == Key.MoveEnd -> select(items.lastIndex)
                 else -> return@onPreviewKeyEvent false
             }
             true
@@ -255,10 +256,10 @@ private fun GalleryArrow(icon: ImageVector, label: String, modifier: Modifier, o
 @Composable
 private fun GalleryIndicators(count: Int, current: Int, select: (Int) -> Unit) {
     val colors = LocalPaneColors.current
-    val visible = minOf(count, 9)
-    val first = (current - visible / 2).coerceIn(0, count - visible)
+    val window = CarouselMath.indicatorWindow(count, current, 9)
+    val safeCurrent = if (count > 0) current.coerceIn(0, count - 1) else 0
     Row(Modifier.height(28.dp).padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        for (i in first until first + visible) key(i) {
+        for (i in window) key(i) {
             val active = i == current
             val progress = selectionProgress(active)
             val source = remember { MutableInteractionSource() }
@@ -273,7 +274,7 @@ private fun GalleryIndicators(count: Int, current: Int, select: (Int) -> Unit) {
                     .background(lerp(colors.muted.copy(alpha = .4f), colors.ink, progress), CircleShape))
             }
         }
-        if (count > visible) PaneText("${current + 1} / $count", Modifier.padding(start = 8.dp),
+        if (!window.isEmpty() && count > window.last - window.first + 1) PaneText("${safeCurrent + 1} / $count", Modifier.padding(start = 8.dp),
             colors.muted, size = 12.sp, maxLines = 1)
     }
 }
