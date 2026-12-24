@@ -1,50 +1,193 @@
-# KtPane
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/hero-dark.svg">
+    <img src=".github/assets/hero-light.svg" alt="KtPane — Desktop apps, crafted in Kotlin" width="100%">
+  </picture>
+</p>
 
-English · [简体中文](README.zh-CN.md) · [Website](https://ktpane.aporia.top/) · [Live components](https://ktpane.aporia.top/components/)
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-0d8a78" alt="License: Apache-2.0"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/release-1.2.0--alpha.5-243b3d" alt="Release: 1.2.0-alpha.5"></a>
+  <a href="https://ktpane.aporia.top/components/"><img src="https://img.shields.io/badge/components-169-0d8a78" alt="Components: 169"></a>
+  <a href="https://www.jetbrains.com/compose-multiplatform/"><img src="https://img.shields.io/badge/stack-Compose%20Wasm%20%2B%20Tauri%202-243b3d" alt="Stack: Compose Wasm + Tauri 2"></a>
+</p>
 
-Build desktop apps in Kotlin. [Compose Multiplatform](https://www.jetbrains.com/compose-multiplatform/) renders the UI with Kotlin/Wasm and Skiko inside the system WebView. [Tauri 2](https://v2.tauri.app/) owns the native window and exposes desktop operations through a Kotlin SDK. The Rust CLI runs the Kotlin Toolchain and Cargo builds. Kotlin modules and dependencies live in YAML, with no Gradle setup.
+<p align="center">
+  <b><a href="https://ktpane.aporia.top/">Website</a></b> ·
+  <a href="https://ktpane.aporia.top/docs/">Documentation</a> ·
+  <a href="https://ktpane.aporia.top/components/">Components</a> ·
+  <a href="https://ktpane.aporia.top/layouts/">Layouts</a> ·
+  <a href="https://ktpane.aporia.top/blocks/">Blocks</a> ·
+  <a href="https://ktpane.aporia.top/themes/">Themes</a> ·
+  <a href="https://ktpane.aporia.top/templates/">Templates</a> ·
+  <a href="https://ktpane.aporia.top/sdk/">SDK</a> ·
+  <a href="README.zh-CN.md">简体中文</a>
+</p>
 
-**KtPane 1.2.0-alpha.3** is a [local preview](docs/alpha3-1.2.md). The [desktop workbenches](examples/workbench/README.md) exercise four isolated Nostr relays and a locally installed Harness SDK process. Studio uses a deterministic loopback provider for reproducible file and session checks. The examples keep browser replay separate and make no paid model calls. The [1.1.0-rc.1 baseline](docs/rc-1.md) remains available for migration tests. The primary development platform is macOS on Apple silicon. Linux ARM64 desktop and installer results apply to 1.0. Windows support is experimental. See [compatibility and upgrades](docs/compatibility.md) and [verification results](docs/verification.md).
+---
 
-![KtPane UI showcase with appearance controls on the left and a live workspace preview on the right](docs/ui-showcase.png)
+**KtPane lets you build desktop apps in Kotlin with components you can read, customize and own.** [Compose Multiplatform](https://www.jetbrains.com/compose-multiplatform/) draws your UI with Kotlin/Wasm and Skiko inside the system WebView, while [Tauri 2](https://v2.tauri.app/) owns the native window and exposes desktop capabilities through a typed Kotlin SDK. Kotlin modules and dependencies live in YAML — **no Gradle build scripts**. And the component system itself draws **heavily on [Panel UI](https://github.com/panel-ui/PanelUI) and [shadcn/ui](https://github.com/shadcn-ui/ui)** (see [Design references and acknowledgements](#design-references-and-acknowledgements)).
 
-## Run your first desktop app
+<p align="center">
+  <img src="docs/ui-showcase.png" alt="KtPane UI showcase: appearance and settings controls on the left, a live workspace preview on the right" width="100%">
+</p>
+<p align="center"><sub>Live Compose workspace preview in a Chinese locale — CJK typography and input are first-class. Switch accents, density and light/dark in the <a href="https://ktpane.aporia.top/">component catalog</a>.</sub></p>
 
-Use Rust and Cargo 1.92 or later for the generated desktop host. The CLI itself requires Rust 1.89 or later. Install the [Tauri prerequisites for your OS](https://v2.tauri.app/start/prerequisites/). Packaging also needs Tauri CLI 2.
+## Why KtPane
 
-From the root of this checkout, install the CLI into Cargo’s bin directory. Make sure that directory is on your `PATH`. The following commands create a sibling directory named `hello`.
+- 🧩 **Source you own, not a black-box binary.** `ktpane new` and `ktpane init` place `ktpane-ui` and `ktpane-sdk` directly into your project as local source modules. Read the Compose implementation, change a token or a layout, and ship it with your app.
+- 🎨 **Semantic theming and density tokens.** Style with `PaneColors` (`canvas`, `surface`, `ink`, `muted`, `line`, `accent`, `tint`, `danger`) and `PaneMetrics` (radius, gap, control height, insets), with `CompactPaneMetrics`, `PaneStyle` and light/dark themes. Experiment live in the [theme lab](https://ktpane.aporia.top/themes/) (colors, font size, density and radius).
+- ⚡ **A desktop feedback loop that stays up.** `ktpane dev` reloads Kotlin edits in the same desktop window and keeps the last working page when compilation fails. `ktpane dev --fast` reuses a project-local Kotlin/Wasm compiler for app source edits and falls back to the standard build automatically.
+- 🪟 **Real desktop power, explicit permissions.** Call native window, file, dialog and clipboard APIs through `KtPane` with typed `DesktopResult` values (`Ok`, `Failed`, `Unavailable`, `Denied`, `Cancelled`). Permissions are granted per capability through Tauri's ACL with `ktpane add` — never silently widened.
+- 📦 **Declarative modules, reproducible upgrades.** Modules are declared in YAML and built by the Kotlin Toolchain plus Cargo. The CLI embeds all templates for offline `ktpane new`, records framework files in `ktpane.lock`, and checks conflicts before `ktpane upgrade` writes anything.
+- 🌏 **Built for CJK input and offline scripts.** Desktop hosts prefer system UI and locale-matched CJK fonts (`PaneFontMode.Default`), falling back to bundled subsets plus **156 SHA-256-verified offline font packs** served from your own origin — never `fonts.gstatic.com`. Unified color Emoji across text and `PaneEmojiPicker`, CJK regional glyph switching via `locale`, and tested macOS Pinyin composition in WKWebView.
+
+## Design references and acknowledgements
+
+**KtPane's component library draws heavily on [Panel UI](https://github.com/panel-ui/PanelUI) ([panelui.dev](https://panelui.dev/)) and [shadcn/ui](https://github.com/shadcn-ui/ui) ([ui.shadcn.com](https://ui.shadcn.com/)).** We studied both projects closely when designing our component catalog, API shapes, visual tokens and documentation. Both upstream projects are released under the **MIT license**; KtPane is written independently in Kotlin for Compose Multiplatform, licensed under Apache-2.0, and is **not affiliated with or endorsed by either project**.
+
+### What we took inspiration from
+
+- **From [Panel UI](https://github.com/panel-ui/PanelUI):**
+  - **Component coverage and visual language** — Panel UI's Web catalog (**72 general components and 21 charts**) is one of the two primary reference catalogs for KtPane's UI kit, informing control composition, spacing, radius, density and light/dark color treatment.
+  - **Composition over monolithic props** — Panel UI's [Composition](https://panelui.dev/docs/web/composition), [Command](https://panelui.dev/docs/web/components/command) and [Combobox](https://panelui.dev/docs/web/components/combobox) patterns (separating behavior from appearance, composable triggers) guided components such as `PaneCommand`, `PaneCombobox` and our workspace building blocks.
+  - **Field semantics and semantic theme tokens** — label, description and validation-message relationships plus semantic colors inspired `PaneFormField` and the `PaneColors` / `PaneMetrics` token model.
+
+- **From [shadcn/ui](https://github.com/shadcn-ui/ui):**
+  - **"Open code" source ownership** — shadcn/ui's philosophy of shipping components as code you can copy, customize and build a library on inspired KtPane's choice to embed `ktpane-ui` source directly in generated projects, and our README's concise structure also takes cues from shadcn/ui and Panel UI.
+  - **Catalog taxonomy and component naming** — all **66 entries** in the [shadcn/ui main catalog](https://ui.shadcn.com/docs/components) map to KtPane components (for example `Accordion → PaneAccordion`, `Alert → PaneAlert`, `DataTable → PaneDataTable`).
+  - **Blocks composed from primitives and inspectable registries** — shadcn/ui's Data Table, Sidebar and [Blocks](https://ui.shadcn.com/blocks) (assembled from primitives, traceable to source) inspired KtPane's [Blocks](https://ktpane.aporia.top/blocks/) with copyable merged `App.kt`, and shadcn/ui's [Registry](https://ui.shadcn.com/docs/registry/registry-item-json) and [CLI](https://ui.shadcn.com/docs/cli) (declared dependencies, reviewable diffs) inspired our offline manifests and `ktpane add --dry-run` review flow — adapted to keep desktop permissions explicit rather than auto-granting them.
+
+### By the numbers
+
+The online [component map](https://ktpane.aporia.top/docs/component-map/) compares **159 entries** across Panel UI Web (72 components + 21 charts) and shadcn/ui (66 entries). They map to **126 distinct KtPane components**, alongside **43 additional KtPane components** for desktop workspaces, editors, layouts and display — **169 components in total** in the live catalog. This mapping is by purpose and naming only; Kotlin signatures, state handling and platform behavior follow KtPane's own API and are documented on each [component page](https://ktpane.aporia.top/components/). See [docs/component-gaps.md](docs/component-gaps.md) for the detailed audit and [website/comparison.py](website/comparison.py) for the mapping source.
+
+## Quick start
+
+You need Rust and Cargo **1.92+** for generated desktop hosts (**1.89+** is enough for the CLI alone), the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your OS, and Tauri CLI 2 for packaging.
+
+Clone this repository and install the `ktpane` CLI into Cargo's `bin` directory (make sure it is on your `PATH`):
 
 ```sh
+git clone https://github.com/ktpane/ktpane.git
+cd ktpane
 cargo install --locked --path .
+```
+
+Create a standalone project next to your checkout, check the environment and launch it in a native desktop window:
+
+```sh
 ktpane new ../hello --id dev.example.hello
 cd ../hello
 ktpane doctor
 ktpane dev
 ```
 
-1. Enter a title and click **Set window title**. The title bar of the native window should change. The [minimal app](templates/minimal/webApp/src/App.kt) calls `KtPane.window.setTitle(...)` from a Kotlin coroutine.
-2. Edit `Hello, KtPane` in `webApp/src/App.kt` and save. The page reloads in the same desktop process after Kotlin compiles. If compilation fails, the last working page stays visible. Fix the error and save again.
-3. Stop `dev` with Ctrl+C before running another build in this project. Run `ktpane preview` and open the printed local URL to try the UI in a browser. Desktop commands return `DesktopResult.Unavailable` there.
+What to try first:
 
-`new` writes a self-contained project using files embedded in the CLI. The first build may download Kotlin Toolchain 0.15.0, a JDK, pnpm and project dependencies. Run builds only in trusted projects. The CLI executes the project’s Kotlin wrapper and Cargo build scripts.
+1. **Change the native title bar.** Type a title in the app and click **Set window title** — the button calls `KtPane.window.setTitle(...)` from a Kotlin coroutine.
+2. **Edit `webApp/src/App.kt` and save.** The UI refreshes in the same desktop process after Kotlin compiles. If compilation fails, the last working page stays visible.
+3. **Try the browser preview.** Stop `dev` with Ctrl+C, then run `ktpane preview` and open the printed local URL. In a plain browser, desktop calls return `DesktopResult.Unavailable` instead of failing silently.
 
-## Pick a template
+> First builds may download Kotlin Toolchain 0.15.0, a JDK, pnpm and project dependencies. The CLI runs project wrapper scripts and Cargo build scripts — only build projects you trust.
 
-Use a new or empty destination for each project. Choose a name like `my-app` with 1–64 lowercase ASCII letters, digits or hyphens. Start with a letter and end with a letter or digit.
+## Usage
 
-| Create a project | Try it |
+A generated app's `webApp/src/App.kt` uses standard Compose and `dev.ktpane.ui.*` components backed by `LocalPaneColors`:
+
+```kotlin
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import dev.ktpane.sdk.DesktopResult
+import dev.ktpane.sdk.KtPane
+import dev.ktpane.ui.*
+import kotlinx.coroutines.launch
+
+@Composable
+fun App() {
+    val scope = rememberCoroutineScope()
+    val title = rememberTextFieldState("KtPane Studio")
+    var pinned by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf("Ready") }
+
+    PaneTheme {
+        Box(
+            Modifier.fillMaxSize().background(LocalPaneColors.current.canvas),
+            contentAlignment = Alignment.Center,
+        ) {
+            PaneCard(Modifier.padding(24.dp).widthIn(max = 420.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    PaneText("Workspace settings")
+                    PaneTextField(state = title, label = "Window title")
+                    PaneSwitch(checked = pinned, label = "Pin window", onCheckedChange = { pinned = it })
+                    PaneButton(text = "Apply title", onClick = {
+                        scope.launch {
+                            status = when (val result = KtPane.window.setTitle(title.text.toString())) {
+                                is DesktopResult.Ok -> "Updated"
+                                is DesktopResult.Failed -> result.message
+                                DesktopResult.Unavailable -> "Unavailable in browser preview"
+                                DesktopResult.Denied -> "Permission denied"
+                                DesktopResult.Cancelled -> "Cancelled"
+                            }
+                        }
+                    })
+                    PaneBadge(text = status)
+                }
+            }
+        }
+    }
+}
+```
+
+Adjust density and theme locally with `PaneStyle` and `PaneColors` without touching component internals:
+
+```kotlin
+import androidx.compose.ui.graphics.Color
+import dev.ktpane.ui.*
+
+// Inside a @Composable function:
+PaneTheme(colors = LightPaneColors.copy(accent = Color(0xFF3B6CF6))) {
+    PaneStyle(CompactPaneMetrics) {
+        // Children inherit compact spacing, 32.dp control height and 6.dp radius.
+    }
+}
+```
+
+## Components
+
+**[169 components](https://ktpane.aporia.top/components/)** across desktop UI, workspaces, charts and AI conversation interfaces — each with a live Compose preview, scenarios, API signatures with parameter defaults, and copyable Kotlin code. Representative groups:
+
+- **Buttons & actions:** `PaneButton`, `PaneIconButton`, `PaneButtonGroup`, `PaneToggle`, `PaneToggleGroup`, `PaneProgressButton`, `PaneChip`, `PaneMenu`, `PaneMenubar`, `PaneContextMenu`
+- **Forms & inputs:** `PaneForm`, `PaneFormField`, `PaneTextField`, `PaneTextArea`, `PanePasswordField`, `PaneSearchField`, `PaneInputOTP`, `PaneSelect`, `PaneMultiSelect`, `PaneCombobox`, `PaneCommand`, `PaneCheckbox`, `PaneRadioGroup`, `PaneSwitch`, `PaneSlider`, `PaneDatePicker`, `PaneColorPicker`
+- **Data & display:** `PaneCard`, `PaneDataTable`, `PaneTable`, `PaneSortable`, `PaneList`, `PaneTree`, `PaneBadge`, `PaneAvatar`, `PaneKbd`, `PaneEmpty`, `PaneStat`, `PaneRichText`, `PaneMarkdown`, `PaneCodeBlock`, `PaneCarousel`
+- **Overlays & feedback:** `PaneDialog`, `PaneAlertDialog`, `PaneDrawer`, `PaneSheet`, `PanePopover`, `PaneTooltip`, `PaneHoverCard`, `PaneAlert`, `PaneToastHost`, `PaneProgress`, `PaneSkeleton`, `PaneSpinner`
+- **Layout & navigation:** `PaneScaffold`, `PaneWorkspace`, `PaneMasterDetail`, `SplitPane`, `AdaptivePane`, `PaneMultiSplit`, `PaneGrid`, `PaneTabs`, `PaneDocumentTabs`, `PaneAccordion`, `PaneBreadcrumb`, `PanePagination`, `PaneSidebar`, `PaneNavRail`, `PaneNavigationMenu`, `PaneSteps`
+- **Workspace, AI & media:** `PaneComposer`, `PaneMessage`, `PaneMessageScroller`, `PaneBubble`, `PaneCitations`, `PaneAttachment`, `PaneEmojiPicker`, `PanePrompt`, `PaneModelPicker`, `PaneThinkingOrbs`, `PaneTrace`, `PaneAsyncImage`, `PaneMediaGallery`, `PaneImageViewer`, `PaneVideoPreview`
+- **Charts & visualization:** `PaneLineChart`, `PaneBarChart`, `PaneAreaChart`, `PanePieChart`, `PaneDonutChart`, `PaneScatterChart`, `PaneRadarChart`, `PaneHeatmapChart`, `PaneSankeyChart`, `PaneTreemapChart`, `PaneCandlestickChart`, `PaneLiveLineChart` — plus **23 chart pages** at [`/charts/`](https://ktpane.aporia.top/charts/)
+
+Explore related sections of the site: [Layouts](https://ktpane.aporia.top/layouts/) (7 interactive layout labs), [Blocks](https://ktpane.aporia.top/blocks/) (6 composed app patterns with copyable `App.kt`), [Themes](https://ktpane.aporia.top/themes/) (accent colors, density, radius and typography), and the [Kotlin SDK reference](https://ktpane.aporia.top/sdk/) (10 pages with permission previews).
+
+## Templates
+
+Each project needs a new or empty directory. Names use 1–64 lowercase ASCII letters, digits or hyphens, starting with a letter and ending with a letter or digit.
+
+| Command | What you get |
 | --- | --- |
-| `ktpane new hello --template minimal` | Change the window title. This is the default template. |
-| `ktpane new studio --template desktop` | Drag a pane divider, resize the window, change the theme and edit a live preview. |
-| `ktpane new notes --template editor` | Edit a note, use Open or Save As, and try closing with unsaved edits. The template enables `documents`. |
+| `ktpane new hello --template minimal` | Window title input and button calling the native host. This is the default. |
+| `ktpane new studio --template desktop` | Resizable pane dividers, theme switching and a live editing preview. |
+| `ktpane new notes --template editor` | Text editing with Open / Save As and unsaved-changes close confirmation; enables `documents`. |
+| `ktpane new gallery --template showcase` | Offline Showcase of the component catalog for system WebView checks and regression tests. |
 
-Use the [online catalog](https://ktpane.aporia.top/components/) to browse components, try interactions and copy code. For offline use or testing in the system WebView, run `ktpane new gallery --template showcase`, then run `ktpane dev` inside `gallery`. Existing Showcase projects can still upgrade.
-
-Start in `webApp/src/App.kt`. `ktpane-ui/` provides the [Compose components](docs/ui.md), including `AdaptivePane`, which responds to the width of its own container. `ktpane-sdk/` provides the [desktop API](docs/sdk.md). The editable Tauri project lives in `src-tauri/`. Its capability files control which native commands a window can call.
+See [`/templates/`](https://ktpane.aporia.top/templates/) to compare templates online.
 
 ## Connect an existing project
 
-From a Kotlin Toolchain project with a top-level `wasm-js/app` module, preview the changes first. Replace `webApp` with the module name. You can omit `--module` when there is just one eligible module.
+Already have a Kotlin Toolchain project with a top-level `wasm-js/app` module? Preview the host changes before applying them (omit `--module` when there is only one eligible module):
 
 ```sh
 ktpane init --module webApp --dry-run
@@ -52,66 +195,75 @@ ktpane init --module webApp
 ktpane dev
 ```
 
-`init` keeps your Kotlin entry point and adds local UI and SDK modules, fonts and licenses, a Tauri host and runtime files. It records the selected module in `ktpane.toml`. If the CLI cannot safely edit the YAML or finds conflicting files, it stops and reports the conflict.
+`init` keeps your Kotlin entry point and adds local UI and SDK modules, fonts and licenses, a Tauri host and runtime files, recording the module in `ktpane.toml`. If it cannot safely edit your YAML or finds conflicting files, it stops and explains why.
 
 ## Grant desktop access
 
-Enable only the capabilities your app uses. Each command accepts `--dry-run` to preview changes to the local `main` window’s permissions. Rebuild the host to apply them. For example, to let the minimal app open and save text files, run these commands in its directory.
+Grant only what your app uses to the local `main` window. Every command supports `--dry-run` to preview permission changes; rebuild the host afterwards to apply them.
 
 ```sh
 ktpane add documents --dry-run
 ktpane add documents
 ```
 
-| Command | Access |
+| Command | Access granted |
 | --- | --- |
-| `ktpane add documents` | Open and save UTF-8 text using native file pickers. |
-| `ktpane add dialog` | Display a native message or confirmation dialog. |
-| `ktpane add clipboard` | Read or write plain text on the system clipboard. |
+| `ktpane add documents` | Open and save UTF-8 text with native file pickers (`ktpane_open_text`, `ktpane_save_text_as`). |
+| `ktpane add dialog` | Show native message and confirmation dialogs. |
+| `ktpane add clipboard` | Read and write plain text on the system clipboard. |
 
-## Develop, build and update
+Changing the window title is included in the default host permissions. Font host commands for `PaneFontMode.Default` are merged additively by templates and upgrades. See the [SDK guide](docs/sdk.md) for custom Rust commands ([example](examples/custom-command/README.md)) and close-status handling.
 
-Run commands in the app directory or select it with `ktpane --project PATH <command>`. Run only one build or watch session per project at a time.
+## Commands
 
-| Command | Behavior |
+Run inside an app directory, or pass `--project PATH` to any command. Run one build or watch session per project at a time.
+
+| Command | What it does |
 | --- | --- |
-| `ktpane doctor` | Inspect local tools, framework identity, upgrade conflicts, effective platform settings and close protections. |
-| `ktpane doctor --build` | Check local bundle targets, tool version and required flags before compiling. |
-| `ktpane dev` | Watch Kotlin, resources and host files. Changes confined to `web-static/` can reuse verified Debug output. Native changes wait for a normal close before rebuilding. Cancel close to keep working. |
-| `ktpane dev --fast` | Reuse a project-local Kotlin/Wasm compiler when editing existing app sources. Unsupported changes use the regular build. |
-| `ktpane dev --no-watch` | Launch once without automatic reloads. |
-| `ktpane preview` | Serve a watched browser preview on a local loopback port. |
-| `ktpane web` | Stage Debug assets in `build/ktpane/web/` and exit. |
-| `ktpane build --no-bundle` | Build the release executable without running the Tauri bundler. |
-| `ktpane build` | Build the executable and package it when `bundle.active` is enabled. Print the resulting paths. |
-| `ktpane clean --dry-run` | List staged KtPane web assets to remove. Run `ktpane clean` to remove them. Kotlin caches and Rust outputs are retained. |
-| `ktpane upgrade --dry-run` | Compare framework sources in the installed CLI with `ktpane.lock` and local changes. Run `ktpane upgrade` to apply the update. Conflicts stop the upgrade. |
+| `ktpane new <dir> [--template …]` | Generate a self-contained project offline from files embedded in the CLI. |
+| `ktpane init [--module …]` | Add a Tauri host to an existing Kotlin Toolchain `wasm-js/app` module without replacing `App.kt`. |
+| `ktpane doctor [--build]` | Check local tools, framework identity, upgrade conflicts and bundle settings. |
+| `ktpane dev [--fast] [--no-watch]` | Watch Kotlin, resources and host files; reload the page on save or rebuild the host after normal close. |
+| `ktpane preview` | Serve a loopback browser preview with automatic reload and no desktop capabilities. |
+| `ktpane web` | Compile Debug frontend assets into `build/ktpane/web/` and exit. |
+| `ktpane build [--no-bundle]` | Build release frontend and host executable; run Tauri bundling unless `--no-bundle` is given. |
+| `ktpane add <capability>` | Grant `documents`, `dialog` or `clipboard` to the local `main` window (`--dry-run` supported). |
+| `ktpane upgrade [--dry-run]` | Compare installed CLI framework files with `ktpane.lock` and local edits; apply non-conflicting updates. |
+| `ktpane clean [--dry-run]` | Remove staged KtPane web assets while keeping Kotlin caches and Rust outputs. |
 
-**Save before restarting.** When the CLI reports `Native changes pending`, it holds edits until you quit the app normally. Ctrl+C terminates the session. Existing Notes apps keep their own `App.kt`. See [close protection](docs/sdk.md#close-status) for handling registration failures.
+A few things worth knowing:
 
-**Inspect the release.** Successful builds write frontend paths, sources, sizes and SHA-256 digests to `build/ktpane/release-assets.json`. Remove stale compiler outputs from `web-static/`.
+- **Native restarts wait for a clean close.** When the CLI reports `Native changes pending`, quit the window normally so it rebuilds without losing unsaved work; Ctrl+C ends the session immediately.
+- **Frontend reloads reset in-memory state unless saved.** Use [`rememberDevSnapshot`](docs/ui.md) to preserve fields across reloads. Notes restores drafts, selection, theme, font size and pane widths.
+- **Verify releases and upgrades.** Release builds write SHA-256 digests to `build/ktpane/release-assets.json`. Back up your project before `ktpane upgrade` (customized entry points and conflicting edits stop the upgrade rather than being overwritten), and configure packaging targets with `bundle.targets` in `src-tauri/tauri.conf.json`.
 
-**Back up the whole project before upgrading.** The CLI recognizes the 0.1.0 and two known 1.0.0 manifests. It installs offline fonts and licenses and migrates only exact stock entry points. For a custom entry, review [Main.kt](templates/base/webApp/src/Main.kt). The same version with a different snapshot is rejected. To roll back, restore the backup and matching CLI.
+Deeper guides: [Usage design & fast-dev tuning](docs/usage.md) · [SDK & close protection](docs/sdk.md) · [UI components & fonts](docs/ui.md) · [Architecture](docs/desktop-tooling.md) · [Packaging the CLI](docs/packaging.md)
 
-**Frontend changes trigger a page reload.** Use [rememberDevSnapshot](docs/ui.md) to retain selected fields. Notes restores the draft, selection, theme, font size and pane widths on automatic frontend reloads. Save your work before refreshing manually, rebuilding the host or closing the window. The development log reports asset readiness separately from the app’s first `window.ktpaneReady` signal.
+## Project status and platform support
 
-**Faster Kotlin edits.** Run `ktpane dev --fast` in a generated project. The first build uses Kotlin Toolchain 0.15.0. A fully cached build may need one more normal edit before the CLI can capture the matching Kotlin 2.5.0 compile and link settings. Look for `ready (fast)` after saving a file in `webApp/src`. The CLI uses the toolchain's own JDK. New files, dependencies, UI library or resource edits use the regular build. A worker failure retries the save with the toolchain. A source error keeps the last working page.
+Current release: **`1.2.0-alpha.5`** ([changelog](CHANGELOG.md)). KtPane is under active development; APIs and templates can change between preview releases.
 
-When Kotlin Toolchain reports compilation before linking finishes, the CLI starts the JVM early. The worker needs a complete, validated build before it can handle edits. It seeds a private cache in `build/ktpane/compiler-v1/` from the toolchain’s matching dependency cache when possible, relinks the app and decodes Wasm fragments in parallel. Set `KTPANE_LINK_TIMINGS=1` to trace links and `KTPANE_IR_STATS=1` to see which files Kotlin rebuilds. The [macOS benchmark](docs/beta-3.md) measures first saves, WebView reloads and native key response separately. The worker exits after 180 idle seconds or when the session ends. Set `KTPANE_FAST_IDLE_SECS` (1–3600) or `KTPANE_FAST_HEAP_MB` (384–4096, default 1024 MiB) before starting the CLI. The heap limit excludes JVM native memory. Use plain `ktpane dev` to disable reuse. Preview and release builds do not run a compiler worker.
+- **macOS on Apple silicon** — Primary development platform. Verified for standalone project generation, window title IPC, in-process frontend reloads, `.app` builds, and manual Pinyin input in the Compose pane of the [IME lab](docs/ui-and-ime.md).
+- **Linux ARM64** — Installed Notes from a `.deb` in an isolated Debian desktop and tested cancel, open, save-as and reopen with the GTK file picker offline (installer results apply to 1.0).
+- **Windows** — Experimental; desktop execution, macOS native file picker interaction and IME candidate placement across display scale factors remain unverified. See [compatibility](docs/compatibility.md), [verification records](docs/verification.md) and the [roadmap](docs/roadmap.md).
+- **Fonts boundary** — Host system font extraction passes CoreText unit tests on macOS; the end-to-end desktop `invoke` path was verified with a simulated bridge rather than a launched desktop window, and Windows/Linux font discovery is untested on real machines. Details in the [font guide](docs/fonts.md).
+- **Examples** — [Fieldnotes and Studio](examples/workbench/README.md) exercise local relays and an isolated local Harness SDK process with deterministic loopback replies, without public network calls or paid model usage. Earlier baselines: [1.1.0-rc.1](docs/rc-1.md), [alpha.3 record](docs/alpha3-1.2.md).
 
-Packaging uses `cargo tauri` by default. Alternatively, set `KTPANE_TAURI_CLI` to the path of a Tauri CLI 2 executable. The default bundle is an ad hoc signed `.app` on macOS, a `.deb` on Linux and an NSIS installer on Windows. Set `bundle.targets` in `src-tauri/tauri.conf.json` to select other formats. Distribution signing and notarization are separate steps.
+## Contributing and community
 
-## Verification and limitations
+Contributions of every size are welcome — bug reports, component proposals, docs fixes and code.
 
-- **macOS on Apple silicon** — Local testing covered generating standalone projects, changing a native window title, refreshing the frontend in the same process and building `hello` and Notes as `.app` bundles. Chinese input was tested manually in the Compose pane of the [IME lab](docs/ui-and-ime.md).
-- **Linux ARM64** — Installed Notes from a `.deb` in an isolated Debian desktop. Tested cancelling, opening, saving a copy and reopening it with the GTK file picker while offline, then uninstalled the app.
-- **Still to verify** — Windows desktop execution, macOS native file picker interaction and candidate window placement across displays and scale factors. See the [verification record](docs/verification.md) and [roadmap](docs/roadmap.md).
-- **Fonts** — Desktop hosts prefer system UI and locale-matched CJK fonts by default (`PaneFontMode.Default`); `Bundled` mode, plain browsers and host failures fall back to the bundled Noto Sans SC, Noto Color Emoji, Noto Sans Symbols 2 and Noto Sans Devanagari subsets plus 156 offline script packs in `web-static/fonts/` (SHA-256 checked, loaded on demand, never from `fonts.gstatic.com`). Supply your own standard Compose `fontFamily`, `extraFonts` or `emojiFontFamily`, use `rememberPaneCjkFontFamily(regionTag)` for explicit regional glyphs and inspect `LocalPaneFontStatus` (`retry()` included). See the [font guide](docs/fonts.md), [bundled licenses](examples/ime-lab/webApp/composeResources/files) and [pack provenance](docs/fonts-provenance.json). Host font extraction is unit-tested on macOS via CoreText; the end-to-end desktop `invoke` path was verified with a simulated bridge, not a launched desktop window, and Windows/Linux font discovery is untested on real machines.
+- **[Contributing guide](CONTRIBUTING.md)** — setup, local checks (`cargo test --locked`, `node --test tests/compose-ime.test.mjs`, website checks), layering rules and verification standards.
+- **[Code of Conduct](CODE_OF_CONDUCT.md)** — community expectations and private reporting.
+- **[Report a bug](https://github.com/ktpane/ktpane/issues/new?template=bug_report.yml)** · **[Request a feature](https://github.com/ktpane/ktpane/issues/new?template=feature_request.yml)** — issue templates are enabled; Discussions are not currently open, so questions and proposals are welcome in issues.
+- **[AGENTS.md](AGENTS.md)** — our working agreement on replication research, layering and evidence levels (L0–L5). CI (`.github/workflows/verify.yml`) runs manually via `workflow_dispatch`.
 
-To run the CLI and input adapter tests from this checkout, use `cargo test --locked` and `node --test tests/compose-ime.test.mjs`. For a manual comparison of Compose and native WebView editing, run `ktpane --project examples/ime-lab dev`. The CLI also selects this lab by default from the repository root.
+## Security
 
-[CLI source](src/main.rs) · [SDK guide](docs/sdk.md) · [UI guide](docs/ui.md) · [Usage design](docs/usage.md) · [Architecture](docs/desktop-tooling.md) · [Custom Rust command](examples/custom-command/README.md) · [Package the CLI](docs/packaging.md)
+Please report security vulnerabilities **privately** through [GitHub Private Vulnerability Reporting](https://github.com/ktpane/ktpane/security/advisories/new), not in public issues. See [SECURITY.md](SECURITY.md) for supported versions, scope and the desktop permission model.
 
-KtPane is an independent project. The design documents include planned features. Use `ktpane --help` and the command reference above for this checkout.
+## License
 
-KtPane is licensed under [Apache-2.0](LICENSE). See [NOTICE](NOTICE) for the Kotlin wrapper and font licenses.
+KtPane's own code is licensed under [Apache-2.0](LICENSE). See [NOTICE](NOTICE) for the Kotlin wrapper and font licenses, and [font provenance](docs/fonts-provenance.json) for bundled script packs.
+
+[Panel UI](https://github.com/panel-ui/PanelUI) and [shadcn/ui](https://github.com/shadcn-ui/ui) are both MIT-licensed projects and independent sources of design inspiration — see [Design references and acknowledgements](#design-references-and-acknowledgements).

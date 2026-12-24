@@ -1,0 +1,82 @@
+name: Feature request
+description: Propose a new component, a new variant or parameter, a desktop capability, or a tooling change.
+title: '[feat]: '
+labels: ['enhancement']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the proposal.
+
+        KtPane's component system draws heavily on [Panel UI](https://panelui.dev/) and
+        [shadcn/ui](https://ui.shadcn.com/). You can look up their component names in our
+        [component map](https://ktpane.aporia.top/docs/component-map/) to see what already exists.
+
+        We like to discuss the problem and the right ownership layer (public `ktpane-ui` component
+        vs. template or app code) before any code gets written.
+
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What kind of change is this?
+      options:
+        - A new component
+        - A new variant, style or parameter on an existing component
+        - A change to how an existing component behaves
+        - Theming, design tokens, density or fonts
+        - Desktop capability in the Kotlin SDK (ktpane-sdk / Tauri ACL)
+        - CLI or project workflow (new, init, dev, preview, build, upgrade)
+        - Documentation or website
+        - Something else
+    validations:
+      required: true
+
+  - type: input
+    id: reference
+    attributes:
+      label: Upstream reference (if any)
+      description: If this comes from Panel UI or shadcn/ui, link the component or docs page.
+      placeholder: e.g. Panel UI Command or shadcn/ui Combobox
+    validations:
+      required: false
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What are you building, and where does KtPane get in the way today? Describe the scenario and constraints (keyboard, IME, narrow window, permissions) rather than only the solution.
+      placeholder: |
+        I am building a desktop command palette that opens with a global shortcut. Users type Chinese
+        with Pinyin, so pressing Enter to pick a suggestion must not also trigger the underlying page,
+        and Esc should clear the query before closing the palette.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you have in mind
+      description: An API sketch in Compose Kotlin, if you have one. Rough is fine.
+      render: kotlin
+      placeholder: |
+        PaneCommandPalette(
+            open = open,
+            onOpenChange = { open = it },
+            items = commands,
+        ) { command ->
+            command.run()
+        }
+    validations:
+      required: false
+
+  - type: dropdown
+    id: ownership
+    attributes:
+      label: Where do you think this belongs?
+      options:
+        - Reusable component in ktpane-ui (no app-specific strings or business rules)
+        - SDK capability or Tauri host command
+        - App template or example code only
+        - Not sure — help me figure it out
+    validations:
+      required: false

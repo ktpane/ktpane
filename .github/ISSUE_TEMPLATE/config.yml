@@ -1,0 +1,14 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Documentation and guides
+    url: https://ktpane.aporia.top/docs/
+    about: Installation, templates, CLI, SDK, themes and font guides.
+  - name: Live component catalog
+    url: https://ktpane.aporia.top/components/
+    about: Browse and try all 169 components and copy Kotlin examples.
+  - name: Panel UI / shadcn/ui component map
+    url: https://ktpane.aporia.top/docs/component-map/
+    about: Check whether a Panel UI or shadcn/ui component already has a KtPane counterpart.
+  - name: Report a security vulnerability
+    url: https://github.com/ktpane/ktpane/security/advisories/new
+    about: Please report vulnerabilities privately here rather than in a public issue.

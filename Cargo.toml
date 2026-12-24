@@ -5,7 +5,7 @@ edition = "2024"
 rust-version = "1.89"
 publish = false
 license = "Apache-2.0"
-repository = "https://github.com/ic-timon/ktpane"
+repository = "https://github.com/ktpane/ktpane"
 description = "Build a Compose Multiplatform Wasm frontend and its Tauri desktop host"
 # This is also the list of assets embedded by build.rs. Use literal paths only.
 include = [

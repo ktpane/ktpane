@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 448" width="1200" height="448" role="img" aria-label="KtPane — Desktop apps, crafted in Kotlin">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f8fbfa"/>
+      <stop offset="100%" stop-color="#ecf5f2"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.86" cy="0.2" r="0.55">
+      <stop offset="0%" stop-color="#7fe0c6" stop-opacity="0.24"/>
+      <stop offset="100%" stop-color="#7fe0c6" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="dots" width="18" height="18" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.15" fill="#0d8a78" fill-opacity="0.09"/>
+    </pattern>
+    <filter id="shadow" x="-20%" y="-20%" width="150%" height="160%">
+      <feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#062e28" flood-opacity="0.14"/>
+    </filter>
+    <clipPath id="winclip">
+      <rect x="756" y="108" width="336" height="252" rx="16"/>
+    </clipPath>
+  </defs>
+
+  <rect x="0.75" y="0.75" width="1198.5" height="446.5" rx="22" fill="url(#bg)" stroke="#d8e7e3" stroke-width="1.5"/>
+  <rect x="0" y="0" width="1200" height="448" rx="22" fill="url(#glow)"/>
+  <rect x="650" y="0" width="550" height="448" fill="url(#dots)"/>
+
+  <!-- Official KtPane mark -->
+  <g transform="translate(64,56) scale(1.75)">
+    <rect x="1" y="2" width="11" height="28" rx="3" fill="#14282b"/>
+    <path d="M15 6a4 4 0 0 1 4-4h10q3 0 1 3L19 16q-4 4-4-1z" fill="#14282b"/>
+    <path d="M30 25q2 5-2 5h-9a4 4 0 0 1-4-4v-2l7-7z" fill="#0d8a78"/>
+  </g>
+  <text x="132" y="101" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="44" font-weight="750" letter-spacing="-0.8" fill="#122326">KtPane</text>
+
+  <text x="64" y="206" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="42" font-weight="700" letter-spacing="-0.7" fill="#122326">Desktop apps, crafted in Kotlin.</text>
+  <text x="64" y="252" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="19" font-weight="450" fill="#4d6768">Compose Multiplatform (Kotlin/Wasm · Skiko)  ·  Tauri 2  ·  YAML, no Gradle</text>
+
+  <!-- Pills -->
+  <rect x="64" y="288" width="244" height="38" rx="19" fill="#dff3ec"/>
+  <text x="186" y="313" text-anchor="middle" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="650" fill="#0b6b5d">169 Compose components</text>
+
+  <rect x="320" y="288" width="174" height="38" rx="19" fill="#ffffff" stroke="#d3e4df" stroke-width="1.2"/>
+  <text x="407" y="313" text-anchor="middle" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="550" fill="#2a4648">Hot reload + CLI</text>
+
+  <rect x="506" y="288" width="166" height="38" rx="19" fill="#ffffff" stroke="#d3e4df" stroke-width="1.2"/>
+  <text x="589" y="313" text-anchor="middle" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="550" fill="#2a4648">Desktop ACLs</text>
+
+  <!-- Stacked panes illustration -->
+  <rect x="826" y="44" width="310" height="224" rx="20" fill="#0d5c50"/>
+  <rect x="792" y="76" width="318" height="236" rx="20" fill="#4fc4ad"/>
+
+  <rect x="756" y="108" width="336" height="252" rx="16" fill="#ffffff" stroke="#d3e3de" stroke-width="1.5" filter="url(#shadow)"/>
+  <g clip-path="url(#winclip)">
+    <rect x="756" y="108" width="336" height="36" fill="#ffffff"/>
+    <line x1="756" y1="144" x2="1092" y2="144" stroke="#d3e3de" stroke-width="1"/>
+    <circle cx="776" cy="126" r="4" fill="#c7d9d4"/>
+    <circle cx="791" cy="126" r="4" fill="#c7d9d4"/>
+    <circle cx="806" cy="126" r="4" fill="#c7d9d4"/>
+
+    <!-- Sidebar -->
+    <rect x="756" y="145" width="76" height="215" fill="#f3f8f6"/>
+    <line x1="832" y1="145" x2="832" y2="360" stroke="#e1ece9" stroke-width="1"/>
+    <rect x="770" y="164" width="48" height="10" rx="5" fill="#0d8a78"/>
+    <rect x="770" y="188" width="38" height="9" rx="4.5" fill="#d7e7e3"/>
+    <rect x="770" y="210" width="42" height="9" rx="4.5" fill="#d7e7e3"/>
+    <rect x="770" y="232" width="32" height="9" rx="4.5" fill="#d7e7e3"/>
+
+    <!-- Content -->
+    <rect x="852" y="162" width="118" height="13" rx="6.5" fill="#1e3738"/>
+    <rect x="852" y="184" width="168" height="8" rx="4" fill="#8aa6a2"/>
+
+    <rect x="852" y="206" width="104" height="74" rx="10" fill="#f7faf9" stroke="#e1ece9"/>
+    <rect x="864" y="218" width="56" height="8" rx="4" fill="#8aa6a2"/>
+    <rect x="864" y="238" width="80" height="26" rx="7" fill="#4fc4ad" fill-opacity="0.22"/>
+    <rect x="872" y="246" width="38" height="10" rx="5" fill="#0d8a78"/>
+
+    <rect x="968" y="206" width="104" height="74" rx="10" fill="#f7faf9" stroke="#e1ece9"/>
+    <rect x="980" y="218" width="64" height="8" rx="4" fill="#8aa6a2"/>
+    <path d="M980 266 L992 254 L1004 259 L1020 242 L1032 247 L1058 232" fill="none" stroke="#0d8a78" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+
+    <!-- Bottom form controls -->
+    <rect x="1036" y="300" width="36" height="20" rx="10" fill="#0d8a78"/>
+    <circle cx="1062" cy="310" r="7" fill="#ffffff"/>
+
+    <rect x="852" y="294" width="96" height="34" rx="8" fill="#0d8a78"/>
+    <text x="900" y="316" text-anchor="middle" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="650" fill="#ffffff">Save</text>
+    <rect x="958" y="294" width="68" height="34" rx="8" fill="#ffffff" stroke="#d3e3de"/>
+    <text x="992" y="316" text-anchor="middle" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="550" fill="#4d6768">Reset</text>
+  </g>
+</svg>
